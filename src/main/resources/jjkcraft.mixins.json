@@ -3,9 +3,13 @@
   "package": "com.jjkcraft.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "AvatarRenderStateFieldsMixin",
     "GuiHotbarMixin",
+    "HumanoidModelMixin",
+    "ItemInHandRendererMixin",
     "MinecraftHotbarInputMixin",
-    "MouseHandlerScrollMixin"
+    "MouseHandlerScrollMixin",
+    "PlayerRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

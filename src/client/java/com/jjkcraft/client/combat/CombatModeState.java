@@ -4,7 +4,7 @@ import com.jjkcraft.spell.CombatSpell;
 
 public final class CombatModeState {
 	public static final int SLOT_COUNT = 9;
-	private static final int FLASH_DURATION_TICKS = 8;
+	private static final int FLASH_DURATION_TICKS = 6;
 
 	private static boolean combatModeActive = false;
 	private static int selectedSpellSlot = 0;
@@ -12,7 +12,6 @@ public final class CombatModeState {
 	private static final int[] slotFlashTicks = new int[SLOT_COUNT];
 	private static final int[] slotCooldownTicks = new int[SLOT_COUNT];
 	private static final int[] slotCooldownTotalTicks = new int[SLOT_COUNT];
-	// Slot de la barre d'objets vanilla au moment où le Mode Combat est actif (-1 = pas encore verrouillé)
 	private static int lockedVanillaSlot = -1;
 
 	private CombatModeState() {
@@ -26,10 +25,16 @@ public final class CombatModeState {
 		combatModeActive = !combatModeActive;
 		scrollAccumulator = 0.0;
 		lockedVanillaSlot = -1;
+		if (!combatModeActive) {
+			ClientSpellChannelState.stopLocal();
+		}
 	}
 
 	public static void setCombatModeActive(boolean active) {
 		combatModeActive = active;
+		if (!active) {
+			ClientSpellChannelState.stopLocal();
+		}
 	}
 
 	public static int getSelectedSpellSlot() {
@@ -41,10 +46,13 @@ public final class CombatModeState {
 		if (slotIndex < 0 || slotIndex >= SLOT_COUNT) {
 			return;
 		}
+		if (slotIndex != selectedSpellSlot) {
+			ClientSpellChannelState.stopLocal();
+		}
 		selectedSpellSlot = slotIndex;
 	}
 
-	/** Molette : vers le haut = sort précédent, vers le bas = sort suivant (comme la barre d'objets vanilla). */
+	/** Molette : vers le haut = sort précédent, vers le bas = sort suivant. */
 	public static void handleScroll(double delta) {
 		scrollAccumulator += delta;
 		int steps = (int) scrollAccumulator;
@@ -52,7 +60,11 @@ public final class CombatModeState {
 			return;
 		}
 		scrollAccumulator -= steps;
-		selectedSpellSlot = Math.floorMod(selectedSpellSlot - steps, SLOT_COUNT);
+		int next = Math.floorMod(selectedSpellSlot - steps, SLOT_COUNT);
+		if (next != selectedSpellSlot) {
+			ClientSpellChannelState.stopLocal();
+		}
+		selectedSpellSlot = next;
 	}
 
 	public static boolean isSlotOnCooldown(int slotIndex) {
@@ -77,7 +89,7 @@ public final class CombatModeState {
 		return Math.min(1.0f, slotCooldownTicks[slotIndex] / (float) total);
 	}
 
-	/** leftClick : vrai = orbe rouge (clic gauche), faux = orbe bleue (clic droit). */
+	/** Sort au clic (Sort 2 : Infinite Projectile). */
 	public static boolean activateSlot(int slotIndex, boolean leftClick) {
 		if (slotIndex < 0 || slotIndex >= SLOT_COUNT) {
 			return false;
@@ -88,7 +100,7 @@ public final class CombatModeState {
 		}
 		slotFlashTicks[slotIndex] = FLASH_DURATION_TICKS;
 		CombatSpell spell = CombatSpell.bySlot(slotIndex);
-		if (spell != null) {
+		if (spell != null && !spell.isChanneled()) {
 			int cooldown = spell.cooldownTicks(leftClick);
 			slotCooldownTicks[slotIndex] = cooldown;
 			slotCooldownTotalTicks[slotIndex] = cooldown;
@@ -96,11 +108,20 @@ public final class CombatModeState {
 		return true;
 	}
 
-	/**
-	 * Mode Combat : la molette change le slot vanilla de la barre d'objets. On convertit ce changement
-	 * en déplacement du carré de sélection des sorts, puis on renvoie le slot vanilla à restaurer
-	 * (ou -1 s'il n'y a rien à restaurer). Ainsi l'objet tenu en main ne change jamais.
-	 */
+	/** Applique le bref cooldown au relâchement du Sort 1 (maintien). */
+	public static void applyChannelReleaseCooldown(int slotIndex, boolean leftClick) {
+		if (slotIndex < 0 || slotIndex >= SLOT_COUNT) {
+			return;
+		}
+		CombatSpell spell = CombatSpell.bySlot(slotIndex);
+		if (spell != null && spell.isChanneled()) {
+			int cooldown = spell.cooldownTicks(leftClick);
+			slotCooldownTicks[slotIndex] = cooldown;
+			slotCooldownTotalTicks[slotIndex] = cooldown;
+			slotFlashTicks[slotIndex] = FLASH_DURATION_TICKS;
+		}
+	}
+
 	public static int absorbVanillaHotbarChange(int currentVanillaSlot) {
 		if (lockedVanillaSlot < 0) {
 			lockedVanillaSlot = currentVanillaSlot;
@@ -109,12 +130,15 @@ public final class CombatModeState {
 		if (currentVanillaSlot == lockedVanillaSlot) {
 			return -1;
 		}
-		// Plus court chemin sur la barre circulaire : molette vers le haut = slot précédent
 		int diff = Math.floorMod(currentVanillaSlot - lockedVanillaSlot, SLOT_COUNT);
 		if (diff > SLOT_COUNT / 2) {
 			diff -= SLOT_COUNT;
 		}
-		selectedSpellSlot = Math.floorMod(selectedSpellSlot + diff, SLOT_COUNT);
+		int next = Math.floorMod(selectedSpellSlot + diff, SLOT_COUNT);
+		if (next != selectedSpellSlot) {
+			ClientSpellChannelState.stopLocal();
+		}
+		selectedSpellSlot = next;
 		return lockedVanillaSlot;
 	}
 
@@ -126,12 +150,12 @@ public final class CombatModeState {
 		lockedVanillaSlot = -1;
 	}
 
-	/** Remet tout à zéro en quittant une partie (rien ne doit survivre d'un monde à l'autre). */
 	public static void reset() {
 		combatModeActive = false;
 		selectedSpellSlot = 0;
 		scrollAccumulator = 0.0;
 		lockedVanillaSlot = -1;
+		ClientSpellChannelState.reset();
 		for (int i = 0; i < SLOT_COUNT; i++) {
 			slotFlashTicks[i] = 0;
 			slotCooldownTicks[i] = 0;
@@ -140,6 +164,7 @@ public final class CombatModeState {
 	}
 
 	public static void tick() {
+		ClientSpellChannelState.tick();
 		for (int i = 0; i < SLOT_COUNT; i++) {
 			if (slotFlashTicks[i] > 0) {
 				slotFlashTicks[i]--;

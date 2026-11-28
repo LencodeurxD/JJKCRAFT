@@ -5,15 +5,19 @@ import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.OrbSafety;
 import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.network.CastCombatSlotPayload;
+import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ImpactFramePayload;
+import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.CombatSpell;
+import com.jjkcraft.spell.LimitlessHoldManager;
 import com.mojang.brigadier.Command;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -35,7 +39,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class JjkcraftMod implements ModInitializer {
 	public static final String MOD_ID = "jjkcraft";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-
 	private static final Map<UUID, long[]> PLAYER_COOLDOWN_UNTIL = new ConcurrentHashMap<>();
 	private static final Map<UUID, Integer> PLAYER_CURVE_SIGN = new ConcurrentHashMap<>();
 
@@ -48,9 +51,17 @@ public class JjkcraftMod implements ModInitializer {
 			CastCombatSlotPayload.TYPE,
 			CastCombatSlotPayload.CODEC
 		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			ChannelCombatSlotPayload.TYPE,
+			ChannelCombatSlotPayload.CODEC
+		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			ImpactFramePayload.TYPE,
 			ImpactFramePayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			PlayerSpellChannelPayload.TYPE,
+			PlayerSpellChannelPayload.CODEC
 		);
 
 		ServerPlayNetworking.registerGlobalReceiver(
@@ -68,20 +79,47 @@ public class JjkcraftMod implements ModInitializer {
 			})
 		);
 
+		ServerPlayNetworking.registerGlobalReceiver(
+			ChannelCombatSlotPayload.TYPE,
+			(payload, context) -> context.server().execute(() -> {
+				int slot = payload.slotIndex();
+				if (slot < 0 || slot >= 9) {
+					return;
+				}
+				ServerPlayer player = context.player();
+				if (player.isSpectator()) {
+					LimitlessHoldManager.stopForPlayer(player);
+					return;
+				}
+				LimitlessHoldManager.handleChannelPacket(
+					player,
+					slot,
+					payload.active(),
+					payload.leftClick(),
+					PLAYER_COOLDOWN_UNTIL
+				);
+			})
+		);
+
+		ServerTickEvents.END_SERVER_TICK.register(LimitlessHoldManager::tick);
+
 		// Sécurités à la sortie de la partie : les orbes ne doivent jamais rester figées en l'air.
-		// 1. Le joueur se déconnecte : on retire ses orbes en vol
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			UUID playerId = handler.getPlayer().getUUID();
+			ServerPlayer player = handler.getPlayer();
+			UUID playerId = player.getUUID();
+			LimitlessHoldManager.stopForPlayer(player);
 			OrbSafety.discardOwnedBy(playerId);
 			PLAYER_COOLDOWN_UNTIL.remove(playerId);
 			PLAYER_CURVE_SIGN.remove(playerId);
 		});
-		// 2. Le serveur s'arrête (quitter un monde solo) : on retire toutes les orbes AVANT la sauvegarde,
-		//    ce qui rend aussi leur gravité aux blocs qu'elles aspiraient
-		ServerLifecycleEvents.SERVER_STOPPING.register(server -> OrbSafety.discardAll());
-		// 3. Les états statiques ne doivent pas survivre à un monde (le temps de jeu repart de zéro
-		//    dans un autre monde : un ancien cooldown bloquerait le sort pendant très longtemps)
+
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			LimitlessHoldManager.stopAll(server);
+			OrbSafety.discardAll();
+		});
+
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			LimitlessHoldManager.clearAll();
 			OrbSafety.forgetAll();
 			PLAYER_COOLDOWN_UNTIL.clear();
 			PLAYER_CURVE_SIGN.clear();
@@ -130,10 +168,9 @@ public class JjkcraftMod implements ModInitializer {
 
 	private static void handleSpellCast(ServerPlayer player, int slot, boolean leftClick) {
 		CombatSpell spell = CombatSpell.bySlot(slot);
-		if (spell == null) {
+		if (spell == null || spell.isChanneled()) {
 			return;
 		}
-
 		ServerLevel level = player.level();
 		long nowTick = level.getGameTime();
 		long[] cooldowns = PLAYER_COOLDOWN_UNTIL.computeIfAbsent(player.getUUID(), ignored -> new long[9]);
@@ -163,6 +200,9 @@ public class JjkcraftMod implements ModInitializer {
 					level.addFreshEntity(blueOrb);
 					level.playSound(null, spawnPos.x, spawnPos.y, spawnPos.z, ModSounds.BLUE_OPEN, SoundSource.PLAYERS, 1.0f, 1.0f);
 				}
+			}
+			case LIMITLESS_HOLD -> {
+				// Géré par LimitlessHoldManager via ChannelCombatSlotPayload
 			}
 		}
 	}

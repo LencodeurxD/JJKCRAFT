@@ -6,12 +6,28 @@ import org.jetbrains.annotations.Nullable;
 
 public enum CombatSpell {
 	/**
-	 * Infinite Projectile : clic gauche = orbe rouge, clic droit = orbe bleue.
-	 * Le cooldown dépend de l'orbe lancée (rouge 2 s, bleue 6 s) et bloque tout le sort.
+	 * Sort 1 — Contrôle Infini (maintien) :
+	 * Maintenir clic droit = petite sphère bleue dans les mains qui attire tout près du joueur dans son regard.
+	 * Maintenir clic gauche = petite sphère rouge dans les mains qui pousse tout dans son regard.
+	 */
+	LIMITLESS_HOLD(
+		0,
+		"spell.jjkcraft.limitless_hold",
+		true,
+		3,
+		3,
+		0xFF38BDF8,
+		JjkcraftMod.id("textures/gui/spell_limitless_hold.png")
+	),
+
+	/**
+	 * Sort 2 — Infinite Projectile (ancien Sort 1) :
+	 * Clic gauche = orbe rouge courbe + Impact Frames, clic droit = orbe bleue lente.
 	 */
 	INFINITE_PROJECTILE(
-		0,
+		1,
 		"spell.jjkcraft.infinite_projectile",
+		false,
 		40,
 		120,
 		0xFFA78BFA,
@@ -20,6 +36,7 @@ public enum CombatSpell {
 
 	private final int slotIndex;
 	private final String translationKey;
+	private final boolean channeled;
 	private final int redCooldownTicks;
 	private final int blueCooldownTicks;
 	private final int accentArgb;
@@ -28,6 +45,7 @@ public enum CombatSpell {
 	CombatSpell(
 		int slotIndex,
 		String translationKey,
+		boolean channeled,
 		int redCooldownTicks,
 		int blueCooldownTicks,
 		int accentArgb,
@@ -35,6 +53,7 @@ public enum CombatSpell {
 	) {
 		this.slotIndex = slotIndex;
 		this.translationKey = translationKey;
+		this.channeled = channeled;
 		this.redCooldownTicks = redCooldownTicks;
 		this.blueCooldownTicks = blueCooldownTicks;
 		this.accentArgb = accentArgb;
@@ -49,7 +68,12 @@ public enum CombatSpell {
 		return translationKey;
 	}
 
-	/** Cooldown selon l'orbe lancée : clic gauche = rouge, clic droit = bleue. */
+	/** Vrai si le sort fonctionne par maintien du clic (Sort 1), faux pour un lancement au clic (Sort 2). */
+	public boolean isChanneled() {
+		return channeled;
+	}
+
+	/** Cooldown selon l'orbe : clic gauche = rouge, clic droit = bleue. */
 	public int cooldownTicks(boolean leftClick) {
 		return leftClick ? redCooldownTicks : blueCooldownTicks;
 	}

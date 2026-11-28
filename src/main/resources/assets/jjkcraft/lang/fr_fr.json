@@ -8,5 +8,8 @@
   "hud.jjkcraft.combat_disabled": "Mode Combat désactivé",
   "hud.jjkcraft.empty_slot": "Sort #%s — Emplacement libre",
   "hud.jjkcraft.cooldown": "Recharge en cours (%ss)",
+  "hud.jjkcraft.channel_blue": "Orbe Bleue — Attraction active",
+  "hud.jjkcraft.channel_red": "Orbe Rouge — Répulsion active",
+  "spell.jjkcraft.limitless_hold": "Contrôle Infini",
   "spell.jjkcraft.infinite_projectile": "Infinite Projectile"
 }
