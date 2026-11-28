@@ -14,6 +14,11 @@ public final class ModEntityTypes {
 		JjkcraftMod.id("blueorb")
 	);
 
+	public static final ResourceKey<EntityType<?>> RED_ORB_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("redorb")
+	);
+
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
 		BLUE_ORB_KEY,
@@ -23,6 +28,17 @@ public final class ModEntityTypes {
 			.clientTrackingRange(10)
 			.updateInterval(2)
 			.build(BLUE_ORB_KEY)
+	);
+
+	public static final EntityType<RedOrbEntity> RED_ORB = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		RED_ORB_KEY,
+		EntityType.Builder.<RedOrbEntity>of(RedOrbEntity::new, MobCategory.MISC)
+			.sized(1.0f, 1.0f)
+			.fireImmune()
+			.clientTrackingRange(10)
+			.updateInterval(2)
+			.build(RED_ORB_KEY)
 	);
 
 	private ModEntityTypes() {

@@ -3,7 +3,7 @@
 	"id": "jjkcraft",
 	"version": "${version}",
 	"name": "JJKCRAFT",
-	"description": "Ajoute l'entité visuelle flottante Blue Orb animée à 8 FPS avec ses deux textures superposées via /summon blueorb.",
+	"description": "Ajoute les entités visuelles flottantes Blue Orb (aspiration) et Red Orb (répulsion) via /summon blueorb et /summon redorb.",
 	"authors": [
 		"JJKCRAFT"
 	],
