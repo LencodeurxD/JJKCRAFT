@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "jjkcraft",
+	"version": "${version}",
+	"name": "JJKCRAFT",
+	"description": "Ajoute l'entité visuelle flottante Blue Orb animée à 8 FPS avec ses deux textures superposées via /summon blueorb.",
+	"authors": [
+		"JJKCRAFT"
+	],
+	"license": "MIT",
+	"icon": "assets/jjkcraft/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.jjkcraft.JjkcraftMod"
+		],
+		"client": [
+			"com.jjkcraft.client.JjkcraftClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
