@@ -1,0 +1,12 @@
+{
+  "entity.jjkcraft.blueorb": "Orbe Bleu",
+  "entity.jjkcraft.redorb": "Orbe Rouge",
+  "key.category.jjkcraft.combat": "JJKCRAFT — Combat",
+  "key.jjkcraft.toggle_combat_mode": "Activer / Désactiver le Mode Combat",
+  "hud.jjkcraft.combat_mode": "MODE COMBAT",
+  "hud.jjkcraft.combat_enabled": "Mode Combat activé",
+  "hud.jjkcraft.combat_disabled": "Mode Combat désactivé",
+  "hud.jjkcraft.empty_slot": "Sort #%s — Emplacement libre",
+  "hud.jjkcraft.cooldown": "Recharge en cours (%ss)",
+  "spell.jjkcraft.infinite_projectile": "Infinite Projectile"
+}
