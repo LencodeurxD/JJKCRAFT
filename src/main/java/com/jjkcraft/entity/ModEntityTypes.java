@@ -19,6 +19,11 @@ public final class ModEntityTypes {
 		JjkcraftMod.id("redorb")
 	);
 
+	public static final ResourceKey<EntityType<?>> HOLLOW_PURPLE_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("hollow_purple")
+	);
+
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
 		BLUE_ORB_KEY,
@@ -39,6 +44,17 @@ public final class ModEntityTypes {
 			.clientTrackingRange(16)
 			.updateInterval(1)
 			.build(RED_ORB_KEY)
+	);
+
+	public static final EntityType<HollowPurpleEntity> HOLLOW_PURPLE = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		HOLLOW_PURPLE_KEY,
+		EntityType.Builder.<HollowPurpleEntity>of(HollowPurpleEntity::new, MobCategory.MISC)
+			.sized(4.6f, 3.0f)
+			.fireImmune()
+			.clientTrackingRange(24)
+			.updateInterval(1)
+			.build(HOLLOW_PURPLE_KEY)
 	);
 
 	private ModEntityTypes() {

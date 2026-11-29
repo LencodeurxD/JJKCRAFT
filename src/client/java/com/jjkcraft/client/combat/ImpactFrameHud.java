@@ -16,6 +16,11 @@ public final class ImpactFrameHud {
 	private static final Identifier TEX_AFTERSHOCK =
 		JjkcraftMod.id("textures/gui/impact_frame_aftershock.png");
 
+	private static final Identifier TEX_PURPLE_FREEZE =
+		JjkcraftMod.id("textures/gui/impact_frame_purple_freeze.png");
+	private static final Identifier TEX_PURPLE_BOOM =
+		JjkcraftMod.id("textures/gui/impact_frame_purple_boom.png");
+
 	private ImpactFrameHud() {
 	}
 
@@ -27,82 +32,73 @@ public final class ImpactFrameHud {
 		ImpactFrameState.Phase phase = ImpactFrameState.getPhase();
 		float p = ImpactFrameState.getPhaseProgress();
 		float strength = ImpactFrameState.getIntensity();
+		boolean purpleMode = ImpactFrameState.isPurpleFreezeMode();
 		int w = graphics.guiWidth();
 		int h = graphics.guiHeight();
 		int shakeX = Math.round(ImpactFrameState.getShakeOffsetX(w));
 		int shakeY = Math.round(ImpactFrameState.getShakeOffsetY(h));
 		int bleed = Math.max(18, Math.round(Math.max(w, h) * 0.025f));
 
-		// Explosion lointaine : impact frame périphérique pro avec mini-freeze subtil
-		if (strength < 0.62f) {
+		if (!purpleMode && strength < 0.62f) {
 			renderDistantImpact(graphics, phase, p, strength, w, h, shakeX, shakeY, bleed);
 			return;
 		}
 
-		int maxBarH = Math.max(16, Math.round(h * 0.12f * strength));
+		int maxBarH = Math.max(12, Math.round(h * (purpleMode ? 0.085f : 0.12f) * strength));
+		int accent = purpleMode ? 0xFFD946EF : 0xFFF43F5E;
+		int boomAccent = purpleMode ? 0xFFE879F9 : 0xFFFF1E42;
 
 		switch (phase) {
 			case KA -> {
-				// Phase 1 ("KA!") : Flash de compression + lignes entrantes + barres cinéma qui claquent
 				if (p < 0.45f) {
 					int flashAlpha = Math.round((1.0f - p / 0.45f) * 140.0f * strength);
 					graphics.fill(0, 0, w, h, argb(flashAlpha, 0xFFFFFF));
 				} else {
-					graphics.fill(0, 0, w, h, argb(Math.round(52 * strength), 0xF43F5E));
+					graphics.fill(0, 0, w, h, argb(Math.round(52 * strength), accent));
 				}
-
 				drawTextureWithBleed(graphics, TEX_KA, w, h, bleed, shakeX, shakeY);
 				drawChromaticSplitStreaks(graphics, w, h, maxBarH, 0.55f * strength, 1);
-
 				int barH = Math.max(4, Math.round(maxBarH * (0.35f + 0.65f * easeOutCubic(p))));
-				drawCinemaBars(graphics, w, h, barH, 0xF504050A, 0xFFF43F5E, 0xFFFFFFFF);
+				drawCinemaBars(graphics, w, h, barH, 0xF504050A, accent, 0xFFFFFFFF);
 			}
-
 			case FREEZE -> {
-				// Phase 2 ("-") : MINI-FREEZE! Image figée nette encre noire & négatif blanc, zéro tremblement
-				if (p < 0.10f) {
+				if (purpleMode) {
+					// Tout l'écran devient teinté mauve pendant la pause 0.5s
+					graphics.fill(0, 0, w, h, argb(122, 0x7E18B5));
+					drawThinPerimeterVignette(graphics, w, h, Math.max(16, Math.round(w * 0.045f)), Math.max(14, Math.round(h * 0.055f)), argb(95, 0x3B0764));
+				} else if (p < 0.10f) {
 					graphics.fill(0, 0, w, h, argb(42, 0x05060C));
 				}
-				drawTextureWithBleed(graphics, TEX_FREEZE, w, h, bleed, 0, 0);
-				drawCinemaBars(graphics, w, h, maxBarH, 0xFA030408, 0xFFFFFFFF, 0xFFF43F5E);
+				drawTextureWithBleed(graphics, purpleMode ? TEX_PURPLE_FREEZE : TEX_FREEZE, w, h, bleed, 0, 0);
+				drawCinemaBars(graphics, w, h, maxBarH, 0xFA030408, 0xFFFFFFFF, accent);
 			}
-
 			case BOOM -> {
-				// Phase 3 ("BOOM!") : Libération violente, flash d'inversion, déchirures chromatiques & tremblement
 				if (p < 0.20f) {
-					int flashA = Math.round((1.0f - p / 0.20f) * 185.0f * strength);
-					graphics.fill(0, 0, w, h, argb(flashA, p < 0.10f ? 0xFFFFFF : 0xFF1E42));
+					int flashA = Math.round((1.0f - p / 0.20f) * (purpleMode ? 145.0f : 185.0f) * strength);
+					graphics.fill(0, 0, w, h, argb(flashA, p < 0.10f ? 0xFFFFFF : boomAccent));
 				}
-
-				drawTextureWithBleed(graphics, TEX_BOOM, w, h, bleed, shakeX, shakeY);
-
+				drawTextureWithBleed(graphics, purpleMode ? TEX_PURPLE_BOOM : TEX_BOOM, w, h, bleed, shakeX, shakeY);
 				float streakPower = (1.0f - p) * strength;
 				drawChromaticSplitStreaks(graphics, w, h, maxBarH, streakPower, 2);
-
 				int barH = Math.round(maxBarH * (1.08f - 0.18f * p));
-				drawCinemaBars(graphics, w, h, barH, 0xFA040509, 0xFFFF1E42, 0xFFFFFFFF);
+				drawCinemaBars(graphics, w, h, barH, 0xFA040509, boomAccent, 0xFFFFFFFF);
 			}
-
 			case AFTERSHOCK -> {
-				// Phase 4 : Rémanence cramoisie et rétraction fluide des barres cinéma
 				float fade = 1.0f - easeInCubic(p);
 				if (p < 0.65f) {
-					drawTextureWithBleed(graphics, TEX_AFTERSHOCK, w, h, bleed, shakeX, shakeY);
+					drawTextureWithBleed(graphics, purpleMode ? TEX_PURPLE_BOOM : TEX_AFTERSHOCK, w, h, bleed, shakeX, shakeY);
 				}
-
 				int rimAlpha = Math.round(145 * fade * strength);
 				if (rimAlpha > 3) {
 					int rimPadX = Math.max(6, Math.round(w * 0.018f * fade));
 					int rimPadY = Math.max(6, Math.round(h * 0.022f * fade));
-					drawThinPerimeterVignette(graphics, w, h, rimPadX, rimPadY, argb(rimAlpha, 0xE11D48));
+					drawThinPerimeterVignette(graphics, w, h, rimPadX, rimPadY, argb(rimAlpha, accent));
 				}
-
 				int barH = Math.round(maxBarH * 0.90f * fade);
 				if (barH > 1) {
-					drawCinemaBars(graphics, w, h, barH, argb(Math.round(235 * fade), 0x05060C), argb(Math.round(220 * fade), 0xF43F5E), 0);
+					drawCinemaBars(graphics, w, h, barH, argb(Math.round(235 * fade), 0x05060C), argb(Math.round(220 * fade), accent), 0);
 				}
 			}
-
 			case IDLE -> {
 			}
 		}
@@ -121,9 +117,7 @@ public final class ImpactFrameHud {
 	) {
 		float scale = strength / 0.62f;
 		switch (phase) {
-			case KA -> {
-				drawThinPerimeterVignette(graphics, w, h, Math.round(10 * scale), Math.round(10 * scale), argb(Math.round(160 * scale), 0xFFFFFF));
-			}
+			case KA -> drawThinPerimeterVignette(graphics, w, h, Math.round(10 * scale), Math.round(10 * scale), argb(Math.round(160 * scale), 0xFFFFFF));
 			case FREEZE -> {
 				drawTextureWithBleed(graphics, TEX_AFTERSHOCK, w, h, bleed, 0, 0);
 				drawThinPerimeterVignette(graphics, w, h, Math.round(14 * scale), Math.round(12 * scale), argb(Math.round(190 * scale), 0x04050A));
@@ -179,12 +173,9 @@ public final class ImpactFrameHud {
 		int accentArgb,
 		int coreLineArgb
 	) {
-		if (barH <= 0) {
-			return;
-		}
+		if (barH <= 0) return;
 		graphics.fill(0, 0, w, barH, barArgb);
 		graphics.fill(0, h - barH, w, h, barArgb);
-
 		int border = Math.max(2, Math.round(h / 180.0f));
 		if (accentArgb != 0) {
 			graphics.fill(0, barH, w, barH + border, accentArgb);
@@ -204,18 +195,14 @@ public final class ImpactFrameHud {
 		float power,
 		int seedOffset
 	) {
-		if (power < 0.08f) {
-			return;
-		}
+		if (power < 0.08f) return;
 		int cyanA = Math.round(170 * power);
 		int redA = Math.round(190 * power);
 		int cyanCol = argb(cyanA, 0x38E8FF);
 		int redCol = argb(redA, 0xFF1E42);
-
 		int yTop = barH + 5;
 		int yBot = h - barH - 7;
 		int streakW = Math.max(24, Math.round(w * 0.18f * power));
-
 		if (seedOffset % 2 == 0) {
 			graphics.fill(0, yTop, streakW, yTop + 2, cyanCol);
 			graphics.fill(w - streakW, yTop + 4, w, yTop + 6, redCol);

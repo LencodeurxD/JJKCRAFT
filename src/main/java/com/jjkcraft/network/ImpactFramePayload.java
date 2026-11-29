@@ -10,6 +10,8 @@ public record ImpactFramePayload(float intensity, byte phase) implements CustomP
 	public static final byte PHASE_KA = 0;
 	public static final byte PHASE_BOOM = 1;
 	public static final byte PHASE_FULL = 2;
+	public static final byte PHASE_PURPLE_FREEZE = 3;
+	public static final byte PHASE_PURPLE_BOOM = 4;
 
 	public static final Type<ImpactFramePayload> TYPE =
 		new Type<>(JjkcraftMod.id("impact_frame"));

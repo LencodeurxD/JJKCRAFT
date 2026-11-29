@@ -13,6 +13,7 @@ public final class ImpactFrameState {
 
 	private static final long KA_DURATION_NANOS = 48_000_000L;
 	private static final long FREEZE_SAFETY_TIMEOUT_NANOS = 230_000_000L;
+	private static final long PURPLE_FREEZE_DURATION_NANOS = 500_000_000L; // 0.5 seconde complète
 	private static final long BOOM_DURATION_NANOS = 135_000_000L;
 	private static final long AFTERSHOCK_DURATION_NANOS = 160_000_000L;
 
@@ -20,6 +21,7 @@ public final class ImpactFrameState {
 	private static long sequenceStartNanos = 0L;
 	private static long boomStartNanos = 0L;
 	private static float intensity = 1.0f;
+	private static boolean purpleFreezeMode = false;
 
 	private ImpactFrameState() {
 	}
@@ -32,6 +34,23 @@ public final class ImpactFrameState {
 		long now = System.nanoTime();
 		float clamped = Math.max(0.15f, Math.min(1.0f, impactIntensity));
 
+		if (packetPhase == ImpactFramePayload.PHASE_PURPLE_FREEZE) {
+			purpleFreezeMode = true;
+			intensity = 1.0f;
+			sequenceStartNanos = now;
+			boomStartNanos = 0L;
+			currentPhase = Phase.FREEZE;
+			return;
+		}
+		if (packetPhase == ImpactFramePayload.PHASE_PURPLE_BOOM) {
+			purpleFreezeMode = true;
+			intensity = 1.0f;
+			boomStartNanos = now;
+			currentPhase = Phase.BOOM;
+			return;
+		}
+
+		purpleFreezeMode = false;
 		if (packetPhase == ImpactFramePayload.PHASE_BOOM) {
 			intensity = Math.max(intensity, clamped);
 			if (currentPhase == Phase.IDLE) {
@@ -42,7 +61,6 @@ public final class ImpactFrameState {
 			return;
 		}
 
-		// PHASE_KA ou PHASE_FULL : démarre la chorégraphie Ka -> Mini-Freeze -> Boom
 		intensity = clamped;
 		sequenceStartNanos = now;
 		boomStartNanos = 0L;
@@ -54,6 +72,15 @@ public final class ImpactFrameState {
 		sequenceStartNanos = 0L;
 		boomStartNanos = 0L;
 		intensity = 1.0f;
+		purpleFreezeMode = false;
+	}
+
+	public static boolean isPurpleFreezeMode() {
+		return purpleFreezeMode;
+	}
+
+	public static boolean isPurpleFreezeActive() {
+		return purpleFreezeMode && getPhase() == Phase.FREEZE;
 	}
 
 	public static boolean isActive() {
@@ -73,12 +100,14 @@ public final class ImpactFrameState {
 	public static float getPhaseProgress() {
 		updatePhase();
 		long now = System.nanoTime();
-		double scale = 0.72 + 0.28 * intensity;
-
+		double scale = purpleFreezeMode ? 1.0 : (0.72 + 0.28 * intensity);
 		return switch (currentPhase) {
 			case IDLE -> 1.0f;
 			case KA -> clamp01((now - sequenceStartNanos) / (KA_DURATION_NANOS * scale));
 			case FREEZE -> {
+				if (purpleFreezeMode) {
+					yield clamp01((now - sequenceStartNanos) / (double) PURPLE_FREEZE_DURATION_NANOS);
+				}
 				long kaEnd = sequenceStartNanos + (long) (KA_DURATION_NANOS * scale);
 				yield clamp01((now - kaEnd) / (FREEZE_SAFETY_TIMEOUT_NANOS * scale));
 			}
@@ -129,15 +158,33 @@ public final class ImpactFrameState {
 			return;
 		}
 		long now = System.nanoTime();
-		double scale = 0.72 + 0.28 * intensity;
+		if (purpleFreezeMode) {
+			if (currentPhase == Phase.FREEZE) {
+				if (now >= sequenceStartNanos + PURPLE_FREEZE_DURATION_NANOS) {
+					boomStartNanos = now;
+					currentPhase = Phase.BOOM;
+				}
+			}
+			if (currentPhase == Phase.BOOM) {
+				if (now >= boomStartNanos + BOOM_DURATION_NANOS) {
+					currentPhase = Phase.AFTERSHOCK;
+				}
+			}
+			if (currentPhase == Phase.AFTERSHOCK) {
+				if (now >= boomStartNanos + BOOM_DURATION_NANOS + AFTERSHOCK_DURATION_NANOS) {
+					reset();
+				}
+			}
+			return;
+		}
 
+		double scale = 0.72 + 0.28 * intensity;
 		if (currentPhase == Phase.KA) {
 			long kaEnd = sequenceStartNanos + (long) (KA_DURATION_NANOS * scale);
 			if (now >= kaEnd) {
 				currentPhase = Phase.FREEZE;
 			}
 		}
-
 		if (currentPhase == Phase.FREEZE) {
 			long freezeDeadline = sequenceStartNanos + (long) ((KA_DURATION_NANOS + FREEZE_SAFETY_TIMEOUT_NANOS) * scale);
 			if (now >= freezeDeadline) {
@@ -145,14 +192,12 @@ public final class ImpactFrameState {
 				currentPhase = Phase.BOOM;
 			}
 		}
-
 		if (currentPhase == Phase.BOOM) {
 			long boomEnd = boomStartNanos + (long) (BOOM_DURATION_NANOS * scale);
 			if (now >= boomEnd) {
 				currentPhase = Phase.AFTERSHOCK;
 			}
 		}
-
 		if (currentPhase == Phase.AFTERSHOCK) {
 			long afterEnd = boomStartNanos + (long) ((BOOM_DURATION_NANOS + AFTERSHOCK_DURATION_NANOS) * scale);
 			if (now >= afterEnd) {

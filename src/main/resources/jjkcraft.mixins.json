@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "AvatarRenderStateFieldsMixin",
+    "EntityMugenCollisionMixin",
     "HumanoidModelMixin",
     "ItemInHandRendererMixin",
     "MinecraftHotbarInputMixin",

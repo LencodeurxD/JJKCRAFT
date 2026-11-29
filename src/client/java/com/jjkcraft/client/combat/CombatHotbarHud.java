@@ -85,6 +85,17 @@ public final class CombatHotbarHud {
 				);
 			}
 
+			// Mugen actif : liseré discret sur son propre emplacement (visible par le joueur seulement)
+			if (spell == CombatSpell.MUGEN && MugenClientState.isActive()) {
+				int rgb = spell.accentArgb() & 0x00FFFFFF;
+				int border = 0xFF000000 | rgb;
+				graphics.fill(slotX, slotY, slotX + 16, slotY + 16, 0x44000000 | rgb);
+				graphics.fill(slotX - 1, slotY - 1, slotX + 17, slotY, border);
+				graphics.fill(slotX - 1, slotY + 16, slotX + 17, slotY + 17, border);
+				graphics.fill(slotX - 1, slotY, slotX, slotY + 16, border);
+				graphics.fill(slotX + 16, slotY, slotX + 17, slotY + 16, border);
+			}
+
 			float flash = CombatModeState.getSlotFlashProgress(i);
 			if (flash > 0.0f) {
 				int alpha = (int) (flash * 145.0f);

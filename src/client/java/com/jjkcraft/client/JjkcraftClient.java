@@ -6,14 +6,18 @@ import com.jjkcraft.client.combat.CombatHotbarHud;
 import com.jjkcraft.client.combat.CombatModeState;
 import com.jjkcraft.client.combat.ImpactFrameHud;
 import com.jjkcraft.client.combat.ImpactFrameState;
+import com.jjkcraft.client.combat.MugenClientState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
 import com.jjkcraft.client.render.HandOrbRenderLayer;
+import com.jjkcraft.client.render.HollowPurpleEntityRenderer;
 import com.jjkcraft.client.render.RedOrbEntityRenderer;
 import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
+import com.jjkcraft.network.ChannelHollowPurplePayload;
 import com.jjkcraft.network.ImpactFramePayload;
+import com.jjkcraft.network.MugenStatePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.spell.CombatSpell;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -47,9 +51,15 @@ public class JjkcraftClient implements ClientModInitializer {
 		KeyMapping.Category.register(JjkcraftMod.id("combat"));
 
 	private static KeyMapping toggleCombatKey;
+
 	private static boolean giantBlueHolding = false;
 	private static boolean giantBlueWaitRelease = false;
 	private static int giantBlueHoldTicks = 0;
+
+	private static boolean purpleSentLeft = false;
+	private static boolean purpleSentRight = false;
+	private static boolean purpleFusionStarted = false;
+	private static int purpleFusionTicks = 0;
 
 	private static void stopGiantBlueHold(boolean applyCooldown) {
 		if (!giantBlueHolding) {
@@ -63,10 +73,25 @@ public class JjkcraftClient implements ClientModInitializer {
 		}
 	}
 
+	private static void stopHollowPurpleChannel() {
+		if (!purpleSentLeft && !purpleSentRight) {
+			purpleFusionStarted = false;
+			purpleFusionTicks = 0;
+			return;
+		}
+		purpleSentLeft = false;
+		purpleSentRight = false;
+		purpleFusionStarted = false;
+		purpleFusionTicks = 0;
+		ClientPlayNetworking.send(new ChannelHollowPurplePayload(false, false, false));
+	}
+
 	@Override
 	public void onInitializeClient() {
 		EntityRenderers.register(ModEntityTypes.BLUE_ORB, BlueOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.RED_ORB, RedOrbEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.HOLLOW_PURPLE, HollowPurpleEntityRenderer::new);
+
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {
 				if (entityType == EntityTypes.PLAYER
@@ -101,6 +126,20 @@ public class JjkcraftClient implements ClientModInitializer {
 			)
 		);
 
+		// Mugen : l'état n'est envoyé qu'à son propriétaire, pour son propre HUD de combat
+		ClientPlayNetworking.registerGlobalReceiver(
+			MugenStatePayload.TYPE,
+			(payload, context) -> context.client().execute(() -> {
+				boolean wasActive = MugenClientState.isActive();
+				MugenClientState.setActive(payload.active());
+				if (payload.active() != wasActive && context.client().player != null) {
+					context.client().player.sendOverlayMessage(Component.translatable(
+						payload.active() ? "hud.jjkcraft.mugen_on" : "hud.jjkcraft.mugen_off"
+					));
+				}
+			})
+		);
+
 		HudElementRegistry.attachElementAfter(
 			VanillaHudElements.MISC_OVERLAYS,
 			JjkcraftMod.id("impact_frame"),
@@ -123,6 +162,7 @@ public class JjkcraftClient implements ClientModInitializer {
 				CombatModeState.releaseVanillaSlot();
 				ClientSpellChannelState.stopLocal();
 				stopGiantBlueHold(false);
+				stopHollowPurpleChannel();
 				giantBlueWaitRelease = false;
 				return;
 			}
@@ -132,6 +172,7 @@ public class JjkcraftClient implements ClientModInitializer {
 				CombatModeState.lockVanillaSlot(inventory.getSelectedSlot());
 				ClientSpellChannelState.stopLocal();
 				stopGiantBlueHold(true);
+				stopHollowPurpleChannel();
 				giantBlueWaitRelease = false;
 				return;
 			}
@@ -153,12 +194,63 @@ public class JjkcraftClient implements ClientModInitializer {
 
 			int slot = CombatModeState.getSelectedSpellSlot();
 			CombatSpell selectedSpell = CombatSpell.bySlot(slot);
-			if (selectedSpell == CombatSpell.LIMITLESS_MAXIMUM) {
+
+			if (selectedSpell == CombatSpell.HOLLOW_PURPLE) {
 				ClientSpellChannelState.stopLocal();
-				boolean holdingRight = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
-				while (client.options.keyUse.consumeClick()) {
+				stopGiantBlueHold(true);
+				giantBlueWaitRelease = false;
+
+				if (ImpactFrameState.isPurpleFreezeActive() && client.player != null) {
+					client.player.setDeltaMovement(0.0, 0.0, 0.0);
+					client.player.setPos(client.player.xo, client.player.yo, client.player.zo);
 				}
 
+				boolean holdingLeft = client.mouseHandler.isLeftPressed() || client.options.keyAttack.isDown();
+				boolean holdingRight = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
+
+				while (client.options.keyAttack.consumeClick()) {}
+				while (client.options.keyUse.consumeClick()) {}
+				client.options.keyAttack.setDown(false);
+				client.options.keyUse.setDown(false);
+
+				if ((holdingLeft || holdingRight) && CombatModeState.isSlotOnCooldown(slot) && !purpleSentLeft && !purpleSentRight) {
+					float sec = CombatModeState.getSlotCooldownTicks(slot) / 20.0f;
+					client.player.sendOverlayMessage(
+						Component.translatable("hud.jjkcraft.cooldown", String.format("%.1f", sec))
+					);
+					return;
+				}
+
+				if (purpleFusionStarted && (holdingLeft || holdingRight)) {
+					purpleFusionTicks++;
+				}
+
+				if (holdingLeft != purpleSentLeft || holdingRight != purpleSentRight) {
+					purpleSentLeft = holdingLeft;
+					purpleSentRight = holdingRight;
+					ClientPlayNetworking.send(new ChannelHollowPurplePayload(holdingLeft, holdingRight, false));
+
+					if (holdingLeft && holdingRight && !purpleFusionStarted) {
+						purpleFusionStarted = true;
+						purpleFusionTicks = 0;
+						client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.purple_fusion"));
+					} else if (holdingLeft && !holdingRight && !purpleFusionStarted) {
+						client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.purple_red"));
+					} else if (holdingRight && !holdingLeft && !purpleFusionStarted) {
+						client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.purple_blue"));
+					} else if (!holdingLeft && !holdingRight) {
+						if (purpleFusionStarted && purpleFusionTicks >= (com.jjkcraft.entity.HollowPurpleEntity.CONVERGE_TICKS + com.jjkcraft.entity.HollowPurpleEntity.EMERGE_TICKS)) {
+							CombatModeState.activateSlot(slot, true);
+						}
+						purpleFusionStarted = false;
+						purpleFusionTicks = 0;
+					}
+				}
+			} else if (selectedSpell == CombatSpell.LIMITLESS_MAXIMUM) {
+				stopHollowPurpleChannel();
+				ClientSpellChannelState.stopLocal();
+				boolean holdingRight = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
+				while (client.options.keyUse.consumeClick()) {}
 				while (client.options.keyAttack.consumeClick()) {
 					if (!giantBlueHolding) {
 						castSelectedSpell(client, true);
@@ -166,7 +258,6 @@ public class JjkcraftClient implements ClientModInitializer {
 				}
 				client.options.keyAttack.setDown(false);
 				client.options.keyUse.setDown(false);
-
 				if (!holdingRight) {
 					giantBlueWaitRelease = false;
 					if (giantBlueHolding) {
@@ -195,17 +286,13 @@ public class JjkcraftClient implements ClientModInitializer {
 					}
 				}
 			} else if (selectedSpell != null && selectedSpell.isChanneled()) {
+				stopHollowPurpleChannel();
 				stopGiantBlueHold(true);
 				giantBlueWaitRelease = false;
-				// Lire l'état physique réel de la souris AVANT de bloquer les clics vanilla.
 				boolean holdingLeft = client.mouseHandler.isLeftPressed() || client.options.keyAttack.isDown();
 				boolean holdingRight = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
-
-				while (client.options.keyAttack.consumeClick()) {
-				}
-				while (client.options.keyUse.consumeClick()) {
-				}
-
+				while (client.options.keyAttack.consumeClick()) {}
+				while (client.options.keyUse.consumeClick()) {}
 				if (holdingLeft || holdingRight) {
 					boolean redMode = holdingLeft;
 					if (!ClientSpellChannelState.isLocalChanneling() && CombatModeState.isSlotOnCooldown(slot)) {
@@ -225,6 +312,7 @@ public class JjkcraftClient implements ClientModInitializer {
 				client.options.keyAttack.setDown(false);
 				client.options.keyUse.setDown(false);
 			} else {
+				stopHollowPurpleChannel();
 				stopGiantBlueHold(true);
 				giantBlueWaitRelease = false;
 				ClientSpellChannelState.stopLocal();
@@ -249,7 +337,11 @@ public class JjkcraftClient implements ClientModInitializer {
 			giantBlueHolding = false;
 			giantBlueWaitRelease = false;
 			giantBlueHoldTicks = 0;
+			purpleSentLeft = false;
+			purpleSentRight = false;
+			purpleFusionStarted = false;
 			CombatModeState.reset();
+			MugenClientState.reset();
 			ImpactFrameState.reset();
 		});
 

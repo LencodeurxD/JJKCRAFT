@@ -1,17 +1,22 @@
 package com.jjkcraft;
 
 import com.jjkcraft.entity.BlueOrbEntity;
+import com.jjkcraft.entity.HollowPurpleEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.OrbSafety;
 import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
+import com.jjkcraft.network.ChannelHollowPurplePayload;
 import com.jjkcraft.network.ImpactFramePayload;
+import com.jjkcraft.network.MugenStatePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.GiantBlueOrbManager;
+import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
+import com.jjkcraft.spell.MugenManager;
 import com.mojang.brigadier.Command;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -41,6 +46,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class JjkcraftMod implements ModInitializer {
 	public static final String MOD_ID = "jjkcraft";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
 	private static final Map<UUID, long[]> PLAYER_COOLDOWN_UNTIL = new ConcurrentHashMap<>();
 	private static final Map<UUID, Integer> PLAYER_CURVE_SIGN = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> DASH_FALL_IMMUNE_UNTIL = new ConcurrentHashMap<>();
@@ -58,6 +64,10 @@ public class JjkcraftMod implements ModInitializer {
 			ChannelCombatSlotPayload.TYPE,
 			ChannelCombatSlotPayload.CODEC
 		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			ChannelHollowPurplePayload.TYPE,
+			ChannelHollowPurplePayload.CODEC
+		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			ImpactFramePayload.TYPE,
 			ImpactFramePayload.CODEC
@@ -66,6 +76,13 @@ public class JjkcraftMod implements ModInitializer {
 			PlayerSpellChannelPayload.TYPE,
 			PlayerSpellChannelPayload.CODEC
 		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			MugenStatePayload.TYPE,
+			MugenStatePayload.CODEC
+		);
+
+		// Sort 6 — Mugen : immunité aux dégâts tant qu'il est actif
+		MugenManager.registerDamageProtection();
 
 		ServerPlayNetworking.registerGlobalReceiver(
 			CastCombatSlotPayload.TYPE,
@@ -93,6 +110,7 @@ public class JjkcraftMod implements ModInitializer {
 				if (player.isSpectator()) {
 					LimitlessHoldManager.stopForPlayer(player);
 					GiantBlueOrbManager.stopForPlayer(player);
+					HollowPurpleManager.stopForPlayer(player);
 					return;
 				}
 				if (slot == CombatSpell.LIMITLESS_MAXIMUM.slotIndex() && !payload.leftClick()) {
@@ -109,9 +127,32 @@ public class JjkcraftMod implements ModInitializer {
 			})
 		);
 
+		ServerPlayNetworking.registerGlobalReceiver(
+			ChannelHollowPurplePayload.TYPE,
+			(payload, context) -> context.server().execute(() -> {
+				ServerPlayer player = context.player();
+				if (player.isSpectator()) {
+					HollowPurpleManager.stopForPlayer(player);
+					return;
+				}
+				HollowPurpleManager.handleInput(
+					player,
+					payload.leftHeld(),
+					payload.rightHeld(),
+					payload.moving(),
+					PLAYER_COOLDOWN_UNTIL
+				);
+			})
+		);
+
+		// Mugen : on note les positions AVANT que les entités ne bougent, on réduit leur déplacement APRÈS
+		ServerTickEvents.START_SERVER_TICK.register(MugenManager::beginTick);
+
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			MugenManager.endTick(server);
 			LimitlessHoldManager.tick(server);
 			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
+			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			tickDashFallProtection(server);
 		});
 
@@ -120,6 +161,8 @@ public class JjkcraftMod implements ModInitializer {
 			UUID playerId = player.getUUID();
 			LimitlessHoldManager.stopForPlayer(player);
 			GiantBlueOrbManager.stopForPlayer(player);
+			HollowPurpleManager.stopForPlayer(player);
+			MugenManager.stopForPlayer(player);
 			OrbSafety.discardOwnedBy(playerId);
 			PLAYER_COOLDOWN_UNTIL.remove(playerId);
 			PLAYER_CURVE_SIGN.remove(playerId);
@@ -128,13 +171,17 @@ public class JjkcraftMod implements ModInitializer {
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			LimitlessHoldManager.stopAll(server);
+			MugenManager.stopAll(server);
 			GiantBlueOrbManager.clearAll();
+			HollowPurpleManager.clearAll();
 			OrbSafety.discardAll();
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			LimitlessHoldManager.clearAll();
+			MugenManager.clearAll();
 			GiantBlueOrbManager.clearAll();
+			HollowPurpleManager.clearAll();
 			OrbSafety.forgetAll();
 			PLAYER_COOLDOWN_UNTIL.clear();
 			PLAYER_CURVE_SIGN.clear();
@@ -176,6 +223,15 @@ public class JjkcraftMod implements ModInitializer {
 									))
 							)
 					)
+					.then(
+						Commands.literal("hollowpurple")
+							.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+							.executes(context -> {
+								CommandSourceStack source = context.getSource();
+								Vec3 base = source.getPosition();
+								return summonHollowPurple(source, new Vec3(base.x, base.y + 1.5, base.z));
+							})
+					)
 			);
 		});
 
@@ -205,7 +261,7 @@ public class JjkcraftMod implements ModInitializer {
 
 	private static void handleSpellCast(ServerPlayer player, int slot, boolean leftClick) {
 		CombatSpell spell = CombatSpell.bySlot(slot);
-		if (spell == null || spell.isChanneled()) {
+		if (spell == null || spell.isChanneled() || spell.isDualInputSpell()) {
 			return;
 		}
 		ServerLevel level = player.level();
@@ -215,7 +271,6 @@ public class JjkcraftMod implements ModInitializer {
 			return;
 		}
 		cooldowns[slot] = nowTick + spell.cooldownTicks(leftClick);
-
 		Vec3 look = player.getLookAngle();
 		Vec3 spawnPos = player.getEyePosition().add(look.scale(1.1)).subtract(0.0, 0.25, 0.0);
 
@@ -238,14 +293,12 @@ public class JjkcraftMod implements ModInitializer {
 			}
 			case LIMITLESS_MOBILITY -> {
 				if (leftClick) {
-					// Clic gauche : orbe rouge derrière le joueur (côté opposé au regard) -> propulsion ~20 blocs
 					RedOrbEntity dashOrb = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
 					dashOrb.launchPropulsionBurst(player, look);
 					level.addFreshEntity(dashOrb);
 					DASH_FALL_IMMUNE_UNTIL.put(player.getUUID(), nowTick + 50L);
 					level.playSound(null, dashOrb.getX(), dashOrb.getY(), dashOrb.getZ(), ModSounds.RED_LAUNCH, SoundSource.PLAYERS, 1.0f, 1.2f);
 				} else {
-					// Clic droit : mini orbe bleue (max 50 blocs) -> téléportation après 0,5 s (10 ticks)
 					BlueOrbEntity tpOrb = new BlueOrbEntity(ModEntityTypes.BLUE_ORB, level);
 					tpOrb.launchTeleportMarker(player, look);
 					level.addFreshEntity(tpOrb);
@@ -257,12 +310,15 @@ public class JjkcraftMod implements ModInitializer {
 			}
 			case LIMITLESS_MAXIMUM -> {
 				if (leftClick) {
-					// Clic gauche : immense sphère rouge (3.5x3.5) qui monte ~10 blocs puis repousse tout sur 20 blocs pendant 5s
 					RedOrbEntity giantRed = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
 					giantRed.startGiantRepulsion(player);
 					level.addFreshEntity(giantRed);
 				}
 			}
+			case HOLLOW_PURPLE -> {
+				// Géré par HollowPurpleManager via ChannelHollowPurplePayload
+			}
+			case MUGEN -> MugenManager.toggle(player);
 		}
 	}
 
@@ -281,6 +337,18 @@ public class JjkcraftMod implements ModInitializer {
 	private static int summonRedOrb(CommandSourceStack source, Vec3 pos) {
 		ServerLevel level = source.getLevel();
 		RedOrbEntity orb = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
+		orb.setPos(pos.x, pos.y, pos.z);
+		if (!level.addFreshEntity(orb)) {
+			source.sendFailure(Component.translatable("commands.summon.failed"));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.translatable("commands.summon.success", orb.getDisplayName()), true);
+		return Command.SINGLE_SUCCESS;
+	}
+
+	private static int summonHollowPurple(CommandSourceStack source, Vec3 pos) {
+		ServerLevel level = source.getLevel();
+		HollowPurpleEntity orb = new HollowPurpleEntity(ModEntityTypes.HOLLOW_PURPLE, level);
 		orb.setPos(pos.x, pos.y, pos.z);
 		if (!level.addFreshEntity(orb)) {
 			source.sendFailure(Component.translatable("commands.summon.failed"));

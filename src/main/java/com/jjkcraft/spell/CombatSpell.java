@@ -5,11 +5,6 @@ import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public enum CombatSpell {
-	/**
-	 * Sort 1 — Contrôle Infini (maintien) :
-	 * Maintenir clic droit = petite sphère bleue dans les mains qui attire tout près du joueur dans son regard.
-	 * Maintenir clic gauche = petite sphère rouge dans les mains qui pousse tout dans son regard.
-	 */
 	LIMITLESS_HOLD(
 		0,
 		"spell.jjkcraft.limitless_hold",
@@ -19,11 +14,6 @@ public enum CombatSpell {
 		0xFF38BDF8,
 		JjkcraftMod.id("textures/gui/spell_limitless_hold.png")
 	),
-
-	/**
-	 * Sort 2 — Infinite Projectile :
-	 * Clic gauche = orbe rouge courbe + Impact Frames, clic droit = orbe bleue lente.
-	 */
 	INFINITE_PROJECTILE(
 		1,
 		"spell.jjkcraft.infinite_projectile",
@@ -33,12 +23,6 @@ public enum CombatSpell {
 		0xFFA78BFA,
 		JjkcraftMod.id("textures/gui/spell_infinite_projectile.png")
 	),
-
-	/**
-	 * Sort 3 — Déplacement Infini :
-	 * Clic droit = mini orbe bleue jusqu'à 50 blocs + téléportation précise après 0,5 s.
-	 * Clic gauche = orbe rouge côté opposé au regard + propulsion aérienne de ~20 blocs.
-	 */
 	LIMITLESS_MOBILITY(
 		2,
 		"spell.jjkcraft.limitless_mobility",
@@ -48,12 +32,6 @@ public enum CombatSpell {
 		0xFF60A5FA,
 		JjkcraftMod.id("textures/gui/spell_limitless_mobility.png")
 	),
-
-	/**
-	 * Sort 4 — Singularité Absolue :
-	 * Clic droit (maintien jusqu'à 5 s) = immense orbe bleue (3.5x3.5) pilotée par le curseur qui aspire tout sur 7 blocs (5 dmg/s), zone 3x3 du joueur protégée, fermeture portail.
-	 * Clic gauche = immense orbe rouge (3.5x3.5) qui monte à ~10 blocs puis repousse tout sur 20 blocs pendant 5 s (5 dmg/s + gros effets de vent).
-	 */
 	LIMITLESS_MAXIMUM(
 		3,
 		"spell.jjkcraft.limitless_maximum",
@@ -62,6 +40,39 @@ public enum CombatSpell {
 		120,
 		0xFFEC4899,
 		JjkcraftMod.id("textures/gui/spell_limitless_maximum.png")
+	),
+	/**
+	 * Sort 5 — Équation Imaginaire : Pourpre (Hollow Purple) :
+	 * Clic gauche = sphère rouge à gauche (entre Sort 2 et Sort 4).
+	 * Clic droit = sphère bleue à droite (entre Sort 2 et Sort 4).
+	 * Déplacement libre autorisé pendant l'invocation.
+	 * Clic gauche + clic droit simultanés = convergence fluide, lutte des deux infinis,
+	 * fusion progressive vers sphère mauve 2x plus grosse qui reste au joueur tant qu'il maintient.
+	 * Au relâchement des clics : Impact Frame Freeze 0.5s (tout l'écran teinté mauve, pause totale)
+	 * puis traversée 100 blocs (tunnel 7x7).
+	 */
+	HOLLOW_PURPLE(
+		4,
+		"spell.jjkcraft.hollow_purple",
+		false,
+		120,
+		120,
+		0xFFC026D3,
+		JjkcraftMod.id("textures/gui/spell_hollow_purple.png")
+	),
+	/**
+	 * Sort 6 — Mugen (l'Infini) : ON / OFF au clic (gauche ou droit).
+	 * Tout ralentit à l'infini autour du joueur, personne ne peut le blesser, aucun signe visible.
+	 * Voir {@link MugenManager}.
+	 */
+	MUGEN(
+		5,
+		"spell.jjkcraft.mugen",
+		false,
+		10,
+		10,
+		0xFF67E8F9,
+		JjkcraftMod.id("textures/gui/spell_mugen.png")
 	);
 
 	private final int slotIndex;
@@ -90,41 +101,19 @@ public enum CombatSpell {
 		this.iconTexture = iconTexture;
 	}
 
-	public int slotIndex() {
-		return slotIndex;
-	}
-
-	public String translationKey() {
-		return translationKey;
-	}
-
-	public boolean isChanneled() {
-		return channeled;
-	}
-
-	/** Vrai si le clic droit fonctionne par maintien (Sort 1 ou Sort 4). */
-	public boolean isRightClickChanneled() {
-		return channeled || this == LIMITLESS_MAXIMUM;
-	}
-
-	public int cooldownTicks(boolean leftClick) {
-		return leftClick ? redCooldownTicks : blueCooldownTicks;
-	}
-
-	public int accentArgb() {
-		return accentArgb;
-	}
-
-	public Identifier iconTexture() {
-		return iconTexture;
-	}
+	public int slotIndex() { return slotIndex; }
+	public String translationKey() { return translationKey; }
+	public boolean isChanneled() { return channeled; }
+	public boolean isRightClickChanneled() { return channeled || this == LIMITLESS_MAXIMUM; }
+	public boolean isDualInputSpell() { return this == HOLLOW_PURPLE; }
+	public int cooldownTicks(boolean leftClick) { return leftClick ? redCooldownTicks : blueCooldownTicks; }
+	public int accentArgb() { return accentArgb; }
+	public Identifier iconTexture() { return iconTexture; }
 
 	@Nullable
 	public static CombatSpell bySlot(int slotIndex) {
 		for (CombatSpell spell : values()) {
-			if (spell.slotIndex == slotIndex) {
-				return spell;
-			}
+			if (spell.slotIndex == slotIndex) return spell;
 		}
 		return null;
 	}
