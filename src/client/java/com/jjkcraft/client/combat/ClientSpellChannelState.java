@@ -36,6 +36,9 @@ public final class ClientSpellChannelState {
 			localChanneling = true;
 			localRedMode = redMode;
 			localSlot = slotIndex;
+			if (localBlend < 0.25f) {
+				localBlend = 0.25f;
+			}
 			ClientPlayNetworking.send(new ChannelCombatSlotPayload(slotIndex, true, redMode));
 		}
 	}
@@ -56,6 +59,9 @@ public final class ClientSpellChannelState {
 		EntityChannelVisual state = ENTITY_STATES.computeIfAbsent(entityId, ignored -> new EntityChannelVisual());
 		state.active = active;
 		state.redMode = redMode;
+		if (active && state.blend < 0.25f) {
+			state.blend = 0.25f;
+		}
 		if (active && state.ticks == 0) {
 			state.ticks = 1;
 		}

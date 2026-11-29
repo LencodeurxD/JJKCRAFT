@@ -1,5 +1,6 @@
 package com.jjkcraft.mixin;
 
+import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;

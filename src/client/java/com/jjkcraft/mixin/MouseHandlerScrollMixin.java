@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MouseHandler.class)
 public abstract class MouseHandlerScrollMixin {
-	@Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "onScroll", at = @At("HEAD"), cancellable = true, require = 0)
 	private void jjkcraft$scrollCombatSpells(long window, double xOffset, double yOffset, CallbackInfo ci) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (!CombatModeState.isCombatModeActive()

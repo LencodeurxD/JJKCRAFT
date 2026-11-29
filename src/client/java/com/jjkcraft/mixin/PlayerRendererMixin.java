@@ -1,6 +1,7 @@
 package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.combat.ClientSpellChannelState;
+import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
@@ -32,6 +33,7 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 			);
 			return;
 		}
+
 		ClientSpellChannelState.EntityChannelVisual remote = ClientSpellChannelState.getEntityVisual(entity.getId());
 		if (remote != null) {
 			duck.jjkcraft$setChannelState(

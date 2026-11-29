@@ -13,5 +13,14 @@
   },
   "red_orb_explosion": {
     "sounds": ["jjkcraft:red_orb_explosion"]
+  },
+  "red_hold_open": {
+    "sounds": ["jjkcraft:red_hold_open"]
+  },
+  "red_hold_loop": {
+    "sounds": ["jjkcraft:red_hold_loop"]
+  },
+  "red_hold_close": {
+    "sounds": ["jjkcraft:red_hold_close"]
   }
 }

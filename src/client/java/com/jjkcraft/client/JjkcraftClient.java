@@ -51,8 +51,6 @@ public class JjkcraftClient implements ClientModInitializer {
 		EntityRenderers.register(ModEntityTypes.BLUE_ORB, BlueOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.RED_ORB, RedOrbEntityRenderer::new);
 
-		// Ajoute la petite sphère bleue/rouge dans les mains en vue 3ème personne.
-		// En 26.3, Fabric utilise RenderLayer et EntityTypes.PLAYER.
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {
 				if (entityType == EntityTypes.PLAYER
@@ -135,9 +133,9 @@ public class JjkcraftClient implements ClientModInitializer {
 			CombatSpell selectedSpell = CombatSpell.bySlot(slot);
 
 			if (selectedSpell != null && selectedSpell.isChanneled()) {
-				// Sort 1 : maintien clic droit (orbe bleue) ou maintien clic gauche (orbe rouge).
-				boolean holdingLeft = client.options.keyAttack.isDown();
-				boolean holdingRight = client.options.keyUse.isDown();
+				// Lire l'état physique réel de la souris AVANT de bloquer les clics vanilla.
+				boolean holdingLeft = client.mouseHandler.isLeftPressed() || client.options.keyAttack.isDown();
+				boolean holdingRight = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
 
 				while (client.options.keyAttack.consumeClick()) {
 				}
@@ -160,8 +158,9 @@ public class JjkcraftClient implements ClientModInitializer {
 				} else {
 					ClientSpellChannelState.stopLocal();
 				}
-				// Empêche le cassage de bloc vanilla en Mode Combat.
+
 				client.options.keyAttack.setDown(false);
+				client.options.keyUse.setDown(false);
 			} else {
 				ClientSpellChannelState.stopLocal();
 				while (client.options.keyAttack.consumeClick()) {

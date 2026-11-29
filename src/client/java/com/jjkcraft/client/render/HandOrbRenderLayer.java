@@ -1,6 +1,5 @@
 package com.jjkcraft.client.render;
 
-import com.jjkcraft.mixin.AvatarRenderStateDuck;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -44,6 +43,7 @@ public class HandOrbRenderLayer extends RenderLayer<AvatarRenderState, PlayerMod
 		float pitchRad = Mth.clamp(xRot, -60.0f, 60.0f) * ((float) Math.PI / 180.0f);
 		poseStack.translate(0.0f, 0.34f + Mth.sin(pitchRad) * 0.25f, -0.64f);
 		poseStack.mulPose(new Matrix4f().rotateX(pitchRad * 0.5f));
+
 		HandOrbRenderer.submitHandOrb(
 			poseStack,
 			collector,

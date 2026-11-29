@@ -9,7 +9,6 @@ import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderS
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
-import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,14 +17,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Animation custom 1ère personne pour le Sort 1 :
- * remplace le rendu normal des mains lorsque le joueur maintient clic droit (Bleu)
- * ou clic gauche (Rouge), place les deux bras en garde devant la caméra et rend
- * la petite sphère énergétique directement entre ses mains.
- *
- * Adapté aux signatures de rendu de Minecraft 26.3.
+ * Important : renderPlayerArm() applique en interne des translations (3.6f, 5.6f) après rotation.
+ * Toute rotation sur poseStack AVANT renderPlayerArm envoie les bras hors de l'écran.
+ * On utilise donc uniquement des translations pures pour rapprocher les deux bras devant le joueur,
+ * avec l'orbe Bleue ou Rouge centrée directement entre les deux mains.
  */
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class ItemInHandRendererMixin {
+	private static final int FULL_BRIGHT_LIGHT = 0x00F000F0;
+
 	@Invoker("renderPlayerArm")
 	protected abstract void jjkcraft$invokeRenderPlayerArm(
 		PoseStack poseStack,
@@ -54,46 +54,37 @@ public abstract class ItemInHandRendererMixin {
 		boolean redMode = ClientSpellChannelState.isLocalRedMode();
 		float ageTicks = ClientSpellChannelState.getLocalTicks() + partialTick;
 
-		float tremor = Mth.sin(ageTicks * (redMode ? 0.90f : 0.48f)) * (redMode ? 0.016f : 0.008f);
-		float bob = Mth.cos(ageTicks * 0.25f) * 0.010f;
-		float forwardPush = (redMode ? -0.09f : 0.0f) * blend;
+		float tremor = Mth.sin(ageTicks * (redMode ? 0.90f : 0.48f)) * (redMode ? 0.010f : 0.005f) * blend;
+		float bob = Mth.cos(ageTicks * 0.25f) * 0.008f * blend;
+		float forwardPush = (redMode ? -0.05f : 0.0f) * blend;
+		float enterY = (1.0f - blend) * -0.45f;
 
-		// Bras gauche en vue première personne.
+		// Bras gauche ramené vers le centre devant la caméra (translation pure)
 		poseStack.pushPose();
-		poseStack.translate(-0.24f * blend + tremor * 0.4f, -0.22f + bob, -0.44f + forwardPush);
-		poseStack.mulPose(new Matrix4f()
-			.rotateY((float) Math.toRadians(redMode ? -18.0 : -34.0))
-			.rotateX((float) Math.toRadians(redMode ? -14.0 : -8.0))
-			.rotateZ((float) Math.toRadians(redMode ? 12.0 : 26.0))
-		);
+		poseStack.translate(0.24f * blend + tremor, 0.17f * blend + enterY + bob, -0.06f * blend + forwardPush);
 		this.jjkcraft$invokeRenderPlayerArm(
-			poseStack, submitNodeCollector, 0, 0.0f, 0.0f, HumanoidArm.LEFT, playerState
+			poseStack, submitNodeCollector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.LEFT, playerState
 		);
 		poseStack.popPose();
 
-		// Bras droit en vue première personne.
+		// Bras droit ramené vers le centre devant la caméra (translation pure)
 		poseStack.pushPose();
-		poseStack.translate(0.24f * blend - tremor * 0.4f, -0.22f - bob * 0.6f, -0.44f + forwardPush);
-		poseStack.mulPose(new Matrix4f()
-			.rotateY((float) Math.toRadians(redMode ? 18.0 : 34.0))
-			.rotateX((float) Math.toRadians(redMode ? -14.0 : -8.0))
-			.rotateZ((float) Math.toRadians(redMode ? -12.0 : -26.0))
-		);
+		poseStack.translate(-0.24f * blend - tremor, 0.17f * blend + enterY - bob * 0.6f, -0.06f * blend + forwardPush);
 		this.jjkcraft$invokeRenderPlayerArm(
-			poseStack, submitNodeCollector, 0, 0.0f, 0.0f, HumanoidArm.RIGHT, playerState
+			poseStack, submitNodeCollector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.RIGHT, playerState
 		);
 		poseStack.popPose();
 
-		// Petite sphère Bleue ou Rouge maintenue entre les mains.
+		// Orbe Bleue ou Rouge centrée exactement entre les deux mains
 		poseStack.pushPose();
-		poseStack.translate(0.0f, -0.10f + bob * 0.5f, -0.68f + forwardPush);
+		poseStack.translate(0.0f, -0.10f + enterY * 0.5f + bob * 0.4f, -0.84f + forwardPush);
 		HandOrbRenderer.submitHandOrb(
 			poseStack,
 			submitNodeCollector,
 			redMode,
 			ageTicks,
 			blend,
-			0.24f
+			0.44f
 		);
 		poseStack.popPose();
 

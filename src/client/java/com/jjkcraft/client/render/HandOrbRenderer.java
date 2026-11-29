@@ -11,8 +11,8 @@ import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
 /**
- * Rendu multi-couches de la petite sphère bleue ou rouge tenue entre les mains du joueur
- * (partagé entre l'animation 1ère personne et l'animation 3ème personne).
+ * Rendu multi-couches de l'orbe bleue ou rouge tenue entre les mains du joueur
+ * (compatible passe 1ère personne FirstPersonHandsAndItemsRenderer et 3ème personne RenderLayer).
  */
 public final class HandOrbRenderer {
 	private static final Identifier BLUE_ORB_TEXTURE = JjkcraftMod.id("textures/entity/blue_orb.png");
@@ -57,34 +57,47 @@ public final class HandOrbRenderer {
 
 		float pulse = 0.94f + 0.09f * Mth.sin(ageTicks * (redMode ? 0.55f : 0.34f));
 		float scale = baseScale * Mth.clamp(blend, 0.0f, 1.0f);
+		int alphaFull = Math.max(12, Math.min(255, (int) (255 * blend)));
+		int alphaGlow = Math.max(8, Math.min(255, (int) (210 * blend)));
 
 		poseStack.pushPose();
 		poseStack.scale(scale, scale, scale);
 
-		// Halo externe
+		// Halo externe lumineux
 		poseStack.pushPose();
-		poseStack.translate(0.0f, 0.0f, -0.02f);
+		poseStack.translate(0.0f, 0.0f, -0.04f);
 		collector.order(0).submitCustomGeometry(
 			poseStack,
 			RenderTypes.entityTranslucentEmissive(glowTex),
-			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.72f * pulse, v0, 0.0f, 1.0f, 255, 255, 255, (int) (195 * blend))
+			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.88f * pulse, 0.0f, 0.0f, 1.0f, 255, 255, 255, alphaGlow)
 		);
 		poseStack.popPose();
 
-		// Coeur brillant
+		// Halo interne intense
+		poseStack.pushPose();
+		poseStack.translate(0.0f, 0.0f, -0.02f);
 		collector.order(1).submitCustomGeometry(
 			poseStack,
-			RenderTypes.eyes(orbTex),
-			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.24f * pulse, 0.0f, v0, v1, 255, 255, 255, (int) (255 * blend))
+			RenderTypes.entityTranslucentEmissive(glowTex),
+			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.48f * pulse, 0.0f, 0.0f, 1.0f, 255, 255, 255, alphaFull)
 		);
+		poseStack.popPose();
 
-		// Éclairs frontaux
-		poseStack.pushPose();
-		poseStack.mulPose(new Matrix4f().rotateZ(ageSeconds * (redMode ? 9.0f : -4.5f)));
+		// Coeur principal de l'orbe (RenderTypes.entityTranslucent garanti en 1ère personne)
 		collector.order(2).submitCustomGeometry(
 			poseStack,
-			RenderTypes.eyes(elecTex),
-			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.44f, 0.004f, v0, v1, 255, 255, 255, (int) (255 * blend))
+			RenderTypes.entityTranslucent(orbTex),
+			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.32f * pulse, 0.0f, v0, v1, 255, 255, 255, alphaFull)
+		);
+
+		// Éclairs frontaux rotatifs
+		poseStack.pushPose();
+		poseStack.translate(0.0f, 0.0f, 0.02f);
+		poseStack.mulPose(new Matrix4f().rotateZ(ageSeconds * (redMode ? 9.0f : -4.5f)));
+		collector.order(3).submitCustomGeometry(
+			poseStack,
+			RenderTypes.entityTranslucent(elecTex),
+			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.56f, 0.004f, v0, v1, 255, 255, 255, alphaFull)
 		);
 		poseStack.popPose();
 
@@ -96,10 +109,10 @@ public final class HandOrbRenderer {
 				.rotateX((float) Math.toRadians(58.0))
 				.rotateZ((float) Math.toRadians(24.0))
 		);
-		collector.order(3).submitCustomGeometry(
+		collector.order(4).submitCustomGeometry(
 			poseStack,
-			RenderTypes.eyes(elecTex),
-			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.48f, 0.0f, altV0, altV1, 235, 245, 255, (int) (235 * blend))
+			RenderTypes.entityTranslucent(elecTex),
+			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.60f, 0.0f, altV0, altV1, 235, 245, 255, alphaFull)
 		);
 		poseStack.popPose();
 
@@ -110,10 +123,10 @@ public final class HandOrbRenderer {
 				.rotateX(ageSeconds * (redMode ? -3.8f : 2.6f))
 				.rotateY((float) Math.toRadians(45.0))
 		);
-		collector.order(4).submitCustomGeometry(
+		collector.order(5).submitCustomGeometry(
 			poseStack,
-			RenderTypes.eyes(elecTex),
-			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.40f, 0.0f, v0, v1, 225, 240, 255, (int) (210 * blend))
+			RenderTypes.entityTranslucent(elecTex),
+			(pose, consumer) -> renderDoubleQuad(pose, consumer, 0.52f, 0.0f, v0, v1, 225, 240, 255, alphaFull)
 		);
 		poseStack.popPose();
 

@@ -6,45 +6,40 @@ import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.item.FallingBlockEntity;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Gère le maintien côté serveur du Sort 1 (Contrôle Infini) :
- * - Maintien clic droit : petite sphère bleue dans les mains, attire entités et blocs vers le regard du joueur.
- * - Maintien clic gauche : petite sphère rouge dans les mains, repousse entités et blocs dans le regard du joueur.
+ * - Maintien clic droit : orbe bleue entre les mains, attire doucement (4x moins fort) les mobs dans le champ de vision vers le joueur.
+ * - Maintien clic gauche : orbe rouge entre les mains, repousse doucement (4x moins fort) les mobs loin du joueur.
  */
 public final class LimitlessHoldManager {
-	private static final double EFFECT_RADIUS = 9.0;
-	private static final double BLUE_FOCAL_DISTANCE = 3.4;
-	private static final double BLUE_PULL_STRENGTH = 0.24;
-	private static final double RED_PUSH_STRENGTH = 0.56;
-	private static final double BLOCK_GRAB_RADIUS = 3.2;
-	private static final int MAX_HELD_BLOCKS = 8;
-
-	private static final DustParticleOptions BLUE_HAND_DUST = new DustParticleOptions(0x38BDF8, 1.05f);
-	private static final DustParticleOptions RED_HAND_DUST = new DustParticleOptions(0xFF2848, 1.15f);
+	private static final double EFFECT_RADIUS = 10.0;
+	private static final double BLUE_STOP_DISTANCE = 1.75;
+	private static final double BLUE_PULL_STRENGTH = 0.07;
+	private static final double RED_PUSH_STRENGTH = 0.155;
+	// Champ de vision devant le joueur (cos(49°) ≈ 0.65)
+	private static final double FOV_MIN_DOT = 0.65;
+	// Gravité : vitesse de chute (blocs/tick) à partir de laquelle l'élan est considéré « maximal » (~1 s de chute libre)
+	private static final double FALL_SPEED_REF = 1.0;
+	// Bleu : à pleine vitesse de chute, la composante verticale de l'attraction est réduite de moitié (le mob est lourd à retenir)
+	private static final double BLUE_FALL_RESIST = 0.5;
+	// Rouge : poussée vers le bas ajoutée en l'air (en plus de la gravité) pour que le mob parte plus vite qu'une chute normale
+	private static final double RED_AIR_DOWNFORCE = 0.06;
 
 	private static final Map<UUID, ChannelSession> ACTIVE_SESSIONS = new ConcurrentHashMap<>();
 
@@ -54,7 +49,6 @@ public final class LimitlessHoldManager {
 	private static final class ChannelSession {
 		boolean redMode;
 		int ticksActive;
-		final Set<UUID> heldBlockIds = new HashSet<>();
 
 		ChannelSession(boolean redMode) {
 			this.redMode = redMode;
@@ -78,15 +72,21 @@ public final class LimitlessHoldManager {
 		if (!active) {
 			ChannelSession removed = ACTIVE_SESSIONS.remove(playerId);
 			if (removed != null) {
-				releaseSessionBlocks(player.level(), removed);
 				long nowTick = player.level().getGameTime();
 				long[] cooldowns = cooldownMap.computeIfAbsent(playerId, ignored -> new long[9]);
 				cooldowns[slotIndex] = nowTick + spell.cooldownTicks(removed.redMode);
 				broadcastState(player, false, false);
-				if (!removed.redMode) {
-					Vec3 handPos = computeHandOrbPos(player);
-					player.level().playSound(null, handPos.x, handPos.y, handPos.z, ModSounds.BLUE_CLOSE, SoundSource.PLAYERS, 0.75f, 1.25f);
-				}
+				Vec3 handPos = computeHandOrbPos(player);
+				player.level().playSound(
+					null,
+					handPos.x,
+					handPos.y,
+					handPos.z,
+					removed.redMode ? ModSounds.RED_HOLD_CLOSE : ModSounds.BLUE_CLOSE,
+					SoundSource.PLAYERS,
+					0.75f,
+					1.25f
+				);
 			}
 			return;
 		}
@@ -107,7 +107,7 @@ public final class LimitlessHoldManager {
 				handPos.x,
 				handPos.y,
 				handPos.z,
-				leftClick ? ModSounds.RED_LAUNCH : ModSounds.BLUE_OPEN,
+				leftClick ? ModSounds.RED_HOLD_OPEN : ModSounds.BLUE_OPEN,
 				SoundSource.PLAYERS,
 				0.8f,
 				leftClick ? 1.2f : 1.25f
@@ -122,7 +122,7 @@ public final class LimitlessHoldManager {
 				handPos.x,
 				handPos.y,
 				handPos.z,
-				leftClick ? ModSounds.RED_LAUNCH : ModSounds.BLUE_OPEN,
+				leftClick ? ModSounds.RED_HOLD_OPEN : ModSounds.BLUE_OPEN,
 				SoundSource.PLAYERS,
 				0.75f,
 				1.2f
@@ -140,7 +140,6 @@ public final class LimitlessHoldManager {
 			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
 			if (player == null || !player.isAlive() || player.isSpectator()) {
 				if (player != null) {
-					releaseSessionBlocks(player.level(), entry.getValue());
 					broadcastState(player, false, false);
 				}
 				it.remove();
@@ -150,70 +149,65 @@ public final class LimitlessHoldManager {
 			ChannelSession session = entry.getValue();
 			session.ticksActive++;
 			ServerLevel level = player.level();
+			Vec3 playerCenter = player.position().add(0.0, player.getBbHeight() * 0.5, 0.0);
 			Vec3 eyePos = player.getEyePosition();
 			Vec3 look = player.getLookAngle().normalize();
 			Vec3 handPos = computeHandOrbPos(player);
 
 			if (session.redMode) {
-				applyRedPush(level, player, eyePos, look, handPos, session);
+				applyRedPush(player, level, playerCenter, eyePos, look, handPos, session);
 			} else {
-				applyBluePull(level, player, eyePos, look, handPos, session);
+				applyBluePull(player, level, playerCenter, eyePos, look, handPos, session);
 			}
 		}
 	}
 
 	private static void applyBluePull(
-		ServerLevel level,
 		ServerPlayer caster,
+		ServerLevel level,
+		Vec3 playerCenter,
 		Vec3 eyePos,
 		Vec3 look,
 		Vec3 handPos,
 		ChannelSession session
 	) {
-		// Point focal devant le joueur dans la direction exacte de son regard
-		Vec3 focalPoint = eyePos.add(look.scale(BLUE_FOCAL_DISTANCE));
-		AABB searchBox = new AABB(
-			caster.getX() - EFFECT_RADIUS, caster.getY() - EFFECT_RADIUS, caster.getZ() - EFFECT_RADIUS,
-			caster.getX() + EFFECT_RADIUS, caster.getY() + EFFECT_RADIUS, caster.getZ() + EFFECT_RADIUS
-		).minmax(new AABB(
-			focalPoint.x - EFFECT_RADIUS, focalPoint.y - EFFECT_RADIUS, focalPoint.z - EFFECT_RADIUS,
-			focalPoint.x + EFFECT_RADIUS, focalPoint.y + EFFECT_RADIUS, focalPoint.z + EFFECT_RADIUS
-		));
-
-		List<Entity> targets = level.getEntities(
-			caster,
-			searchBox,
-			e -> e != caster
-				&& !(e instanceof BlueOrbEntity)
-				&& !(e instanceof RedOrbEntity)
-				&& !e.isSpectator()
-		);
+		List<Entity> targets = findMobTargets(level, caster, playerCenter);
 
 		for (Entity target : targets) {
 			Vec3 targetCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
-			double distToPlayer = targetCenter.distanceTo(eyePos);
-			double distToFocal = targetCenter.distanceTo(focalPoint);
-			if (distToPlayer > EFFECT_RADIUS && distToFocal > EFFECT_RADIUS) {
+			if (!isInFieldOfView(eyePos, look, targetCenter)) {
 				continue;
 			}
 
-			if (target instanceof FallingBlockEntity fb) {
-				fb.dropItem = false;
-				fb.setNoGravity(true);
-				session.heldBlockIds.add(fb.getUUID());
+			Vec3 toPlayer = playerCenter.subtract(targetCenter);
+			double dist = toPlayer.length();
+			if (dist > EFFECT_RADIUS) {
+				continue;
 			}
 
-			Vec3 toFocal = focalPoint.subtract(targetCenter);
-			double len = toFocal.length();
-			if (len > 0.15) {
-				Vec3 pullDir = toFocal.scale(1.0 / len);
-				// Ajoute un léger mouvement tourbillonnant autour de l'axe de visée
-				Vec3 tangent = look.cross(pullDir);
-				Vec3 desired = pullDir.scale(BLUE_PULL_STRENGTH * Math.min(1.5, 0.55 + len * 0.16))
-					.add(tangent.scale(0.04));
-				target.setDeltaMovement(target.getDeltaMovement().scale(0.68).add(desired));
+			Vec3 vel = target.getDeltaMovement();
+			// 0 = immobile / qui monte, 1 = en pleine chute rapide : plus le mob tombe vite, plus il est dur à retenir
+			double fall = fallFactor(vel.y);
+
+			if (dist > BLUE_STOP_DISTANCE) {
+				Vec3 pullDir = toPlayer.scale(1.0 / dist);
+				double strength = BLUE_PULL_STRENGTH * Math.min(1.4, 0.65 + dist * 0.08);
+				double pullY = pullDir.y * strength;
+				if (pullY > 0.0) {
+					// attirer vers le haut un mob qui tombe : l'attraction lutte contre son élan
+					pullY *= 1.0 - BLUE_FALL_RESIST * fall;
+				}
+				target.setDeltaMovement(
+					vel.x * 0.82 + pullDir.x * strength,
+					vel.y * dampY(vel.y, 0.82, fall) + pullY + 0.01 * (1.0 - fall),
+					vel.z * 0.82 + pullDir.z * strength
+				);
 			} else {
-				target.setDeltaMovement(target.getDeltaMovement().scale(0.55));
+				target.setDeltaMovement(
+					vel.x * 0.65,
+					vel.y * dampY(vel.y, 0.65, fall),
+					vel.z * 0.65
+				);
 			}
 
 			if (target instanceof ServerPlayer serverPlayer) {
@@ -221,15 +215,6 @@ public final class LimitlessHoldManager {
 			}
 			target.resetFallDistance();
 		}
-
-		// Attire progressivement quelques blocs exposés près du point de visée
-		if (session.ticksActive % 4 == 0 && session.heldBlockIds.size() < MAX_HELD_BLOCKS) {
-			grabNearbyBlock(level, focalPoint, session, true);
-		}
-
-		// Particules d'aspiration entre la main et le point focal
-		level.sendParticles(BLUE_HAND_DUST, handPos.x, handPos.y, handPos.z, 2, 0.14, 0.14, 0.14, 0.01);
-		level.sendParticles(BLUE_HAND_DUST, focalPoint.x, focalPoint.y, focalPoint.z, 3, 0.55, 0.55, 0.55, 0.02);
 
 		if (session.ticksActive % 38 == 2) {
 			level.playSound(null, handPos.x, handPos.y, handPos.z, ModSounds.BLUE_LOOP, SoundSource.PLAYERS, 0.65f, 1.25f);
@@ -237,51 +222,49 @@ public final class LimitlessHoldManager {
 	}
 
 	private static void applyRedPush(
-		ServerLevel level,
 		ServerPlayer caster,
+		ServerLevel level,
+		Vec3 playerCenter,
 		Vec3 eyePos,
 		Vec3 look,
 		Vec3 handPos,
 		ChannelSession session
 	) {
-		AABB searchBox = new AABB(
-			caster.getX() - EFFECT_RADIUS, caster.getY() - EFFECT_RADIUS, caster.getZ() - EFFECT_RADIUS,
-			caster.getX() + EFFECT_RADIUS, caster.getY() + EFFECT_RADIUS, caster.getZ() + EFFECT_RADIUS
-		);
-
-		List<Entity> targets = level.getEntities(
-			caster,
-			searchBox,
-			e -> e != caster
-				&& !(e instanceof BlueOrbEntity)
-				&& !(e instanceof RedOrbEntity)
-				&& !e.isSpectator()
-		);
+		List<Entity> targets = findMobTargets(level, caster, playerCenter);
 
 		for (Entity target : targets) {
 			Vec3 targetCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
-			Vec3 fromHands = targetCenter.subtract(handPos);
-			double dist = fromHands.length();
+			if (!isInFieldOfView(eyePos, look, targetCenter)) {
+				continue;
+			}
+
+			Vec3 awayFromPlayer = targetCenter.subtract(playerCenter);
+			double dist = awayFromPlayer.length();
 			if (dist > EFFECT_RADIUS) {
 				continue;
 			}
 
-			if (target instanceof FallingBlockEntity fb) {
-				fb.dropItem = false;
-				fb.setNoGravity(false);
+			Vec3 pushDir = dist > 1.0e-4 ? awayFromPlayer.scale(1.0 / dist) : look;
+			double falloff = Math.max(0.35, 1.0 - (dist / (EFFECT_RADIUS + 0.5)));
+			double power = RED_PUSH_STRENGTH * falloff;
+
+			Vec3 vel = target.getDeltaMovement();
+			double fall = fallFactor(vel.y);
+
+			double pushY;
+			if (target.onGround()) {
+				// au sol : petit décollage pour qu'il ne reste pas collé par la friction
+				pushY = Math.max(0.025, pushDir.y * power + 0.04 * falloff);
+			} else {
+				// en l'air : plus de portance artificielle, la gravité s'applique et la poussée s'y ajoute.
+				// Un mob déjà en chute est écrasé encore plus vite qu'une chute normale.
+				pushY = pushDir.y * power - RED_AIR_DOWNFORCE * falloff * (1.0 + fall);
 			}
 
-			double falloff = Math.max(0.35, 1.0 - (dist / (EFFECT_RADIUS + 0.5)));
-			Vec3 radial = dist > 1.0e-4 ? fromHands.scale(1.0 / dist) : look;
-			// Pousse fortement dans la direction du regard du joueur (+ légère dispersion radiale)
-			Vec3 pushDir = look.scale(0.82).add(radial.scale(0.18)).normalize();
-			double power = RED_PUSH_STRENGTH * falloff;
 			target.setDeltaMovement(
-				target.getDeltaMovement().scale(0.55).add(
-					pushDir.x * power,
-					Math.max(0.08, pushDir.y * power + 0.14 * falloff),
-					pushDir.z * power
-				)
+				vel.x * 0.75 + pushDir.x * power,
+				vel.y * dampY(vel.y, 0.75, fall) + pushY,
+				vel.z * 0.75 + pushDir.z * power
 			);
 
 			if (target instanceof ServerPlayer serverPlayer) {
@@ -290,83 +273,54 @@ public final class LimitlessHoldManager {
 			target.resetFallDistance();
 		}
 
-		// Propulse quelques blocs exposés devant le joueur
-		if (session.ticksActive % 6 == 1) {
-			Vec3 frontPos = eyePos.add(look.scale(2.8));
-			FallingBlockEntity pushed = grabNearbyBlock(level, frontPos, session, false);
-			if (pushed != null) {
-				pushed.setNoGravity(false);
-				pushed.setDeltaMovement(look.scale(0.95).add(0.0, 0.35, 0.0));
-			}
+		if (session.ticksActive % 38 == 2) {
+			level.playSound(null, handPos.x, handPos.y, handPos.z, ModSounds.RED_HOLD_LOOP, SoundSource.PLAYERS, 0.65f, 1.25f);
 		}
-
-		Vec3 burstPos = handPos.add(look.scale(0.9));
-		level.sendParticles(RED_HAND_DUST, handPos.x, handPos.y, handPos.z, 3, 0.16, 0.16, 0.16, 0.03);
-		level.sendParticles(RED_HAND_DUST, burstPos.x, burstPos.y, burstPos.z, 3, 0.35, 0.35, 0.35, 0.06);
 	}
 
-	private static FallingBlockEntity grabNearbyBlock(
-		ServerLevel level,
-		Vec3 center,
-		ChannelSession session,
-		boolean disableGravity
-	) {
-		BlockPos base = BlockPos.containing(center);
-		RandomSource rng = level.getRandom();
-		int r = (int) Math.ceil(BLOCK_GRAB_RADIUS);
-		for (int attempt = 0; attempt < 18; attempt++) {
-			BlockPos bp = base.offset(
-				rng.nextInt(r * 2 + 1) - r,
-				rng.nextInt(r * 2 + 1) - r,
-				rng.nextInt(r * 2 + 1) - r
-			);
-			BlockState state = level.getBlockState(bp);
-			if (!isMovableBlock(level, bp, state)) {
-				continue;
-			}
-			FallingBlockEntity fb = FallingBlockEntity.fall(level, bp, state);
-			fb.dropItem = false;
-			fb.setNoGravity(disableGravity);
-			if (disableGravity) {
-				session.heldBlockIds.add(fb.getUUID());
-			}
-			return fb;
+	/** 0 si le mob ne tombe pas, 1 s'il tombe à {@link #FALL_SPEED_REF} blocs/tick ou plus. */
+	private static double fallFactor(double velY) {
+		if (velY >= 0.0) {
+			return 0.0;
 		}
-		return null;
+		return Math.min(1.0, -velY / FALL_SPEED_REF);
 	}
 
-	private static boolean isMovableBlock(ServerLevel level, BlockPos pos, BlockState state) {
-		if (state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity()) {
-			return false;
+	/**
+	 * Amortissement vertical : celui du sort quand le mob monte ou tombe lentement, mais qui disparaît
+	 * progressivement quand il tombe vite (la gravité et l'élan de la chute ne sont plus freinés par le sort).
+	 */
+	private static double dampY(double velY, double baseDamp, double fall) {
+		if (velY >= 0.0) {
+			return baseDamp;
 		}
-		if (state.is(Blocks.LIGHT)
-			|| state.is(Blocks.BEDROCK)
-			|| state.is(Blocks.OBSIDIAN)
-			|| state.is(Blocks.CRYING_OBSIDIAN)
-			|| state.is(Blocks.BARRIER)
-			|| state.is(Blocks.END_PORTAL_FRAME)) {
-			return false;
-		}
-		float hardness = state.getDestroySpeed(level, pos);
-		if (hardness < 0.0f || hardness > 6.0f) {
-			return false;
-		}
-		for (Direction dir : Direction.values()) {
-			if (level.getBlockState(pos.relative(dir)).isAir()) {
-				return true;
-			}
-		}
-		return false;
+		return baseDamp + (1.0 - baseDamp) * fall;
 	}
 
-	private static void releaseSessionBlocks(ServerLevel level, ChannelSession session) {
-		for (UUID id : session.heldBlockIds) {
-			Entity entity = level.getEntity(id);
-			if (entity instanceof FallingBlockEntity fb && !fb.isRemoved()) {
-				fb.setNoGravity(false);
-			}
+	private static boolean isInFieldOfView(Vec3 eyePos, Vec3 look, Vec3 targetCenter) {
+		Vec3 toTarget = targetCenter.subtract(eyePos);
+		double lenSq = toTarget.lengthSqr();
+		if (lenSq < 1.0e-5) {
+			return true;
 		}
-		session.heldBlockIds.clear();
+		Vec3 dir = toTarget.scale(1.0 / Math.sqrt(lenSq));
+		return look.dot(dir) >= FOV_MIN_DOT;
+	}
+
+	private static List<Entity> findMobTargets(ServerLevel level, ServerPlayer caster, Vec3 center) {
+		AABB searchBox = new AABB(
+			center.x - EFFECT_RADIUS, center.y - EFFECT_RADIUS, center.z - EFFECT_RADIUS,
+			center.x + EFFECT_RADIUS, center.y + EFFECT_RADIUS, center.z + EFFECT_RADIUS
+		);
+		return level.getEntities(
+			caster,
+			searchBox,
+			e -> e != caster
+				&& e instanceof LivingEntity
+				&& !(e instanceof BlueOrbEntity)
+				&& !(e instanceof RedOrbEntity)
+				&& !e.isSpectator()
+		);
 	}
 
 	private static Vec3 computeHandOrbPos(ServerPlayer player) {
@@ -387,7 +341,6 @@ public final class LimitlessHoldManager {
 	public static void stopForPlayer(ServerPlayer player) {
 		ChannelSession removed = ACTIVE_SESSIONS.remove(player.getUUID());
 		if (removed != null) {
-			releaseSessionBlocks(player.level(), removed);
 			broadcastState(player, false, false);
 		}
 	}
