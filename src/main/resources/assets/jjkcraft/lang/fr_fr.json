@@ -10,6 +10,9 @@
   "hud.jjkcraft.cooldown": "Recharge en cours (%ss)",
   "hud.jjkcraft.channel_blue": "Orbe Bleue — Attraction active",
   "hud.jjkcraft.channel_red": "Orbe Rouge — Répulsion active",
+  "hud.jjkcraft.giant_blue": "Singularité Bleue 3.5×3.5 — Aspiration totale",
   "spell.jjkcraft.limitless_hold": "Contrôle Infini",
-  "spell.jjkcraft.infinite_projectile": "Infinite Projectile"
+  "spell.jjkcraft.infinite_projectile": "Infinite Projectile",
+  "spell.jjkcraft.limitless_mobility": "Déplacement Infini",
+  "spell.jjkcraft.limitless_maximum": "Singularité Absolue"
 }

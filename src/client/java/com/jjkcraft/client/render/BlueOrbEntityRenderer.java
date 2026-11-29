@@ -47,9 +47,25 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 		super.extractRenderState(entity, state, partialTick);
 		state.orbAgeTicks = entity.tickCount + partialTick;
 		state.spellMode = entity.isSpellMode();
-		state.lifeProgress = state.spellMode
-			? Mth.clamp((entity.getSpellAgeTicks() + partialTick) / (float) BlueOrbEntity.MAX_SPELL_LIFETIME_TICKS, 0.0f, 1.0f)
-			: 0.0f;
+		state.teleportMarker = entity.isTeleportMarker();
+		state.giantMode = entity.isGiantMode();
+		state.giantPhase = entity.getGiantPhase();
+
+		if (state.giantMode) {
+			int denom = switch (state.giantPhase) {
+				case BlueOrbEntity.GIANT_PHASE_OPENING -> BlueOrbEntity.GIANT_OPEN_TICKS;
+				case BlueOrbEntity.GIANT_PHASE_CLOSING -> BlueOrbEntity.GIANT_CLOSE_TICKS;
+				default -> BlueOrbEntity.GIANT_MAX_HOLD_TICKS;
+			};
+			state.giantPhaseProgress = Mth.clamp((entity.getGiantPhaseTicks() + partialTick) / (float) Math.max(1, denom), 0.0f, 1.0f);
+			state.lifeProgress = Mth.clamp((entity.getSpellAgeTicks() + partialTick) / (float) BlueOrbEntity.GIANT_MAX_HOLD_TICKS, 0.0f, 1.0f);
+		} else {
+			int maxTicks = state.teleportMarker ? BlueOrbEntity.TELEPORT_DELAY_TICKS : BlueOrbEntity.MAX_SPELL_LIFETIME_TICKS;
+			state.lifeProgress = state.spellMode
+				? Mth.clamp((entity.getSpellAgeTicks() + partialTick) / (float) maxTicks, 0.0f, 1.0f)
+				: 0.0f;
+			state.giantPhaseProgress = 0.0f;
+		}
 	}
 
 	@Override
@@ -66,18 +82,62 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 		float v0 = baseFrameIndex / (float) FRAME_COUNT;
 		float v1 = (baseFrameIndex + 1) / (float) FRAME_COUNT;
 
-		float scale = 1.0f;
-		if (state.spellMode) {
+		float scaleX = 1.0f;
+		float scaleY = 1.0f;
+		float scaleZ = 1.0f;
+		// Pour le Sort 4, la texture de l'orbe atteint exactement 3.5 x 3.5 blocs (2 * 1.75)
+		float coreHalfSize = ORB_HALF_SIZE;
+
+		if (state.giantMode) {
+			coreHalfSize = 1.75f; // 3.5 x 3.5 blocs à échelle 1.0
+			float openCurve = 1.0f;
+			if (state.giantPhase == BlueOrbEntity.GIANT_PHASE_OPENING) {
+				float t = state.giantPhaseProgress;
+				float ease = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+				openCurve = 0.14f + 0.86f * ease;
+				scaleX = openCurve;
+				scaleY = openCurve;
+				scaleZ = openCurve;
+			} else if (state.giantPhase == BlueOrbEntity.GIANT_PHASE_CLOSING) {
+				// Fermeture façon portail : s'étire brièvement verticalement puis se referme en fente
+				float t = state.giantPhaseProgress;
+				float inv = Math.max(0.0f, 1.0f - t);
+				scaleX = inv * inv;
+				scaleY = inv * (1.0f + 0.35f * Mth.sin(t * PI));
+				scaleZ = inv * inv;
+			}
+		} else if (state.teleportMarker) {
+			float popIn = Mth.clamp(state.lifeProgress / 0.18f, 0.35f, 1.0f);
+			float tighten = state.lifeProgress > 0.72f
+				? Mth.clamp(1.0f - (state.lifeProgress - 0.72f) / 0.28f * 0.45f, 0.45f, 1.0f)
+				: 1.0f;
+			float s = 0.29f * popIn * tighten;
+			scaleX = s;
+			scaleY = s;
+			scaleZ = s;
+		} else if (state.spellMode) {
 			float inScale = Mth.clamp(state.lifeProgress / 0.05f, 0.25f, 1.0f);
 			float outScale = state.lifeProgress > 0.90f
 				? Mth.clamp((1.0f - state.lifeProgress) / 0.10f, 0.0f, 1.0f)
 				: 1.0f;
-			scale = 0.68f * inScale * outScale;
+			float s = 0.68f * inScale * outScale;
+			scaleX = s;
+			scaleY = s;
+			scaleZ = s;
 		}
 
-		float bobOffset = state.spellMode ? Mth.sin(state.orbAgeTicks * 0.18f) * 0.04f : Mth.sin(state.orbAgeTicks * 0.08f) * 0.12f;
-		float centerY = (state.spellMode ? 0.45f : 0.5f) + bobOffset;
+		float bobOffset = state.giantMode
+			? 0.0f
+			: (state.teleportMarker
+				? Mth.sin(state.orbAgeTicks * 0.42f) * 0.03f
+				: (state.spellMode ? Mth.sin(state.orbAgeTicks * 0.18f) * 0.04f : Mth.sin(state.orbAgeTicks * 0.08f) * 0.12f));
+		float centerY = (state.giantMode ? 0.0f : (state.teleportMarker ? 0.25f : (state.spellMode ? 0.45f : 0.5f))) + bobOffset;
 		float pulse = 0.96f + 0.08f * Mth.sin(state.orbAgeTicks * (state.spellMode ? 0.28f : 0.18f));
+
+		float finalCoreHalf = coreHalfSize;
+		float elecHalf = state.giantMode ? 2.25f : ELECTRIC_HALF_SIZE;
+		float glowOuter = state.giantMode ? 2.95f : 0.96f;
+		float glowInner = state.giantMode ? 2.05f : 0.46f;
 
 		Matrix4f camMat = new Matrix4f().rotate(cameraState.orientation);
 		float camRx = camMat.m00(), camRy = camMat.m01(), camRz = camMat.m02();
@@ -86,7 +146,7 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 
 		poseStack.pushPose();
 		poseStack.translate(0.0f, centerY, 0.0f);
-		poseStack.scale(scale, scale, scale);
+		poseStack.scale(scaleX, scaleY, scaleZ);
 		poseStack.mulPose(camMat);
 
 		poseStack.pushPose();
@@ -94,7 +154,7 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 		collector.order(0).submitCustomGeometry(
 			poseStack,
 			RenderTypes.entityTranslucentEmissive(GLOW_TEXTURE),
-			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, 0.96f * pulse, 0.0f, 0.0f, 1.0f, 255, 255, 255, 210)
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, glowOuter * pulse, 0.0f, 0.0f, 1.0f, 255, 255, 255, 210)
 		);
 		poseStack.popPose();
 
@@ -103,19 +163,19 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 		collector.order(1).submitCustomGeometry(
 			poseStack,
 			RenderTypes.entityTranslucentEmissive(GLOW_TEXTURE),
-			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, 0.46f * pulse, 0.0f, 0.0f, 1.0f, 255, 255, 255, 235)
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, glowInner * pulse, 0.0f, 0.0f, 1.0f, 255, 255, 255, 235)
 		);
 		poseStack.popPose();
 
 		collector.order(2).submitCustomGeometry(
 			poseStack,
 			RenderTypes.eyes(ORB_TEXTURE),
-			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, ORB_HALF_SIZE, 0.0f, v0, v1, 255, 255, 255, 255)
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, finalCoreHalf, 0.0f, v0, v1, 255, 255, 255, 255)
 		);
 		collector.order(3).submitCustomGeometry(
 			poseStack,
 			RenderTypes.eyes(ELECTRIC_TEXTURE),
-			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, ELECTRIC_HALF_SIZE, 0.003f, v0, v1, 255, 255, 255, 255)
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, elecHalf, 0.003f, v0, v1, 255, 255, 255, 255)
 		);
 		poseStack.popPose();
 
@@ -125,24 +185,25 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 
 		poseStack.pushPose();
 		poseStack.translate(0.0f, centerY, 0.0f);
-		poseStack.scale(scale, scale, scale);
+		poseStack.scale(scaleX, scaleY, scaleZ);
 		poseStack.mulPose(
 			new Matrix4f()
-				.rotateY(ageSeconds * (state.spellMode ? 1.8f : 0.65f))
+				.rotateY(ageSeconds * (state.giantMode ? 3.8f : (state.teleportMarker ? 3.2f : (state.spellMode ? 1.8f : 0.65f))))
 				.rotateX((float) Math.toRadians(62.0))
 				.rotateZ((float) Math.toRadians(28.0))
 		);
 		collector.order(4).submitCustomGeometry(
 			poseStack,
 			RenderTypes.eyes(ELECTRIC_TEXTURE),
-			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, ELECTRIC_HALF_SIZE * 0.96f, 0.0f, altV0, altV1, 225, 245, 255, 255)
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, elecHalf * 0.96f, 0.0f, altV0, altV1, 225, 245, 255, 255)
 		);
 		poseStack.popPose();
 
-		float vortexRate = state.spellMode ? 1.45f : 1.0f;
+		float vortexScale = state.giantMode ? 2.4f : 1.0f;
+		float vortexRate = state.giantMode ? 2.1f : (state.teleportMarker ? 2.4f : (state.spellMode ? 1.45f : 1.0f));
 		poseStack.pushPose();
 		poseStack.translate(0.0f, centerY, 0.0f);
-		poseStack.scale(scale, scale, scale);
+		poseStack.scale(scaleX * vortexScale, scaleY * vortexScale, scaleZ * vortexScale);
 		collector.order(5).submitCustomGeometry(
 			poseStack,
 			RenderTypes.eyes(WIND_TEXTURE),

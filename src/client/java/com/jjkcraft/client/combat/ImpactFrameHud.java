@@ -7,8 +7,14 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 public final class ImpactFrameHud {
-	private static final Identifier IMPACT_FRAME_TEXTURE =
+	private static final Identifier TEX_KA =
+		JjkcraftMod.id("textures/gui/impact_frame_ka.png");
+	private static final Identifier TEX_FREEZE =
+		JjkcraftMod.id("textures/gui/impact_frame_freeze.png");
+	private static final Identifier TEX_BOOM =
 		JjkcraftMod.id("textures/gui/impact_frame.png");
+	private static final Identifier TEX_AFTERSHOCK =
+		JjkcraftMod.id("textures/gui/impact_frame_aftershock.png");
 
 	private ImpactFrameHud() {
 	}
@@ -18,123 +24,235 @@ public final class ImpactFrameHud {
 			return;
 		}
 
-		float p = ImpactFrameState.getProgress();
+		ImpactFrameState.Phase phase = ImpactFrameState.getPhase();
+		float p = ImpactFrameState.getPhaseProgress();
 		float strength = ImpactFrameState.getIntensity();
 		int w = graphics.guiWidth();
 		int h = graphics.guiHeight();
+		int shakeX = Math.round(ImpactFrameState.getShakeOffsetX(w));
+		int shakeY = Math.round(ImpactFrameState.getShakeOffsetY(h));
+		int bleed = Math.max(18, Math.round(Math.max(w, h) * 0.025f));
 
-		// Explosion lointaine : contour anime net sur les bords et coins sans voile gris au centre
+		// Explosion lointaine : impact frame périphérique pro avec mini-freeze subtil
 		if (strength < 0.62f) {
-			float fade = 1.0f - p;
-			int rimThickX = Math.max(8, Math.round(w * 0.05f * strength));
-			int rimThickY = Math.max(8, Math.round(h * 0.06f * strength));
-			int cornerSize = Math.max(24, Math.round(Math.min(w, h) * 0.14f * strength));
+			renderDistantImpact(graphics, phase, p, strength, w, h, shakeX, shakeY, bleed);
+			return;
+		}
 
-			if (p < 0.25f) {
-				drawPerimeterRim(graphics, w, h, rimThickX, rimThickY, argb(190, 0xFFFFFF));
-				drawCornerInkFractures(graphics, w, h, cornerSize, argb(215, 0x05060C));
-			} else if (p < 0.55f) {
-				drawPerimeterRim(graphics, w, h, rimThickX + 4, rimThickY + 4, argb(210, 0x05060C));
-				drawPerimeterRim(graphics, w, h, Math.max(3, rimThickX / 3), Math.max(3, rimThickY / 3), argb(220, 0xF43F5E));
-				drawCornerInkFractures(graphics, w, h, cornerSize, argb(225, 0xF43F5E));
-			} else {
-				drawPerimeterRim(graphics, w, h, rimThickX, rimThickY, argb((int) (175 * fade), 0xF43F5E));
+		int maxBarH = Math.max(16, Math.round(h * 0.12f * strength));
+
+		switch (phase) {
+			case KA -> {
+				// Phase 1 ("KA!") : Flash de compression + lignes entrantes + barres cinéma qui claquent
+				if (p < 0.45f) {
+					int flashAlpha = Math.round((1.0f - p / 0.45f) * 140.0f * strength);
+					graphics.fill(0, 0, w, h, argb(flashAlpha, 0xFFFFFF));
+				} else {
+					graphics.fill(0, 0, w, h, argb(Math.round(52 * strength), 0xF43F5E));
+				}
+
+				drawTextureWithBleed(graphics, TEX_KA, w, h, bleed, shakeX, shakeY);
+				drawChromaticSplitStreaks(graphics, w, h, maxBarH, 0.55f * strength, 1);
+
+				int barH = Math.max(4, Math.round(maxBarH * (0.35f + 0.65f * easeOutCubic(p))));
+				drawCinemaBars(graphics, w, h, barH, 0xF504050A, 0xFFF43F5E, 0xFFFFFFFF);
 			}
-			return;
-		}
 
-		int barH = Math.max(12, Math.round((h / 10.0f) * strength));
-		int rimX = Math.max(18, Math.round(w * 0.075f * strength));
-		int rimY = Math.max(14, Math.round(h * 0.085f * strength));
-		int cornerSize = Math.max(36, Math.round(Math.min(w, h) * 0.19f * strength));
+			case FREEZE -> {
+				// Phase 2 ("-") : MINI-FREEZE! Image figée nette encre noire & négatif blanc, zéro tremblement
+				if (p < 0.10f) {
+					graphics.fill(0, 0, w, h, argb(42, 0x05060C));
+				}
+				drawTextureWithBleed(graphics, TEX_FREEZE, w, h, bleed, 0, 0);
+				drawCinemaBars(graphics, w, h, maxBarH, 0xFA030408, 0xFFFFFFFF, 0xFFF43F5E);
+			}
 
-		// Phase 1 (0% -> 15%) : Flash blanc rapide + barres cinéma + lignes de vitesse sur les bords
-		if (p < 0.15f) {
-			graphics.fill(0, 0, w, h, argb(115, 0xFFFFFF));
-			drawPerimeterRim(graphics, w, h, rimX, rimY, argb(235, 0xFFFFFF));
-			drawFullScreenSpeedLines(graphics, w, h);
-			graphics.fill(0, 0, w, barH, 0xF505060B);
-			graphics.fill(0, h - barH, w, h, 0xF505060B);
-			return;
-		}
+			case BOOM -> {
+				// Phase 3 ("BOOM!") : Libération violente, flash d'inversion, déchirures chromatiques & tremblement
+				if (p < 0.20f) {
+					int flashA = Math.round((1.0f - p / 0.20f) * 185.0f * strength);
+					graphics.fill(0, 0, w, h, argb(flashA, p < 0.10f ? 0xFFFFFF : 0xFF1E42));
+				}
 
-		// Phase 2 (15% -> 48%) : Cadre encre noire + éclats aux 4 coins + liseré cramoisi/blanc (centre dégagé)
-		if (p < 0.48f) {
-			drawPerimeterRim(graphics, w, h, rimX + 8, rimY + 6, argb(238, 0x04050A));
-			drawCornerInkFractures(graphics, w, h, cornerSize, argb(245, 0x04050A));
-			drawCornerInkFractures(graphics, w, h, Math.max(14, cornerSize / 2), argb(240, 0xF43F5E));
-			drawFullScreenSpeedLines(graphics, w, h);
+				drawTextureWithBleed(graphics, TEX_BOOM, w, h, bleed, shakeX, shakeY);
 
-			graphics.fill(0, 0, w, barH, 0xFA040509);
-			graphics.fill(0, h - barH, w, h, 0xFA040509);
+				float streakPower = (1.0f - p) * strength;
+				drawChromaticSplitStreaks(graphics, w, h, maxBarH, streakPower, 2);
 
-			int border = Math.max(3, Math.round(h / 52.0f));
-			graphics.fill(0, barH, w, barH + border, 0xFFF43F5E);
-			graphics.fill(0, h - barH - border, w, h - barH, 0xFFF43F5E);
-			graphics.fill(0, barH + border, w, barH + border + 2, 0xFFFFFFFF);
-			graphics.fill(0, h - barH - border - 2, w, h - barH - border, 0xFFFFFFFF);
-			return;
-		}
+				int barH = Math.round(maxBarH * (1.08f - 0.18f * p));
+				drawCinemaBars(graphics, w, h, barH, 0xFA040509, 0xFFFF1E42, 0xFFFFFFFF);
+			}
 
-		// Phase 3 (48% -> 70%) : Contre-flash d'inversion sur le contour et lignes de vitesse
-		if (p < 0.70f) {
-			float local = (p - 0.48f) / 0.22f;
-			drawPerimeterRim(graphics, w, h, rimX, rimY, argb((int) (200 * (1.0f - local * 0.4f)), 0xFFE4EA));
-			drawCornerInkFractures(graphics, w, h, Math.max(18, (int) (cornerSize * (1.0f - local * 0.35f))), argb(215, 0xF43F5E));
-			drawFullScreenSpeedLines(graphics, w, h);
-			graphics.fill(0, 0, w, barH / 2, 0xCC05060C);
-			graphics.fill(0, h - barH / 2, w, h, 0xCC05060C);
-			return;
-		}
+			case AFTERSHOCK -> {
+				// Phase 4 : Rémanence cramoisie et rétraction fluide des barres cinéma
+				float fade = 1.0f - easeInCubic(p);
+				if (p < 0.65f) {
+					drawTextureWithBleed(graphics, TEX_AFTERSHOCK, w, h, bleed, shakeX, shakeY);
+				}
 
-		// Phase 4 (70% -> 100%) : Rémanence cramoisie sur les bords qui se dissipe
-		float fade = 1.0f - (p - 0.70f) / 0.30f;
-		int rimAlpha = Math.max(0, (int) (185 * fade * strength));
-		if (rimAlpha > 2) {
-			drawPerimeterRim(graphics, w, h, rimX, rimY, argb(rimAlpha, 0xF43F5E));
-			drawCornerInkFractures(graphics, w, h, cornerSize / 2, argb(rimAlpha, 0x05060B));
+				int rimAlpha = Math.round(145 * fade * strength);
+				if (rimAlpha > 3) {
+					int rimPadX = Math.max(6, Math.round(w * 0.018f * fade));
+					int rimPadY = Math.max(6, Math.round(h * 0.022f * fade));
+					drawThinPerimeterVignette(graphics, w, h, rimPadX, rimPadY, argb(rimAlpha, 0xE11D48));
+				}
+
+				int barH = Math.round(maxBarH * 0.90f * fade);
+				if (barH > 1) {
+					drawCinemaBars(graphics, w, h, barH, argb(Math.round(235 * fade), 0x05060C), argb(Math.round(220 * fade), 0xF43F5E), 0);
+				}
+			}
+
+			case IDLE -> {
+			}
 		}
 	}
 
-	private static void drawPerimeterRim(GuiGraphicsExtractor graphics, int w, int h, int padX, int padY, int col) {
+	private static void renderDistantImpact(
+		GuiGraphicsExtractor graphics,
+		ImpactFrameState.Phase phase,
+		float p,
+		float strength,
+		int w,
+		int h,
+		int shakeX,
+		int shakeY,
+		int bleed
+	) {
+		float scale = strength / 0.62f;
+		switch (phase) {
+			case KA -> {
+				drawThinPerimeterVignette(graphics, w, h, Math.round(10 * scale), Math.round(10 * scale), argb(Math.round(160 * scale), 0xFFFFFF));
+			}
+			case FREEZE -> {
+				drawTextureWithBleed(graphics, TEX_AFTERSHOCK, w, h, bleed, 0, 0);
+				drawThinPerimeterVignette(graphics, w, h, Math.round(14 * scale), Math.round(12 * scale), argb(Math.round(190 * scale), 0x04050A));
+			}
+			case BOOM -> {
+				drawTextureWithBleed(graphics, TEX_AFTERSHOCK, w, h, bleed, shakeX, shakeY);
+				int a = Math.round(205 * (1.0f - p * 0.35f) * scale);
+				drawThinPerimeterVignette(graphics, w, h, Math.round(16 * scale), Math.round(12 * scale), argb(a, 0xF43F5E));
+			}
+			case AFTERSHOCK -> {
+				float fade = 1.0f - easeInCubic(p);
+				int a = Math.round(140 * fade * scale);
+				if (a > 3) {
+					drawThinPerimeterVignette(graphics, w, h, Math.round(10 * scale), Math.round(8 * scale), argb(a, 0xE11D48));
+				}
+			}
+			case IDLE -> {
+			}
+		}
+	}
+
+	private static void drawTextureWithBleed(
+		GuiGraphicsExtractor graphics,
+		Identifier texture,
+		int w,
+		int h,
+		int bleed,
+		int offsetX,
+		int offsetY
+	) {
+		int drawW = w + bleed * 2;
+		int drawH = h + bleed * 2;
+		graphics.blit(
+			RenderPipelines.GUI_TEXTURED,
+			texture,
+			-bleed + offsetX,
+			-bleed + offsetY,
+			0.0f,
+			0.0f,
+			drawW,
+			drawH,
+			drawW,
+			drawH
+		);
+	}
+
+	private static void drawCinemaBars(
+		GuiGraphicsExtractor graphics,
+		int w,
+		int h,
+		int barH,
+		int barArgb,
+		int accentArgb,
+		int coreLineArgb
+	) {
+		if (barH <= 0) {
+			return;
+		}
+		graphics.fill(0, 0, w, barH, barArgb);
+		graphics.fill(0, h - barH, w, h, barArgb);
+
+		int border = Math.max(2, Math.round(h / 180.0f));
+		if (accentArgb != 0) {
+			graphics.fill(0, barH, w, barH + border, accentArgb);
+			graphics.fill(0, h - barH - border, w, h - barH, accentArgb);
+		}
+		if (coreLineArgb != 0) {
+			graphics.fill(0, barH + border, w, barH + border + 1, coreLineArgb);
+			graphics.fill(0, h - barH - border - 1, w, h - barH - border, coreLineArgb);
+		}
+	}
+
+	private static void drawChromaticSplitStreaks(
+		GuiGraphicsExtractor graphics,
+		int w,
+		int h,
+		int barH,
+		float power,
+		int seedOffset
+	) {
+		if (power < 0.08f) {
+			return;
+		}
+		int cyanA = Math.round(170 * power);
+		int redA = Math.round(190 * power);
+		int cyanCol = argb(cyanA, 0x38E8FF);
+		int redCol = argb(redA, 0xFF1E42);
+
+		int yTop = barH + 5;
+		int yBot = h - barH - 7;
+		int streakW = Math.max(24, Math.round(w * 0.18f * power));
+
+		if (seedOffset % 2 == 0) {
+			graphics.fill(0, yTop, streakW, yTop + 2, cyanCol);
+			graphics.fill(w - streakW, yTop + 4, w, yTop + 6, redCol);
+			graphics.fill(w - streakW * 2 / 3, yBot, w, yBot + 2, cyanCol);
+			graphics.fill(0, yBot - 4, streakW * 2 / 3, yBot - 2, redCol);
+		} else {
+			graphics.fill(w - streakW, yTop + 2, w, yTop + 4, redCol);
+			graphics.fill(0, yBot - 2, streakW, yBot, cyanCol);
+		}
+	}
+
+	private static void drawThinPerimeterVignette(
+		GuiGraphicsExtractor graphics,
+		int w,
+		int h,
+		int padX,
+		int padY,
+		int col
+	) {
 		graphics.fill(0, 0, padX, h, col);
 		graphics.fill(w - padX, 0, w, h, col);
 		graphics.fill(padX, 0, w - padX, padY, col);
 		graphics.fill(padX, h - padY, w - padX, h, col);
 	}
 
-	private static void drawCornerInkFractures(GuiGraphicsExtractor graphics, int w, int h, int size, int col) {
-		int steps = 4;
-		for (int i = 0; i < steps; i++) {
-			int len = (size * (steps - i)) / steps;
-			int thick = Math.max(4, (size * (i + 1)) / (steps * 3));
-			int yStart = (i * size) / (steps * 2);
-			// Haut-gauche & Haut-droite
-			graphics.fill(0, yStart, len, yStart + thick, col);
-			graphics.fill(w - len, yStart, w, yStart + thick, col);
-			// Bas-gauche & Bas-droite
-			graphics.fill(0, h - yStart - thick, len, h - yStart, col);
-			graphics.fill(w - len, h - yStart - thick, w, h - yStart, col);
-		}
+	private static float easeOutCubic(float t) {
+		float inv = 1.0f - Math.max(0.0f, Math.min(1.0f, t));
+		return 1.0f - inv * inv * inv;
+	}
+
+	private static float easeInCubic(float t) {
+		float c = Math.max(0.0f, Math.min(1.0f, t));
+		return c * c * c;
 	}
 
 	private static int argb(int alpha255, int rgb) {
 		int a = Math.max(0, Math.min(255, alpha255));
 		return (a << 24) | (rgb & 0x00FFFFFF);
-	}
-
-	private static void drawFullScreenSpeedLines(GuiGraphicsExtractor graphics, int w, int h) {
-		graphics.blit(
-			RenderPipelines.GUI_TEXTURED,
-			IMPACT_FRAME_TEXTURE,
-			0,
-			0,
-			0.0f,
-			0.0f,
-			w,
-			h,
-			w,
-			h
-		);
 	}
 }

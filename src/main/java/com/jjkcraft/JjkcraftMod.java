@@ -10,6 +10,7 @@ import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.CombatSpell;
+import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
 import com.mojang.brigadier.Command;
 import net.fabricmc.api.ModInitializer;
@@ -32,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,6 +43,7 @@ public class JjkcraftMod implements ModInitializer {
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 	private static final Map<UUID, long[]> PLAYER_COOLDOWN_UNTIL = new ConcurrentHashMap<>();
 	private static final Map<UUID, Integer> PLAYER_CURVE_SIGN = new ConcurrentHashMap<>();
+	private static final Map<UUID, Long> DASH_FALL_IMMUNE_UNTIL = new ConcurrentHashMap<>();
 
 	@Override
 	public void onInitialize() {
@@ -89,6 +92,11 @@ public class JjkcraftMod implements ModInitializer {
 				ServerPlayer player = context.player();
 				if (player.isSpectator()) {
 					LimitlessHoldManager.stopForPlayer(player);
+					GiantBlueOrbManager.stopForPlayer(player);
+					return;
+				}
+				if (slot == CombatSpell.LIMITLESS_MAXIMUM.slotIndex() && !payload.leftClick()) {
+					GiantBlueOrbManager.handleChannelPacket(player, payload.active(), PLAYER_COOLDOWN_UNTIL);
 					return;
 				}
 				LimitlessHoldManager.handleChannelPacket(
@@ -101,28 +109,36 @@ public class JjkcraftMod implements ModInitializer {
 			})
 		);
 
-		ServerTickEvents.END_SERVER_TICK.register(LimitlessHoldManager::tick);
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			LimitlessHoldManager.tick(server);
+			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
+			tickDashFallProtection(server);
+		});
 
-		// Sécurités à la sortie de la partie : les orbes ne doivent jamais rester figées en l'air.
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			ServerPlayer player = handler.getPlayer();
 			UUID playerId = player.getUUID();
 			LimitlessHoldManager.stopForPlayer(player);
+			GiantBlueOrbManager.stopForPlayer(player);
 			OrbSafety.discardOwnedBy(playerId);
 			PLAYER_COOLDOWN_UNTIL.remove(playerId);
 			PLAYER_CURVE_SIGN.remove(playerId);
+			DASH_FALL_IMMUNE_UNTIL.remove(playerId);
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			LimitlessHoldManager.stopAll(server);
+			GiantBlueOrbManager.clearAll();
 			OrbSafety.discardAll();
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			LimitlessHoldManager.clearAll();
+			GiantBlueOrbManager.clearAll();
 			OrbSafety.forgetAll();
 			PLAYER_COOLDOWN_UNTIL.clear();
 			PLAYER_CURVE_SIGN.clear();
+			DASH_FALL_IMMUNE_UNTIL.clear();
 		});
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
@@ -166,6 +182,27 @@ public class JjkcraftMod implements ModInitializer {
 		LOGGER.info("JJKCRAFT mod initialized.");
 	}
 
+	private static void tickDashFallProtection(net.minecraft.server.MinecraftServer server) {
+		if (DASH_FALL_IMMUNE_UNTIL.isEmpty()) {
+			return;
+		}
+		Iterator<Map.Entry<UUID, Long>> it = DASH_FALL_IMMUNE_UNTIL.entrySet().iterator();
+		while (it.hasNext()) {
+			Map.Entry<UUID, Long> entry = it.next();
+			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+			if (player == null) {
+				it.remove();
+				continue;
+			}
+			long nowTick = player.level().getGameTime();
+			if (nowTick > entry.getValue()) {
+				it.remove();
+				continue;
+			}
+			player.resetFallDistance();
+		}
+	}
+
 	private static void handleSpellCast(ServerPlayer player, int slot, boolean leftClick) {
 		CombatSpell spell = CombatSpell.bySlot(slot);
 		if (spell == null || spell.isChanneled()) {
@@ -185,7 +222,6 @@ public class JjkcraftMod implements ModInitializer {
 		switch (spell) {
 			case INFINITE_PROJECTILE -> {
 				if (leftClick) {
-					// Clic gauche : orbe rouge
 					int curveSign = PLAYER_CURVE_SIGN.merge(player.getUUID(), -1, (prev, unused) -> -prev);
 					RedOrbEntity redOrb = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
 					redOrb.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
@@ -193,7 +229,6 @@ public class JjkcraftMod implements ModInitializer {
 					level.addFreshEntity(redOrb);
 					level.playSound(null, spawnPos.x, spawnPos.y, spawnPos.z, ModSounds.RED_LAUNCH, SoundSource.PLAYERS, 1.0f, 1.0f);
 				} else {
-					// Clic droit : orbe bleue
 					BlueOrbEntity blueOrb = new BlueOrbEntity(ModEntityTypes.BLUE_ORB, level);
 					blueOrb.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
 					blueOrb.launchSlowBlue(player, look);
@@ -201,8 +236,32 @@ public class JjkcraftMod implements ModInitializer {
 					level.playSound(null, spawnPos.x, spawnPos.y, spawnPos.z, ModSounds.BLUE_OPEN, SoundSource.PLAYERS, 1.0f, 1.0f);
 				}
 			}
+			case LIMITLESS_MOBILITY -> {
+				if (leftClick) {
+					// Clic gauche : orbe rouge derrière le joueur (côté opposé au regard) -> propulsion ~20 blocs
+					RedOrbEntity dashOrb = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
+					dashOrb.launchPropulsionBurst(player, look);
+					level.addFreshEntity(dashOrb);
+					DASH_FALL_IMMUNE_UNTIL.put(player.getUUID(), nowTick + 50L);
+					level.playSound(null, dashOrb.getX(), dashOrb.getY(), dashOrb.getZ(), ModSounds.RED_LAUNCH, SoundSource.PLAYERS, 1.0f, 1.2f);
+				} else {
+					// Clic droit : mini orbe bleue (max 50 blocs) -> téléportation après 0,5 s (10 ticks)
+					BlueOrbEntity tpOrb = new BlueOrbEntity(ModEntityTypes.BLUE_ORB, level);
+					tpOrb.launchTeleportMarker(player, look);
+					level.addFreshEntity(tpOrb);
+					level.playSound(null, tpOrb.getX(), tpOrb.getY(), tpOrb.getZ(), ModSounds.BLUE_OPEN, SoundSource.PLAYERS, 0.9f, 1.35f);
+				}
+			}
 			case LIMITLESS_HOLD -> {
 				// Géré par LimitlessHoldManager via ChannelCombatSlotPayload
+			}
+			case LIMITLESS_MAXIMUM -> {
+				if (leftClick) {
+					// Clic gauche : immense sphère rouge (3.5x3.5) qui monte ~10 blocs puis repousse tout sur 20 blocs pendant 5s
+					RedOrbEntity giantRed = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
+					giantRed.startGiantRepulsion(player);
+					level.addFreshEntity(giantRed);
+				}
 			}
 		}
 	}

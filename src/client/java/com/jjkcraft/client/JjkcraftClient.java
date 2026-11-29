@@ -9,8 +9,10 @@ import com.jjkcraft.client.combat.ImpactFrameState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
 import com.jjkcraft.client.render.HandOrbRenderLayer;
 import com.jjkcraft.client.render.RedOrbEntityRenderer;
+import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.network.CastCombatSlotPayload;
+import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.spell.CombatSpell;
@@ -45,12 +47,26 @@ public class JjkcraftClient implements ClientModInitializer {
 		KeyMapping.Category.register(JjkcraftMod.id("combat"));
 
 	private static KeyMapping toggleCombatKey;
+	private static boolean giantBlueHolding = false;
+	private static boolean giantBlueWaitRelease = false;
+	private static int giantBlueHoldTicks = 0;
+
+	private static void stopGiantBlueHold(boolean applyCooldown) {
+		if (!giantBlueHolding) {
+			return;
+		}
+		giantBlueHolding = false;
+		giantBlueHoldTicks = 0;
+		ClientPlayNetworking.send(new ChannelCombatSlotPayload(CombatSpell.LIMITLESS_MAXIMUM.slotIndex(), false, false));
+		if (applyCooldown) {
+			CombatModeState.applyChannelReleaseCooldown(CombatSpell.LIMITLESS_MAXIMUM.slotIndex(), false);
+		}
+	}
 
 	@Override
 	public void onInitializeClient() {
 		EntityRenderers.register(ModEntityTypes.BLUE_ORB, BlueOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.RED_ORB, RedOrbEntityRenderer::new);
-
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {
 				if (entityType == EntityTypes.PLAYER
@@ -73,7 +89,9 @@ public class JjkcraftClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(
 			ImpactFramePayload.TYPE,
-			(payload, context) -> context.client().execute(() -> ImpactFrameState.trigger(payload.intensity()))
+			(payload, context) -> context.client().execute(() ->
+				ImpactFrameState.trigger(payload.intensity(), payload.phase())
+			)
 		);
 
 		ClientPlayNetworking.registerGlobalReceiver(
@@ -104,6 +122,8 @@ public class JjkcraftClient implements ClientModInitializer {
 			if (client.player == null || client.player.isSpectator() || !CombatModeState.isCombatModeActive()) {
 				CombatModeState.releaseVanillaSlot();
 				ClientSpellChannelState.stopLocal();
+				stopGiantBlueHold(false);
+				giantBlueWaitRelease = false;
 				return;
 			}
 
@@ -111,6 +131,8 @@ public class JjkcraftClient implements ClientModInitializer {
 			if (client.gui.screen() != null) {
 				CombatModeState.lockVanillaSlot(inventory.getSelectedSlot());
 				ClientSpellChannelState.stopLocal();
+				stopGiantBlueHold(true);
+				giantBlueWaitRelease = false;
 				return;
 			}
 
@@ -131,8 +153,50 @@ public class JjkcraftClient implements ClientModInitializer {
 
 			int slot = CombatModeState.getSelectedSpellSlot();
 			CombatSpell selectedSpell = CombatSpell.bySlot(slot);
+			if (selectedSpell == CombatSpell.LIMITLESS_MAXIMUM) {
+				ClientSpellChannelState.stopLocal();
+				boolean holdingRight = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
+				while (client.options.keyUse.consumeClick()) {
+				}
 
-			if (selectedSpell != null && selectedSpell.isChanneled()) {
+				while (client.options.keyAttack.consumeClick()) {
+					if (!giantBlueHolding) {
+						castSelectedSpell(client, true);
+					}
+				}
+				client.options.keyAttack.setDown(false);
+				client.options.keyUse.setDown(false);
+
+				if (!holdingRight) {
+					giantBlueWaitRelease = false;
+					if (giantBlueHolding) {
+						stopGiantBlueHold(true);
+					}
+				} else if (!giantBlueWaitRelease) {
+					if (!giantBlueHolding) {
+						if (CombatModeState.isSlotOnCooldown(slot)) {
+							float sec = CombatModeState.getSlotCooldownTicks(slot) / 20.0f;
+							client.player.sendOverlayMessage(
+								Component.translatable("hud.jjkcraft.cooldown", String.format("%.1f", sec))
+							);
+							giantBlueWaitRelease = true;
+						} else {
+							giantBlueHolding = true;
+							giantBlueHoldTicks = 0;
+							ClientPlayNetworking.send(new ChannelCombatSlotPayload(slot, true, false));
+							client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.giant_blue"));
+						}
+					} else {
+						giantBlueHoldTicks++;
+						if (giantBlueHoldTicks >= BlueOrbEntity.GIANT_MAX_HOLD_TICKS) {
+							stopGiantBlueHold(true);
+							giantBlueWaitRelease = true;
+						}
+					}
+				}
+			} else if (selectedSpell != null && selectedSpell.isChanneled()) {
+				stopGiantBlueHold(true);
+				giantBlueWaitRelease = false;
 				// Lire l'état physique réel de la souris AVANT de bloquer les clics vanilla.
 				boolean holdingLeft = client.mouseHandler.isLeftPressed() || client.options.keyAttack.isDown();
 				boolean holdingRight = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
@@ -158,16 +222,16 @@ public class JjkcraftClient implements ClientModInitializer {
 				} else {
 					ClientSpellChannelState.stopLocal();
 				}
-
 				client.options.keyAttack.setDown(false);
 				client.options.keyUse.setDown(false);
 			} else {
+				stopGiantBlueHold(true);
+				giantBlueWaitRelease = false;
 				ClientSpellChannelState.stopLocal();
 				while (client.options.keyAttack.consumeClick()) {
 					castSelectedSpell(client, true);
 				}
 				client.options.keyAttack.setDown(false);
-
 				while (client.options.keyUse.consumeClick()) {
 					castSelectedSpell(client, false);
 				}
@@ -181,7 +245,13 @@ public class JjkcraftClient implements ClientModInitializer {
 		UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) ->
 			blocksVanillaUse(player, level) ? InteractionResult.FAIL : InteractionResult.PASS);
 
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> CombatModeState.reset());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			giantBlueHolding = false;
+			giantBlueWaitRelease = false;
+			giantBlueHoldTicks = 0;
+			CombatModeState.reset();
+			ImpactFrameState.reset();
+		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			CombatModeState.tick();

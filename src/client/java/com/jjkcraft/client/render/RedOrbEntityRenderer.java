@@ -26,7 +26,6 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 	private static final int FULL_BRIGHT_LIGHT = 0x00F000F0;
 	private static final float PI = (float) Math.PI;
 	private static final float GOLDEN_ANGLE = 2.3999632f;
-
 	private static final float ORB_HALF_SIZE = 0.25f;
 	private static final float ELECTRIC_HALF_SIZE = 0.65f;
 	private static final int WIND_RIBBON_COUNT = 16;
@@ -47,9 +46,27 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 		super.extractRenderState(entity, state, partialTick);
 		state.orbAgeTicks = entity.tickCount + partialTick;
 		state.spellMode = entity.isSpellMode();
+		state.freezing = entity.isFreezing();
+		state.freezeProgress = state.freezing
+			? Mth.clamp((entity.getFreezeTicks() + partialTick) / (float) RedOrbEntity.FREEZE_HOLD_TICKS, 0.0f, 1.0f)
+			: 0.0f;
 		state.exploded = entity.isExploded();
 		state.explosionProgress = state.exploded
-			? Mth.clamp((entity.getExplosionTicks() + partialTick) / (float) RedOrbEntity.EXPLOSION_ANIM_TICKS, 0.0f, 1.0f)
+			? Mth.clamp(
+				(entity.getExplosionTicks() + partialTick) / (float) (entity.isDashBurst() ? RedOrbEntity.DASH_BURST_TICKS : RedOrbEntity.EXPLOSION_ANIM_TICKS),
+				0.0f,
+				1.0f
+			)
+			: 0.0f;
+		state.giantRed = entity.isGiantRed();
+		state.giantPhase = entity.getGiantPhase();
+		int giantDur = switch (state.giantPhase) {
+			case RedOrbEntity.GIANT_PHASE_RISING -> RedOrbEntity.GIANT_RISE_TICKS;
+			case RedOrbEntity.GIANT_PHASE_CLOSING -> RedOrbEntity.GIANT_CLOSE_TICKS;
+			default -> RedOrbEntity.GIANT_ACTIVE_TICKS;
+		};
+		state.giantPhaseProgress = state.giantRed
+			? Mth.clamp((entity.getGiantPhaseTicks() + partialTick) / (float) Math.max(1, giantDur), 0.0f, 1.0f)
 			: 0.0f;
 	}
 
@@ -72,8 +89,35 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 		float camUx = camMat.m10(), camUy = camMat.m11(), camUz = camMat.m12();
 		float camFx = camMat.m20(), camFy = camMat.m21(), camFz = camMat.m22();
 
+		if (state.spellMode && state.giantRed) {
+			submitGiantRedGale(state, poseStack, collector, camMat, ageSeconds, baseFrameIndex, v0, v1, camRx, camRy, camRz, camUx, camUy, camUz, camFx, camFy, camFz);
+			return;
+		}
+
 		if (state.spellMode && state.exploded) {
 			submitExplosionAnimation(state, poseStack, collector, camMat, ageSeconds, baseFrameIndex, v0, v1, camRx, camRy, camRz, camUx, camUy, camUz, camFx, camFy, camFz);
+			return;
+		}
+
+		// Pendant le mini-freeze ("KA ... BOOM"), l'orbe se comprime violemment sur place avant la libération
+		if (state.spellMode && state.freezing) {
+			float compress = 1.0f - 0.58f * Mth.clamp(state.freezeProgress * 1.4f, 0.0f, 1.0f);
+			poseStack.pushPose();
+			poseStack.translate(0.0f, 0.35f, 0.0f);
+			poseStack.scale(compress, compress, compress);
+			poseStack.mulPose(camMat);
+
+			collector.order(0).submitCustomGeometry(
+				poseStack,
+				RenderTypes.entityTranslucentEmissive(GLOW_TEXTURE),
+				(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, 0.65f, -0.02f, 0.0f, 1.0f, 255, 255, 255, 250)
+			);
+			collector.order(1).submitCustomGeometry(
+				poseStack,
+				RenderTypes.eyes(ORB_TEXTURE),
+				(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, ORB_HALF_SIZE * 1.25f, 0.0f, v0, v1, 255, 255, 255, 255)
+			);
+			poseStack.popPose();
 			return;
 		}
 
@@ -255,6 +299,125 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 		poseStack.popPose();
 	}
 
+	private void submitGiantRedGale(
+		RedOrbRenderState state,
+		PoseStack poseStack,
+		SubmitNodeCollector collector,
+		Matrix4f camMat,
+		float ageSeconds,
+		int baseFrameIndex,
+		float v0,
+		float v1,
+		float camRx, float camRy, float camRz,
+		float camUx, float camUy, float camUz,
+		float camFx, float camFy, float camFz
+	) {
+		float rawScale = 1.0f;
+		float rawGale = 1.0f;
+		if (state.giantPhase == RedOrbEntity.GIANT_PHASE_RISING) {
+			float p = state.giantPhaseProgress;
+			rawScale = 0.45f + 0.55f * (1.0f - (1.0f - p) * (1.0f - p));
+			rawGale = 0.45f + 0.55f * p;
+		} else if (state.giantPhase == RedOrbEntity.GIANT_PHASE_CLOSING) {
+			float p = state.giantPhaseProgress;
+			rawScale = Math.max(0.05f, 1.0f - p);
+			rawGale = Math.max(0.1f, 1.0f - p);
+		}
+		final float scaleFactor = rawScale;
+		final float galeStrength = rawGale;
+
+		// Cœur immense de 3.5 x 3.5 blocs (demi-taille = 1.75 blocs)
+		float coreHalfSize = 1.75f * scaleFactor;
+		float electricHalfSize = 2.95f * scaleFactor;
+		float glowHalfSize = 4.35f * scaleFactor;
+		float pulse = 0.95f + 0.08f * Mth.sin(state.orbAgeTicks * 0.5f);
+
+		poseStack.pushPose();
+		poseStack.mulPose(camMat);
+
+		poseStack.pushPose();
+		poseStack.translate(0.0f, 0.0f, -0.06f);
+		collector.order(0).submitCustomGeometry(
+			poseStack,
+			RenderTypes.entityTranslucentEmissive(GLOW_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(
+				pose, consumer, glowHalfSize * pulse, 0.0f, 0.0f, 1.0f,
+				255, 210, 215, (int) (235 * galeStrength)
+			)
+		);
+		poseStack.popPose();
+
+		collector.order(1).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(ORB_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(
+				pose, consumer, coreHalfSize * pulse, 0.0f, v0, v1,
+				255, 255, 255, 255
+			)
+		);
+		collector.order(2).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(ELECTRIC_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(
+				pose, consumer, electricHalfSize * pulse, 0.005f, v0, v1,
+				255, 235, 235, 255
+			)
+		);
+		poseStack.popPose();
+
+		// Double anneau d'onde de choc rotatif autour de la sphère 3.5x3.5
+		int altFrame = (baseFrameIndex + 2) % FRAME_COUNT;
+		float altV0 = altFrame / (float) FRAME_COUNT;
+		float altV1 = (altFrame + 1) / (float) FRAME_COUNT;
+
+		poseStack.pushPose();
+		poseStack.mulPose(
+			new Matrix4f()
+				.rotateY(ageSeconds * 5.2f)
+				.rotateX((float) Math.toRadians(72.0))
+				.rotateZ((float) Math.toRadians(18.0))
+		);
+		collector.order(3).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(ELECTRIC_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(
+				pose, consumer, electricHalfSize * 1.65f, 0.0f, altV0, altV1,
+				255, 220, 225, (int) (240 * galeStrength)
+			)
+		);
+		poseStack.popPose();
+
+		// Triple couche de rubans de vent géants + poussière projetée vers l'extérieur (rayon 20 blocs)
+		float windSpeed = state.giantPhase == RedOrbEntity.GIANT_PHASE_ACTIVE ? ageSeconds * 2.15f : ageSeconds * 1.3f;
+		poseStack.pushPose();
+		collector.order(4).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(WIND_TEXTURE),
+			(pose, consumer) -> emitOutwardWindRibbons(
+				pose, consumer, windSpeed, baseFrameIndex, camFx, camFy, camFz,
+				2.35f * scaleFactor, galeStrength
+			)
+		);
+		collector.order(5).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(WIND_TEXTURE),
+			(pose, consumer) -> emitOutwardWindRibbons(
+				pose, consumer, windSpeed + 0.42f, altFrame, camFx, camFy, camFz,
+				4.45f * scaleFactor, galeStrength * 0.85f
+			)
+		);
+		collector.order(6).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(DUST_TEXTURE),
+			(pose, consumer) -> emitOutwardDustParticles(
+				pose, consumer, windSpeed, baseFrameIndex,
+				camRx, camRy, camRz, camUx, camUy, camUz, camFx, camFy, camFz,
+				4.8f * scaleFactor, galeStrength
+			)
+		);
+		poseStack.popPose();
+	}
+
 	private static void emitOutwardWindRibbons(
 		PoseStack.Pose pose,
 		VertexConsumer consumer,
@@ -416,12 +579,11 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 			float cx = r * cosLat * Mth.cos(lon);
 			float cy = r * Mth.sin(lat);
 			float cz = r * cosLat * Mth.sin(lon);
-
 			float h = (0.025f + (i % 3) * 0.012f) * (1.0f - accel * 0.28f) * fade;
+
 			int variant = i % 4;
 			float u0 = variant * 0.25f;
 			float u1 = u0 + 0.25f;
-
 			int frame = (baseFrameIndex + i) % FRAME_COUNT;
 			float dv0 = frame / (float) FRAME_COUNT;
 			float dv1 = (frame + 1) / (float) FRAME_COUNT;

@@ -1,41 +1,167 @@
 package com.jjkcraft.client.combat;
 
+import com.jjkcraft.network.ImpactFramePayload;
+
 public final class ImpactFrameState {
-	private static long durationNanos = 220_000_000L;
-	private static long triggeredAtNanos = 0L;
+	public enum Phase {
+		IDLE,
+		KA,
+		FREEZE,
+		BOOM,
+		AFTERSHOCK
+	}
+
+	private static final long KA_DURATION_NANOS = 48_000_000L;
+	private static final long FREEZE_SAFETY_TIMEOUT_NANOS = 230_000_000L;
+	private static final long BOOM_DURATION_NANOS = 135_000_000L;
+	private static final long AFTERSHOCK_DURATION_NANOS = 160_000_000L;
+
+	private static Phase currentPhase = Phase.IDLE;
+	private static long sequenceStartNanos = 0L;
+	private static long boomStartNanos = 0L;
 	private static float intensity = 1.0f;
 
 	private ImpactFrameState() {
 	}
 
 	public static void trigger(float impactIntensity) {
-		triggeredAtNanos = System.nanoTime();
-		intensity = Math.max(0.15f, Math.min(1.0f, impactIntensity));
-		durationNanos = (long) (150_000_000.0 + 115_000_000.0 * intensity);
+		trigger(impactIntensity, ImpactFramePayload.PHASE_FULL);
+	}
+
+	public static void trigger(float impactIntensity, byte packetPhase) {
+		long now = System.nanoTime();
+		float clamped = Math.max(0.15f, Math.min(1.0f, impactIntensity));
+
+		if (packetPhase == ImpactFramePayload.PHASE_BOOM) {
+			intensity = Math.max(intensity, clamped);
+			if (currentPhase == Phase.IDLE) {
+				sequenceStartNanos = now;
+			}
+			boomStartNanos = now;
+			currentPhase = Phase.BOOM;
+			return;
+		}
+
+		// PHASE_KA ou PHASE_FULL : démarre la chorégraphie Ka -> Mini-Freeze -> Boom
+		intensity = clamped;
+		sequenceStartNanos = now;
+		boomStartNanos = 0L;
+		currentPhase = Phase.KA;
+	}
+
+	public static void reset() {
+		currentPhase = Phase.IDLE;
+		sequenceStartNanos = 0L;
+		boomStartNanos = 0L;
+		intensity = 1.0f;
 	}
 
 	public static boolean isActive() {
-		if (triggeredAtNanos == 0L) {
-			return false;
-		}
-		return (System.nanoTime() - triggeredAtNanos) < durationNanos;
+		updatePhase();
+		return currentPhase != Phase.IDLE;
 	}
 
-	public static float getProgress() {
-		if (triggeredAtNanos == 0L) {
-			return 1.0f;
-		}
-		long elapsed = System.nanoTime() - triggeredAtNanos;
-		if (elapsed <= 0L) {
-			return 0.0f;
-		}
-		if (elapsed >= durationNanos) {
-			return 1.0f;
-		}
-		return elapsed / (float) durationNanos;
+	public static Phase getPhase() {
+		updatePhase();
+		return currentPhase;
 	}
 
 	public static float getIntensity() {
 		return intensity;
+	}
+
+	public static float getPhaseProgress() {
+		updatePhase();
+		long now = System.nanoTime();
+		double scale = 0.72 + 0.28 * intensity;
+
+		return switch (currentPhase) {
+			case IDLE -> 1.0f;
+			case KA -> clamp01((now - sequenceStartNanos) / (KA_DURATION_NANOS * scale));
+			case FREEZE -> {
+				long kaEnd = sequenceStartNanos + (long) (KA_DURATION_NANOS * scale);
+				yield clamp01((now - kaEnd) / (FREEZE_SAFETY_TIMEOUT_NANOS * scale));
+			}
+			case BOOM -> clamp01((now - boomStartNanos) / (BOOM_DURATION_NANOS * scale));
+			case AFTERSHOCK -> {
+				long afterStart = boomStartNanos + (long) (BOOM_DURATION_NANOS * scale);
+				yield clamp01((now - afterStart) / (AFTERSHOCK_DURATION_NANOS * scale));
+			}
+		};
+	}
+
+	public static float getShakeOffsetX(int screenWidth) {
+		Phase phase = getPhase();
+		if (phase == Phase.IDLE || phase == Phase.FREEZE) {
+			return 0.0f;
+		}
+		float p = getPhaseProgress();
+		float baseAmp = Math.max(4.0f, screenWidth * 0.011f) * intensity;
+		float amp = switch (phase) {
+			case KA -> baseAmp * 0.55f * (1.0f - p * 0.4f);
+			case BOOM -> baseAmp * 1.15f * (float) Math.pow(1.0f - p, 1.5);
+			case AFTERSHOCK -> baseAmp * 0.25f * (1.0f - p);
+			default -> 0.0f;
+		};
+		double tMs = (System.nanoTime() - sequenceStartNanos) / 1_000_000.0;
+		return (float) ((Math.sin(tMs * 0.43) * 0.65 + Math.cos(tMs * 0.97) * 0.35) * amp);
+	}
+
+	public static float getShakeOffsetY(int screenHeight) {
+		Phase phase = getPhase();
+		if (phase == Phase.IDLE || phase == Phase.FREEZE) {
+			return 0.0f;
+		}
+		float p = getPhaseProgress();
+		float baseAmp = Math.max(3.0f, screenHeight * 0.014f) * intensity;
+		float amp = switch (phase) {
+			case KA -> baseAmp * 0.55f * (1.0f - p * 0.4f);
+			case BOOM -> baseAmp * 1.15f * (float) Math.pow(1.0f - p, 1.5);
+			case AFTERSHOCK -> baseAmp * 0.25f * (1.0f - p);
+			default -> 0.0f;
+		};
+		double tMs = (System.nanoTime() - sequenceStartNanos) / 1_000_000.0;
+		return (float) ((Math.cos(tMs * 0.59) * 0.60 + Math.sin(tMs * 1.13) * 0.40) * amp);
+	}
+
+	private static void updatePhase() {
+		if (currentPhase == Phase.IDLE) {
+			return;
+		}
+		long now = System.nanoTime();
+		double scale = 0.72 + 0.28 * intensity;
+
+		if (currentPhase == Phase.KA) {
+			long kaEnd = sequenceStartNanos + (long) (KA_DURATION_NANOS * scale);
+			if (now >= kaEnd) {
+				currentPhase = Phase.FREEZE;
+			}
+		}
+
+		if (currentPhase == Phase.FREEZE) {
+			long freezeDeadline = sequenceStartNanos + (long) ((KA_DURATION_NANOS + FREEZE_SAFETY_TIMEOUT_NANOS) * scale);
+			if (now >= freezeDeadline) {
+				boomStartNanos = now;
+				currentPhase = Phase.BOOM;
+			}
+		}
+
+		if (currentPhase == Phase.BOOM) {
+			long boomEnd = boomStartNanos + (long) (BOOM_DURATION_NANOS * scale);
+			if (now >= boomEnd) {
+				currentPhase = Phase.AFTERSHOCK;
+			}
+		}
+
+		if (currentPhase == Phase.AFTERSHOCK) {
+			long afterEnd = boomStartNanos + (long) ((BOOM_DURATION_NANOS + AFTERSHOCK_DURATION_NANOS) * scale);
+			if (now >= afterEnd) {
+				reset();
+			}
+		}
+	}
+
+	private static float clamp01(double value) {
+		return (float) Math.max(0.0, Math.min(1.0, value));
 	}
 }

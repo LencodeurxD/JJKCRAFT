@@ -21,7 +21,7 @@ public enum CombatSpell {
 	),
 
 	/**
-	 * Sort 2 — Infinite Projectile (ancien Sort 1) :
+	 * Sort 2 — Infinite Projectile :
 	 * Clic gauche = orbe rouge courbe + Impact Frames, clic droit = orbe bleue lente.
 	 */
 	INFINITE_PROJECTILE(
@@ -32,6 +32,36 @@ public enum CombatSpell {
 		120,
 		0xFFA78BFA,
 		JjkcraftMod.id("textures/gui/spell_infinite_projectile.png")
+	),
+
+	/**
+	 * Sort 3 — Déplacement Infini :
+	 * Clic droit = mini orbe bleue jusqu'à 50 blocs + téléportation précise après 0,5 s.
+	 * Clic gauche = orbe rouge côté opposé au regard + propulsion aérienne de ~20 blocs.
+	 */
+	LIMITLESS_MOBILITY(
+		2,
+		"spell.jjkcraft.limitless_mobility",
+		false,
+		35,
+		30,
+		0xFF60A5FA,
+		JjkcraftMod.id("textures/gui/spell_limitless_mobility.png")
+	),
+
+	/**
+	 * Sort 4 — Singularité Absolue :
+	 * Clic droit (maintien jusqu'à 5 s) = immense orbe bleue (3.5x3.5) pilotée par le curseur qui aspire tout sur 7 blocs (5 dmg/s), zone 3x3 du joueur protégée, fermeture portail.
+	 * Clic gauche = immense orbe rouge (3.5x3.5) qui monte à ~10 blocs puis repousse tout sur 20 blocs pendant 5 s (5 dmg/s + gros effets de vent).
+	 */
+	LIMITLESS_MAXIMUM(
+		3,
+		"spell.jjkcraft.limitless_maximum",
+		false,
+		140,
+		120,
+		0xFFEC4899,
+		JjkcraftMod.id("textures/gui/spell_limitless_maximum.png")
 	);
 
 	private final int slotIndex;
@@ -68,12 +98,15 @@ public enum CombatSpell {
 		return translationKey;
 	}
 
-	/** Vrai si le sort fonctionne par maintien du clic (Sort 1), faux pour un lancement au clic (Sort 2). */
 	public boolean isChanneled() {
 		return channeled;
 	}
 
-	/** Cooldown selon l'orbe : clic gauche = rouge, clic droit = bleue. */
+	/** Vrai si le clic droit fonctionne par maintien (Sort 1 ou Sort 4). */
+	public boolean isRightClickChanneled() {
+		return channeled || this == LIMITLESS_MAXIMUM;
+	}
+
 	public int cooldownTicks(boolean leftClick) {
 		return leftClick ? redCooldownTicks : blueCooldownTicks;
 	}

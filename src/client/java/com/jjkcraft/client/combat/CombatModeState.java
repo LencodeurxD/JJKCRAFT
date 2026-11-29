@@ -89,7 +89,7 @@ public final class CombatModeState {
 		return Math.min(1.0f, slotCooldownTicks[slotIndex] / (float) total);
 	}
 
-	/** Sort au clic (Sort 2 : Infinite Projectile). */
+	/** Sort au clic (Sorts 2, 3 et clic gauche du Sort 4). */
 	public static boolean activateSlot(int slotIndex, boolean leftClick) {
 		if (slotIndex < 0 || slotIndex >= SLOT_COUNT) {
 			return false;
@@ -108,13 +108,13 @@ public final class CombatModeState {
 		return true;
 	}
 
-	/** Applique le bref cooldown au relâchement du Sort 1 (maintien). */
+	/** Applique le cooldown au relâchement du maintien (Sort 1 ou clic droit du Sort 4). */
 	public static void applyChannelReleaseCooldown(int slotIndex, boolean leftClick) {
 		if (slotIndex < 0 || slotIndex >= SLOT_COUNT) {
 			return;
 		}
 		CombatSpell spell = CombatSpell.bySlot(slotIndex);
-		if (spell != null && spell.isChanneled()) {
+		if (spell != null && (spell.isRightClickChanneled() || spell.isChanneled())) {
 			int cooldown = spell.cooldownTicks(leftClick);
 			slotCooldownTicks[slotIndex] = cooldown;
 			slotCooldownTotalTicks[slotIndex] = cooldown;

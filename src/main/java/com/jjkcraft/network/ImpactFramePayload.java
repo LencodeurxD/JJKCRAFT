@@ -6,7 +6,11 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public record ImpactFramePayload(float intensity) implements CustomPacketPayload {
+public record ImpactFramePayload(float intensity, byte phase) implements CustomPacketPayload {
+	public static final byte PHASE_KA = 0;
+	public static final byte PHASE_BOOM = 1;
+	public static final byte PHASE_FULL = 2;
+
 	public static final Type<ImpactFramePayload> TYPE =
 		new Type<>(JjkcraftMod.id("impact_frame"));
 
@@ -14,6 +18,8 @@ public record ImpactFramePayload(float intensity) implements CustomPacketPayload
 		StreamCodec.composite(
 			ByteBufCodecs.FLOAT,
 			ImpactFramePayload::intensity,
+			ByteBufCodecs.BYTE,
+			ImpactFramePayload::phase,
 			ImpactFramePayload::new
 		);
 

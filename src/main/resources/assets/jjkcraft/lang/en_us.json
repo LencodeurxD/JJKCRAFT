@@ -10,6 +10,9 @@
   "hud.jjkcraft.cooldown": "On cooldown (%ss)",
   "hud.jjkcraft.channel_blue": "Blue Orb — Pull active",
   "hud.jjkcraft.channel_red": "Red Orb — Push active",
+  "hud.jjkcraft.giant_blue": "Colossal Blue 3.5×3.5 — Total Suction",
   "spell.jjkcraft.limitless_hold": "Limitless Hold",
-  "spell.jjkcraft.infinite_projectile": "Infinite Projectile"
+  "spell.jjkcraft.infinite_projectile": "Infinite Projectile",
+  "spell.jjkcraft.limitless_mobility": "Limitless Mobility",
+  "spell.jjkcraft.limitless_maximum": "Limitless Maximum"
 }
