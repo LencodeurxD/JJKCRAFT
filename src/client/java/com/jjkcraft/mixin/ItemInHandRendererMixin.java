@@ -17,8 +17,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Animation custom 1ère personne pour le Sort 1 (orbes) et le Sort 7 (mudra Taishakuten).
- * Utilise exclusivement des translations pures avant renderPlayerArm.
+ * Animation custom 1ère personne :
+ * - Sort 7 (Domain Expansion) : uniquement le signe de main de Gojo (AUCUNE orbe bleue).
+ * - Sort 1 : orbes Bleue / Rouge à deux mains.
  */
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class ItemInHandRendererMixin {
@@ -57,19 +58,7 @@ public abstract class ItemInHandRendererMixin {
 			);
 			poseStack.popPose();
 
-			// Étincelle cyan de l'Infini concentrée près des doigts
-			poseStack.pushPose();
-			poseStack.translate(0.02f * blend, 0.02f + enterY * 0.4f, -0.78f);
-			HandOrbRenderer.submitHandOrb(
-				poseStack,
-				submitNodeCollector,
-				false,
-				ageTicks,
-				blend * 0.85f,
-				0.18f
-			);
-			poseStack.popPose();
-
+			// Aucune orbe bleue lors du cast du Domain Expansion
 			ci.cancel();
 			return;
 		}
@@ -77,9 +66,11 @@ public abstract class ItemInHandRendererMixin {
 		if (!ClientSpellChannelState.isLocalVisible()) {
 			return;
 		}
+
 		float blend = ClientSpellChannelState.getLocalBlend();
 		boolean redMode = ClientSpellChannelState.isLocalRedMode();
 		float ageTicks = ClientSpellChannelState.getLocalTicks() + partialTick;
+
 		float tremor = Mth.sin(ageTicks * (redMode ? 0.90f : 0.48f)) * (redMode ? 0.010f : 0.005f) * blend;
 		float bob = Mth.cos(ageTicks * 0.25f) * 0.008f * blend;
 		float forwardPush = (redMode ? -0.05f : 0.0f) * blend;
@@ -110,6 +101,7 @@ public abstract class ItemInHandRendererMixin {
 			0.44f
 		);
 		poseStack.popPose();
+
 		ci.cancel();
 	}
 }

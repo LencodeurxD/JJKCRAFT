@@ -7,7 +7,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 public final class ImpactFrameHud {
-
 	private static final Identifier TEX_KA =
 		JjkcraftMod.id("textures/gui/impact_frame_ka.png");
 	private static final Identifier TEX_FREEZE =
@@ -31,9 +30,14 @@ public final class ImpactFrameHud {
 	}
 
 	public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+		if (DomainClientState.isWarpTransitionActive()) {
+			DomainWarpOverlayHud.render(graphics, deltaTracker);
+			return;
+		}
 		if (!ImpactFrameState.isActive()) {
 			return;
 		}
+
 		ImpactFrameState.Phase phase = ImpactFrameState.getPhase();
 		float p = ImpactFrameState.getPhaseProgress();
 		float strength = ImpactFrameState.getIntensity();
@@ -78,6 +82,8 @@ public final class ImpactFrameHud {
 					graphics.fill(0, 0, w, h, argb(122, 0x7E18B5));
 					drawThinPerimeterVignette(graphics, w, h, Math.max(16, Math.round(w * 0.045f)), Math.max(14, Math.round(h * 0.055f)), argb(95, 0x3B0764));
 				} else if (p < 0.10f) {
+					graphics.fill(0, 0, w, h, 0x70FFFFFF);
+				} else {
 					graphics.fill(0, 0, w, h, argb(42, 0x05060C));
 				}
 				drawTextureWithBleed(graphics, purpleMode ? TEX_PURPLE_FREEZE : TEX_FREEZE, w, h, bleed, 0, 0);
@@ -258,6 +264,7 @@ public final class ImpactFrameHud {
 		int redA = Math.round(190 * power);
 		int cyanCol = argb(cyanA, 0x38E8FF);
 		int redCol = argb(redA, 0xFF1E42);
+
 		int yTop = barH + 5;
 		int yBot = h - barH - 7;
 		int streakW = Math.max(24, Math.round(w * 0.18f * power));
