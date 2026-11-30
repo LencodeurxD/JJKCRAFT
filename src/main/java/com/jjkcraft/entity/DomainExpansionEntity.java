@@ -1,0 +1,221 @@
+package com.jjkcraft.entity;
+
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
+
+/**
+ * Entité de rendu et d'ancrage du Domaine Expansion de Gojo (Sphère de l'Espace Infini).
+ * Ne sauvegarde pas sur disque et se nettoie proprement via {@link OrbSafety}.
+ */
+public class DomainExpansionEntity extends Entity implements SpellOrb {
+
+	public static final int PHASE_HAND_SIGN = 0;
+	public static final int PHASE_EXPANDING = 1;
+	public static final int PHASE_IMPACT = 2;
+	public static final int PHASE_ACTIVE = 3;
+	public static final int PHASE_COLLAPSING = 4;
+
+	private static final EntityDataAccessor<Integer> DATA_PHASE =
+		SynchedEntityData.defineId(DomainExpansionEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Integer> DATA_PHASE_TICKS =
+		SynchedEntityData.defineId(DomainExpansionEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Float> DATA_RADIUS =
+		SynchedEntityData.defineId(DomainExpansionEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Float> DATA_YAW =
+		SynchedEntityData.defineId(DomainExpansionEntity.class, EntityDataSerializers.FLOAT);
+	private static final EntityDataAccessor<Integer> DATA_OWNER_ID =
+		SynchedEntityData.defineId(DomainExpansionEntity.class, EntityDataSerializers.INT);
+
+	private static final DustParticleOptions CYAN_PIXEL_DUST = new DustParticleOptions(0x38BDF8, 1.15f);
+	private static final DustParticleOptions WHITE_PIXEL_DUST = new DustParticleOptions(0xFFFFFF, 0.95f);
+	private static final DustParticleOptions VIOLET_PIXEL_DUST = new DustParticleOptions(0xC026D3, 1.2f);
+
+	@Nullable
+	private UUID ownerUuid;
+
+	private int clientVisualTicks = 0;
+	private int clientPhaseTicks = 0;
+	private int lastClientPhase = PHASE_HAND_SIGN;
+
+	public DomainExpansionEntity(EntityType<? extends DomainExpansionEntity> type, Level level) {
+		super(type, level);
+		this.noPhysics = true;
+		this.setNoGravity(true);
+	}
+
+	@Override
+	protected void defineSynchedData(SynchedEntityData.Builder builder) {
+		builder.define(DATA_PHASE, PHASE_HAND_SIGN);
+		builder.define(DATA_PHASE_TICKS, 0);
+		builder.define(DATA_RADIUS, 20.0f);
+		builder.define(DATA_YAW, 0.0f);
+		builder.define(DATA_OWNER_ID, -1);
+	}
+
+	public void initDomain(Entity owner, float radius, float facingYawDeg) {
+		this.ownerUuid = owner.getUUID();
+		this.entityData.set(DATA_OWNER_ID, owner.getId());
+		this.entityData.set(DATA_RADIUS, radius);
+		this.entityData.set(DATA_YAW, facingYawDeg);
+		this.entityData.set(DATA_PHASE, PHASE_HAND_SIGN);
+		this.entityData.set(DATA_PHASE_TICKS, 0);
+		OrbSafety.track(this);
+	}
+
+	public void setDomainPhase(int phase, int phaseTicks) {
+		this.entityData.set(DATA_PHASE, phase);
+		this.entityData.set(DATA_PHASE_TICKS, phaseTicks);
+	}
+
+	public int getPhase() {
+		return this.entityData.get(DATA_PHASE);
+	}
+
+	public int getPhaseTicks() {
+		return this.entityData.get(DATA_PHASE_TICKS);
+	}
+
+	public float getDomainRadius() {
+		return this.entityData.get(DATA_RADIUS);
+	}
+
+	public float getFacingYaw() {
+		return this.entityData.get(DATA_YAW);
+	}
+
+	public int getOwnerEntityId() {
+		return this.entityData.get(DATA_OWNER_ID);
+	}
+
+	public int getClientVisualTicks() {
+		return this.clientVisualTicks;
+	}
+
+	public int getClientPhaseTicks() {
+		return this.clientPhaseTicks;
+	}
+
+	@Override
+	@Nullable
+	public UUID getOwnerUuid() {
+		return this.ownerUuid;
+	}
+
+	@Override
+	public boolean isSpellMode() {
+		return true;
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (this.level().isClientSide()) {
+			int phase = getPhase();
+			if (phase != this.lastClientPhase) {
+				this.lastClientPhase = phase;
+				this.clientPhaseTicks = 0;
+			} else if (phase != PHASE_IMPACT) {
+				this.clientPhaseTicks++;
+			}
+			if (phase != PHASE_IMPACT) {
+				this.clientVisualTicks++;
+			}
+			spawnClientAmbientPixels(phase);
+		}
+	}
+
+	private void spawnClientAmbientPixels(int phase) {
+		RandomSource rng = this.level().getRandom();
+		Vec3 center = this.position();
+		float r = getDomainRadius();
+
+		if (phase == PHASE_HAND_SIGN) {
+			Entity owner = getOwnerEntityId() >= 0 ? this.level().getEntity(getOwnerEntityId()) : null;
+			Vec3 target = owner != null ? owner.getEyePosition() : center.add(0.0, 1.4, 0.0);
+			for (int i = 0; i < 4; i++) {
+				double ang = rng.nextDouble() * Math.PI * 2.0;
+				double dist = 1.6 + rng.nextDouble() * 2.4;
+				double px = target.x + Math.cos(ang) * dist;
+				double py = target.y + (rng.nextDouble() - 0.5) * 1.6;
+				double pz = target.z + Math.sin(ang) * dist;
+				Vec3 vel = target.subtract(px, py, pz).scale(0.14);
+				this.level().addParticle(
+					rng.nextBoolean() ? CYAN_PIXEL_DUST : WHITE_PIXEL_DUST,
+					px, py, pz, vel.x, vel.y, vel.z
+				);
+			}
+		} else if (phase == PHASE_ACTIVE) {
+			for (int i = 0; i < 6; i++) {
+				double lon = rng.nextDouble() * Math.PI * 2.0;
+				double lat = (rng.nextDouble() - 0.35) * Math.PI * 0.85;
+				double dist = r * (0.28 + rng.nextDouble() * 0.58);
+				double px = center.x + Math.cos(lat) * Math.cos(lon) * dist;
+				double py = center.y + Math.sin(lat) * dist;
+				double pz = center.z + Math.cos(lat) * Math.sin(lon) * dist;
+				DustParticleOptions dust = switch (rng.nextInt(3)) {
+					case 0 -> WHITE_PIXEL_DUST;
+					case 1 -> CYAN_PIXEL_DUST;
+					default -> VIOLET_PIXEL_DUST;
+				};
+				this.level().addParticle(dust, px, py, pz, 0.0, 0.015, 0.0);
+			}
+		} else if (phase == PHASE_COLLAPSING) {
+			for (int i = 0; i < 14; i++) {
+				double lon = rng.nextDouble() * Math.PI * 2.0;
+				double lat = (rng.nextDouble() - 0.5) * Math.PI;
+				double px = center.x + Mth.cos((float) lat) * Mth.cos((float) lon) * r;
+				double py = center.y + Mth.sin((float) lat) * r;
+				double pz = center.z + Mth.cos((float) lat) * Mth.sin((float) lon) * r;
+				Vec3 outward = new Vec3(px - center.x, py - center.y, pz - center.z).normalize().scale(0.24);
+				this.level().addParticle(
+					rng.nextFloat() < 0.7f ? WHITE_PIXEL_DUST : CYAN_PIXEL_DUST,
+					px, py, pz, outward.x, outward.y, outward.z
+				);
+			}
+		}
+	}
+
+	@Override
+	public void remove(RemovalReason reason) {
+		OrbSafety.untrack(this);
+		super.remove(reason);
+	}
+
+	@Override
+	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+		return false;
+	}
+
+	@Override
+	protected void readAdditionalSaveData(ValueInput input) {
+	}
+
+	@Override
+	protected void addAdditionalSaveData(ValueOutput output) {
+	}
+
+	@Override
+	public boolean shouldBeSaved() {
+		return false;
+	}
+
+	@Override
+	public boolean shouldRenderAtSqrDistance(double distSqr) {
+		return distSqr < 65536.0;
+	}
+}

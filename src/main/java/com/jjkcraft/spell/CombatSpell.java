@@ -41,16 +41,6 @@ public enum CombatSpell {
 		0xFFEC4899,
 		JjkcraftMod.id("textures/gui/spell_limitless_maximum.png")
 	),
-	/**
-	 * Sort 5 — Équation Imaginaire : Pourpre (Hollow Purple) :
-	 * Clic gauche = sphère rouge à gauche (entre Sort 2 et Sort 4).
-	 * Clic droit = sphère bleue à droite (entre Sort 2 et Sort 4).
-	 * Déplacement libre autorisé pendant l'invocation.
-	 * Clic gauche + clic droit simultanés = convergence fluide, lutte des deux infinis,
-	 * fusion progressive vers sphère mauve 2x plus grosse qui reste au joueur tant qu'il maintient.
-	 * Au relâchement des clics : Impact Frame Freeze 0.5s (tout l'écran teinté mauve, pause totale)
-	 * puis traversée 100 blocs (tunnel 7x7).
-	 */
 	HOLLOW_PURPLE(
 		4,
 		"spell.jjkcraft.hollow_purple",
@@ -60,11 +50,6 @@ public enum CombatSpell {
 		0xFFC026D3,
 		JjkcraftMod.id("textures/gui/spell_hollow_purple.png")
 	),
-	/**
-	 * Sort 6 — Mugen (l'Infini) : ON / OFF au clic (gauche ou droit).
-	 * Tout ralentit à l'infini autour du joueur, personne ne peut le blesser, aucun signe visible.
-	 * Voir {@link MugenManager}.
-	 */
 	MUGEN(
 		5,
 		"spell.jjkcraft.mugen",
@@ -73,6 +58,19 @@ public enum CombatSpell {
 		10,
 		0xFF67E8F9,
 		JjkcraftMod.id("textures/gui/spell_mugen.png")
+	),
+	/**
+	 * Sort 7 — Extension du Territoire : Sphère de l'Espace Infini (Muryōkūsho).
+	 * 100 % visuel et silencieux. Voir {@link DomainExpansionManager}.
+	 */
+	DOMAIN_EXPANSION(
+		6,
+		"spell.jjkcraft.domain_expansion",
+		false,
+		900,
+		900,
+		0xFF38BDF8,
+		JjkcraftMod.id("textures/gui/spell_domain_expansion.png")
 	);
 
 	private final int slotIndex;

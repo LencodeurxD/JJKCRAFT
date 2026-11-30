@@ -9,19 +9,22 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 
 public final class ModEntityTypes {
+
 	public static final ResourceKey<EntityType<?>> BLUE_ORB_KEY = ResourceKey.create(
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("blueorb")
 	);
-
 	public static final ResourceKey<EntityType<?>> RED_ORB_KEY = ResourceKey.create(
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("redorb")
 	);
-
 	public static final ResourceKey<EntityType<?>> HOLLOW_PURPLE_KEY = ResourceKey.create(
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("hollow_purple")
+	);
+	public static final ResourceKey<EntityType<?>> DOMAIN_EXPANSION_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("domain_expansion")
 	);
 
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
@@ -55,6 +58,17 @@ public final class ModEntityTypes {
 			.clientTrackingRange(24)
 			.updateInterval(1)
 			.build(HOLLOW_PURPLE_KEY)
+	);
+
+	public static final EntityType<DomainExpansionEntity> DOMAIN_EXPANSION = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		DOMAIN_EXPANSION_KEY,
+		EntityType.Builder.<DomainExpansionEntity>of(DomainExpansionEntity::new, MobCategory.MISC)
+			.sized(1.0f, 1.0f)
+			.fireImmune()
+			.clientTrackingRange(32)
+			.updateInterval(1)
+			.build(DOMAIN_EXPANSION_KEY)
 	);
 
 	private ModEntityTypes() {

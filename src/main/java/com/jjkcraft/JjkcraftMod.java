@@ -8,6 +8,7 @@ import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
+import com.jjkcraft.network.DomainStatePayload;
 import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.MugenStatePayload;
@@ -15,6 +16,7 @@ import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.CombatSpell;
+import com.jjkcraft.spell.DomainExpansionManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
@@ -86,8 +88,11 @@ public class JjkcraftMod implements ModInitializer {
 			MugenStatePayload.TYPE,
 			MugenStatePayload.CODEC
 		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			DomainStatePayload.TYPE,
+			DomainStatePayload.CODEC
+		);
 
-		// Sort 6 — Mugen : immunité aux dégâts tant qu'il est actif
 		MugenManager.registerDamageProtection();
 
 		ServerPlayNetworking.registerGlobalReceiver(
@@ -157,7 +162,6 @@ public class JjkcraftMod implements ModInitializer {
 			})
 		);
 
-		// Signal de vie : prolonge un maintien en cours (ne démarre jamais rien)
 		ServerPlayNetworking.registerGlobalReceiver(
 			HoldHeartbeatPayload.TYPE,
 			(payload, context) -> context.server().execute(() -> {
@@ -168,11 +172,14 @@ public class JjkcraftMod implements ModInitializer {
 			})
 		);
 
-		// Mugen : on note les positions AVANT que les entités ne bougent, on réduit leur déplacement APRÈS
-		ServerTickEvents.START_SERVER_TICK.register(MugenManager::beginTick);
+		ServerTickEvents.START_SERVER_TICK.register(server -> {
+			MugenManager.beginTick(server);
+			DomainExpansionManager.beginTick(server);
+		});
 
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			MugenManager.endTick(server);
+			DomainExpansionManager.endTick(server);
 			LimitlessHoldManager.tick(server);
 			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
@@ -186,6 +193,7 @@ public class JjkcraftMod implements ModInitializer {
 			GiantBlueOrbManager.stopForPlayer(player);
 			HollowPurpleManager.stopForPlayer(player);
 			MugenManager.stopForPlayer(player);
+			DomainExpansionManager.stopForPlayer(player);
 			ChannelWatchdog.forget(playerId);
 			OrbSafety.discardOwnedBy(playerId);
 			PLAYER_COOLDOWN_UNTIL.remove(playerId);
@@ -196,6 +204,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			LimitlessHoldManager.stopAll(server);
 			MugenManager.stopAll(server);
+			DomainExpansionManager.stopAll(server);
 			GiantBlueOrbManager.clearAll();
 			HollowPurpleManager.clearAll();
 			OrbSafety.discardAll();
@@ -204,6 +213,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			LimitlessHoldManager.clearAll();
 			MugenManager.clearAll();
+			DomainExpansionManager.clearAll();
 			GiantBlueOrbManager.clearAll();
 			HollowPurpleManager.clearAll();
 			ChannelWatchdog.clearAll();
@@ -292,10 +302,17 @@ public class JjkcraftMod implements ModInitializer {
 		ServerLevel level = player.level();
 		long nowTick = level.getGameTime();
 		long[] cooldowns = PLAYER_COOLDOWN_UNTIL.computeIfAbsent(player.getUUID(), ignored -> new long[9]);
-		if (nowTick < cooldowns[slot]) {
+		if (nowTick < cooldowns[slot] && spell != CombatSpell.DOMAIN_EXPANSION) {
 			return;
 		}
-		cooldowns[slot] = nowTick + spell.cooldownTicks(leftClick);
+		if (spell != CombatSpell.DOMAIN_EXPANSION) {
+			int cd = spell.cooldownTicks(leftClick);
+			if (DomainExpansionManager.isOwnerInActiveDomain(player.getUUID())) {
+				cd = Math.max(2, cd / 2);
+			}
+			cooldowns[slot] = nowTick + cd;
+		}
+
 		Vec3 look = player.getLookAngle();
 		Vec3 spawnPos = player.getEyePosition().add(look.scale(1.1)).subtract(0.0, 0.25, 0.0);
 
@@ -331,7 +348,6 @@ public class JjkcraftMod implements ModInitializer {
 				}
 			}
 			case LIMITLESS_HOLD -> {
-				// Géré par LimitlessHoldManager via ChannelCombatSlotPayload
 			}
 			case LIMITLESS_MAXIMUM -> {
 				if (leftClick) {
@@ -341,9 +357,13 @@ public class JjkcraftMod implements ModInitializer {
 				}
 			}
 			case HOLLOW_PURPLE -> {
-				// Géré par HollowPurpleManager via ChannelHollowPurplePayload
 			}
 			case MUGEN -> MugenManager.toggle(player);
+			case DOMAIN_EXPANSION -> {
+				if (DomainExpansionManager.isOwnerInActiveDomain(player.getUUID()) || nowTick >= cooldowns[slot]) {
+					DomainExpansionManager.tryActivate(player, PLAYER_COOLDOWN_UNTIL);
+				}
+			}
 		}
 	}
 

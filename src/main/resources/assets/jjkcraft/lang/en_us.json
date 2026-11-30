@@ -2,6 +2,7 @@
   "entity.jjkcraft.blueorb": "Blue Orb",
   "entity.jjkcraft.redorb": "Red Orb",
   "entity.jjkcraft.hollow_purple": "Imaginary Technique: Hollow Purple",
+  "entity.jjkcraft.domain_expansion": "Domain Expansion: Unlimited Void",
   "key.category.jjkcraft.combat": "JJKCRAFT — Combat",
   "key.jjkcraft.toggle_combat_mode": "Toggle Combat Mode",
   "hud.jjkcraft.combat_mode": "COMBAT MODE",
@@ -18,10 +19,13 @@
   "hud.jjkcraft.purple_ready": "Hollow Purple ready — Release clicks to fire!",
   "hud.jjkcraft.mugen_on": "Mugen enabled",
   "hud.jjkcraft.mugen_off": "Mugen disabled",
+  "hud.jjkcraft.domain_active": "Unlimited Void — Information Overload",
+  "hud.jjkcraft.domain_conflict": "Another Domain is already deployed nearby",
   "spell.jjkcraft.limitless_hold": "Limitless Hold",
   "spell.jjkcraft.infinite_projectile": "Infinite Projectile",
   "spell.jjkcraft.limitless_mobility": "Limitless Mobility",
   "spell.jjkcraft.limitless_maximum": "Limitless Maximum",
   "spell.jjkcraft.hollow_purple": "Hollow Purple",
-  "spell.jjkcraft.mugen": "Mugen (Infinity)"
+  "spell.jjkcraft.mugen": "Mugen (Infinity)",
+  "spell.jjkcraft.domain_expansion": "Domain Expansion: Unlimited Void"
 }
