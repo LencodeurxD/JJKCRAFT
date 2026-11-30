@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 public final class ImpactFrameHud {
+
 	private static final Identifier TEX_KA =
 		JjkcraftMod.id("textures/gui/impact_frame_ka.png");
 	private static final Identifier TEX_FREEZE =
@@ -15,11 +16,16 @@ public final class ImpactFrameHud {
 		JjkcraftMod.id("textures/gui/impact_frame.png");
 	private static final Identifier TEX_AFTERSHOCK =
 		JjkcraftMod.id("textures/gui/impact_frame_aftershock.png");
-
 	private static final Identifier TEX_PURPLE_FREEZE =
 		JjkcraftMod.id("textures/gui/impact_frame_purple_freeze.png");
 	private static final Identifier TEX_PURPLE_BOOM =
 		JjkcraftMod.id("textures/gui/impact_frame_purple_boom.png");
+	private static final Identifier TEX_DOMAIN_INVERT =
+		JjkcraftMod.id("textures/gui/impact_frame_domain_invert.png");
+	private static final Identifier TEX_DOMAIN_EYE =
+		JjkcraftMod.id("textures/gui/impact_frame_domain_eye.png");
+	private static final Identifier TEX_DOMAIN_BURST =
+		JjkcraftMod.id("textures/gui/impact_frame_domain_burst.png");
 
 	private ImpactFrameHud() {
 	}
@@ -28,16 +34,22 @@ public final class ImpactFrameHud {
 		if (!ImpactFrameState.isActive()) {
 			return;
 		}
-
 		ImpactFrameState.Phase phase = ImpactFrameState.getPhase();
 		float p = ImpactFrameState.getPhaseProgress();
 		float strength = ImpactFrameState.getIntensity();
 		boolean purpleMode = ImpactFrameState.isPurpleFreezeMode();
+		boolean domainMode = ImpactFrameState.isDomainMode();
+
 		int w = graphics.guiWidth();
 		int h = graphics.guiHeight();
 		int shakeX = Math.round(ImpactFrameState.getShakeOffsetX(w));
 		int shakeY = Math.round(ImpactFrameState.getShakeOffsetY(h));
 		int bleed = Math.max(18, Math.round(Math.max(w, h) * 0.025f));
+
+		if (domainMode) {
+			renderDomainImpact(graphics, phase, p, w, h, shakeX, shakeY, bleed);
+			return;
+		}
 
 		if (!purpleMode && strength < 0.62f) {
 			renderDistantImpact(graphics, phase, p, strength, w, h, shakeX, shakeY, bleed);
@@ -63,7 +75,6 @@ public final class ImpactFrameHud {
 			}
 			case FREEZE -> {
 				if (purpleMode) {
-					// Tout l'écran devient teinté mauve pendant la pause 0.5s
 					graphics.fill(0, 0, w, h, argb(122, 0x7E18B5));
 					drawThinPerimeterVignette(graphics, w, h, Math.max(16, Math.round(w * 0.045f)), Math.max(14, Math.round(h * 0.055f)), argb(95, 0x3B0764));
 				} else if (p < 0.10f) {
@@ -97,6 +108,53 @@ public final class ImpactFrameHud {
 				int barH = Math.round(maxBarH * 0.90f * fade);
 				if (barH > 1) {
 					drawCinemaBars(graphics, w, h, barH, argb(Math.round(235 * fade), 0x05060C), argb(Math.round(220 * fade), accent), 0);
+				}
+			}
+			case IDLE -> {
+			}
+		}
+	}
+
+	private static void renderDomainImpact(
+		GuiGraphicsExtractor graphics,
+		ImpactFrameState.Phase phase,
+		float p,
+		int w,
+		int h,
+		int shakeX,
+		int shakeY,
+		int bleed
+	) {
+		int maxBarH = Math.max(12, Math.round(h * 0.11f));
+		switch (phase) {
+			case KA -> {
+				if (p < 0.35f) {
+					graphics.fill(0, 0, w, h, 0xD8FFFFFF);
+				} else {
+					graphics.fill(0, 0, w, h, 0xE6030408);
+				}
+				drawTextureWithBleed(graphics, TEX_DOMAIN_INVERT, w, h, bleed, shakeX, shakeY);
+				drawCinemaBars(graphics, w, h, maxBarH, 0xFF030408, 0xFFFFFFFF, 0xFF38BDF8);
+			}
+			case FREEZE -> {
+				graphics.fill(0, 0, w, h, 0xCC030408);
+				drawTextureWithBleed(graphics, TEX_DOMAIN_EYE, w, h, bleed, 0, 0);
+				drawCinemaBars(graphics, w, h, maxBarH, 0xFF030408, 0xFF38BDF8, 0xFFFFFFFF);
+			}
+			case BOOM -> {
+				if (p < 0.25f) {
+					int flashA = Math.round((1.0f - p / 0.25f) * 165.0f);
+					graphics.fill(0, 0, w, h, argb(flashA, 0x38BDF8));
+				}
+				drawTextureWithBleed(graphics, TEX_DOMAIN_BURST, w, h, bleed, shakeX, shakeY);
+				drawChromaticSplitStreaks(graphics, w, h, maxBarH, 1.0f - p, 2);
+				drawCinemaBars(graphics, w, h, maxBarH, 0xFA030408, 0xFFC026D3, 0xFFFFFFFF);
+			}
+			case AFTERSHOCK -> {
+				float fade = 1.0f - easeInCubic(p);
+				int barH = Math.round(maxBarH * fade);
+				if (barH > 1) {
+					drawCinemaBars(graphics, w, h, barH, argb(Math.round(230 * fade), 0x030408), argb(Math.round(210 * fade), 0x38BDF8), 0);
 				}
 			}
 			case IDLE -> {

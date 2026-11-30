@@ -14,21 +14,36 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Animation custom 3ème personne pour le Sort 1 :
- * - Orbe Bleue (clic droit maintenu) : bras ramenés vers l'avant en coupe d'attraction, légère vibration d'énergie.
- * - Orbe Rouge (clic gauche maintenu) : bras projetés vers l'avant en poussée répulsive.
+ * Animation custom 3ème personne :
+ * - Sort 1 : orbes Bleue / Rouge à deux mains
+ * - Sort 7 : mudra Taishakuten de Gojo (main droite levée devant le visage)
  */
 @Mixin(HumanoidModel.class)
 public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
+
 	@Shadow @Final public ModelPart rightArm;
 	@Shadow @Final public ModelPart leftArm;
 	@Shadow @Final public ModelPart body;
+	@Shadow @Final public ModelPart head;
 
 	@Inject(method = "setupAnim", at = @At("TAIL"))
 	private void jjkcraft$applyTwoHandedOrbPose(T state, CallbackInfo ci) {
 		if (!(state instanceof AvatarRenderState avatarState) || !(avatarState instanceof AvatarRenderStateDuck duck)) {
 			return;
 		}
+
+		float domainBlend = duck.jjkcraft$getDomainSignBlend();
+		if (domainBlend > 0.02f) {
+			float age = duck.jjkcraft$getDomainSignAgeTicks();
+			float tremor = Mth.sin(age * 0.75f) * 0.025f;
+			this.rightArm.xRot = Mth.lerp(domainBlend, this.rightArm.xRot, -1.62f + tremor);
+			this.rightArm.yRot = Mth.lerp(domainBlend, this.rightArm.yRot, 0.36f);
+			this.rightArm.zRot = Mth.lerp(domainBlend, this.rightArm.zRot, -0.18f);
+			this.leftArm.xRot = Mth.lerp(domainBlend, this.leftArm.xRot, 0.14f);
+			this.head.xRot = Mth.lerp(domainBlend, this.head.xRot, -0.08f);
+			return;
+		}
+
 		float blend = duck.jjkcraft$getChannelBlend();
 		if (blend <= 0.02f) {
 			return;

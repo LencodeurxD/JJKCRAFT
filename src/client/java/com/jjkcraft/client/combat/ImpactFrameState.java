@@ -3,6 +3,7 @@ package com.jjkcraft.client.combat;
 import com.jjkcraft.network.ImpactFramePayload;
 
 public final class ImpactFrameState {
+
 	public enum Phase {
 		IDLE,
 		KA,
@@ -13,7 +14,10 @@ public final class ImpactFrameState {
 
 	private static final long KA_DURATION_NANOS = 48_000_000L;
 	private static final long FREEZE_SAFETY_TIMEOUT_NANOS = 230_000_000L;
-	private static final long PURPLE_FREEZE_DURATION_NANOS = 500_000_000L; // 0.5 seconde complète
+	private static final long PURPLE_FREEZE_DURATION_NANOS = 500_000_000L;
+	private static final long DOMAIN_INVERT_DURATION_NANOS = 150_000_000L;
+	private static final long DOMAIN_EYE_DURATION_NANOS = 250_000_000L;
+	private static final long DOMAIN_BURST_DURATION_NANOS = 200_000_000L;
 	private static final long BOOM_DURATION_NANOS = 135_000_000L;
 	private static final long AFTERSHOCK_DURATION_NANOS = 160_000_000L;
 
@@ -22,6 +26,7 @@ public final class ImpactFrameState {
 	private static long boomStartNanos = 0L;
 	private static float intensity = 1.0f;
 	private static boolean purpleFreezeMode = false;
+	private static boolean domainMode = false;
 
 	private ImpactFrameState() {
 	}
@@ -34,6 +39,33 @@ public final class ImpactFrameState {
 		long now = System.nanoTime();
 		float clamped = Math.max(0.15f, Math.min(1.0f, impactIntensity));
 
+		if (packetPhase == ImpactFramePayload.PHASE_DOMAIN_INVERT) {
+			domainMode = true;
+			purpleFreezeMode = false;
+			intensity = 1.0f;
+			sequenceStartNanos = now;
+			boomStartNanos = 0L;
+			currentPhase = Phase.KA;
+			return;
+		}
+		if (packetPhase == ImpactFramePayload.PHASE_DOMAIN_EYE) {
+			domainMode = true;
+			purpleFreezeMode = false;
+			intensity = 1.0f;
+			sequenceStartNanos = now;
+			currentPhase = Phase.FREEZE;
+			return;
+		}
+		if (packetPhase == ImpactFramePayload.PHASE_DOMAIN_BURST) {
+			domainMode = true;
+			purpleFreezeMode = false;
+			intensity = 1.0f;
+			boomStartNanos = now;
+			currentPhase = Phase.BOOM;
+			return;
+		}
+
+		domainMode = false;
 		if (packetPhase == ImpactFramePayload.PHASE_PURPLE_FREEZE) {
 			purpleFreezeMode = true;
 			intensity = 1.0f;
@@ -49,7 +81,6 @@ public final class ImpactFrameState {
 			currentPhase = Phase.BOOM;
 			return;
 		}
-
 		purpleFreezeMode = false;
 		if (packetPhase == ImpactFramePayload.PHASE_BOOM) {
 			intensity = Math.max(intensity, clamped);
@@ -60,7 +91,6 @@ public final class ImpactFrameState {
 			currentPhase = Phase.BOOM;
 			return;
 		}
-
 		intensity = clamped;
 		sequenceStartNanos = now;
 		boomStartNanos = 0L;
@@ -73,6 +103,11 @@ public final class ImpactFrameState {
 		boomStartNanos = 0L;
 		intensity = 1.0f;
 		purpleFreezeMode = false;
+		domainMode = false;
+	}
+
+	public static boolean isDomainMode() {
+		return domainMode;
 	}
 
 	public static boolean isPurpleFreezeMode() {
@@ -100,6 +135,15 @@ public final class ImpactFrameState {
 	public static float getPhaseProgress() {
 		updatePhase();
 		long now = System.nanoTime();
+		if (domainMode) {
+			return switch (currentPhase) {
+				case IDLE -> 1.0f;
+				case KA -> clamp01((now - sequenceStartNanos) / (double) DOMAIN_INVERT_DURATION_NANOS);
+				case FREEZE -> clamp01((now - sequenceStartNanos) / (double) DOMAIN_EYE_DURATION_NANOS);
+				case BOOM -> clamp01((now - boomStartNanos) / (double) DOMAIN_BURST_DURATION_NANOS);
+				case AFTERSHOCK -> clamp01((now - (boomStartNanos + DOMAIN_BURST_DURATION_NANOS)) / (double) AFTERSHOCK_DURATION_NANOS);
+			};
+		}
 		double scale = purpleFreezeMode ? 1.0 : (0.72 + 0.28 * intensity);
 		return switch (currentPhase) {
 			case IDLE -> 1.0f;
@@ -158,6 +202,20 @@ public final class ImpactFrameState {
 			return;
 		}
 		long now = System.nanoTime();
+		if (domainMode) {
+			if (currentPhase == Phase.KA && now >= sequenceStartNanos + DOMAIN_INVERT_DURATION_NANOS) {
+				sequenceStartNanos = now;
+				currentPhase = Phase.FREEZE;
+			} else if (currentPhase == Phase.FREEZE && now >= sequenceStartNanos + DOMAIN_EYE_DURATION_NANOS) {
+				boomStartNanos = now;
+				currentPhase = Phase.BOOM;
+			} else if (currentPhase == Phase.BOOM && now >= boomStartNanos + DOMAIN_BURST_DURATION_NANOS) {
+				currentPhase = Phase.AFTERSHOCK;
+			} else if (currentPhase == Phase.AFTERSHOCK && now >= boomStartNanos + DOMAIN_BURST_DURATION_NANOS + AFTERSHOCK_DURATION_NANOS) {
+				reset();
+			}
+			return;
+		}
 		if (purpleFreezeMode) {
 			if (currentPhase == Phase.FREEZE) {
 				if (now >= sequenceStartNanos + PURPLE_FREEZE_DURATION_NANOS) {
@@ -177,7 +235,6 @@ public final class ImpactFrameState {
 			}
 			return;
 		}
-
 		double scale = 0.72 + 0.28 * intensity;
 		if (currentPhase == Phase.KA) {
 			long kaEnd = sequenceStartNanos + (long) (KA_DURATION_NANOS * scale);

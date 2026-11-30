@@ -12,6 +12,7 @@ import net.minecraft.resources.Identifier;
 import java.util.Locale;
 
 public final class CombatHotbarHud {
+
 	private static final Identifier COMBAT_HOTBAR_TEXTURE =
 		JjkcraftMod.id("textures/gui/combat_hotbar.png");
 	private static final Identifier COMBAT_SELECTION_TEXTURE =
@@ -31,13 +32,11 @@ public final class CombatHotbarHud {
 		if (mc.player == null || !CombatModeState.isCombatModeActive()) {
 			return;
 		}
-
 		int screenWidth = graphics.guiWidth();
 		int screenHeight = graphics.guiHeight();
 		int x = screenWidth / 2 - HOTBAR_WIDTH / 2;
 		int y = screenHeight - HOTBAR_HEIGHT;
 
-		// 1. Fond custom de la hotbar de combat (182x22)
 		graphics.blit(
 			RenderPipelines.GUI_TEXTURED,
 			COMBAT_HOTBAR_TEXTURE,
@@ -47,7 +46,6 @@ public final class CombatHotbarHud {
 			HOTBAR_WIDTH, HOTBAR_HEIGHT
 		);
 
-		// 2. Badge Mode Combat à gauche de la hotbar (16x16)
 		graphics.blit(
 			RenderPipelines.GUI_TEXTURED,
 			COMBAT_BADGE_TEXTURE,
@@ -57,7 +55,6 @@ public final class CombatHotbarHud {
 			16, 16
 		);
 
-		// 3. Cadre de sélection du slot actif (24x24)
 		int selected = CombatModeState.getSelectedSpellSlot();
 		graphics.blit(
 			RenderPipelines.GUI_TEXTURED,
@@ -68,12 +65,10 @@ public final class CombatHotbarHud {
 			SELECTION_SIZE, SELECTION_SIZE
 		);
 
-		// 4. Icônes de sorts, cooldowns, flash d'activation et numéros 1..9
 		for (int i = 0; i < CombatModeState.SLOT_COUNT; i++) {
 			int slotX = x + 3 + i * 20;
 			int slotY = y + 3;
 			CombatSpell spell = CombatSpell.bySlot(i);
-
 			if (spell != null) {
 				graphics.blit(
 					RenderPipelines.GUI_TEXTURED,
@@ -85,8 +80,10 @@ public final class CombatHotbarHud {
 				);
 			}
 
-			// Mugen actif : liseré discret sur son propre emplacement (visible par le joueur seulement)
-			if (spell == CombatSpell.MUGEN && MugenClientState.isActive()) {
+			boolean activeHighlight = (spell == CombatSpell.MUGEN && MugenClientState.isActive())
+				|| (spell == CombatSpell.DOMAIN_EXPANSION && DomainClientState.isLocalDomainActive());
+
+			if (activeHighlight) {
 				int rgb = spell.accentArgb() & 0x00FFFFFF;
 				int border = 0xFF000000 | rgb;
 				graphics.fill(slotX, slotY, slotX + 16, slotY + 16, 0x44000000 | rgb);
@@ -117,7 +114,6 @@ public final class CombatHotbarHud {
 			graphics.text(mc.font, keyLabel, slotX + 1, slotY + 1, textColor, true);
 		}
 
-		// 5. Libellé du sort sélectionné ou "MODE COMBAT" au-dessus de la barre d'XP
 		CombatSpell activeSpell = CombatSpell.bySlot(selected);
 		Component label = activeSpell != null
 			? Component.translatable(activeSpell.translationKey())

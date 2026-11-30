@@ -1,6 +1,7 @@
 package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.combat.ClientSpellChannelState;
+import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
@@ -14,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AvatarRenderer.class)
 public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & ClientAvatarEntity> {
+
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void jjkcraft$extractChannelState(
 		AvatarlikeEntity entity,
@@ -31,18 +33,25 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 				ClientSpellChannelState.isLocalRedMode(),
 				ClientSpellChannelState.getLocalTicks() + partialTick
 			);
+			duck.jjkcraft$setDomainSignState(
+				DomainClientState.getLocalSignBlend(),
+				DomainClientState.getLocalSignTicks() + partialTick
+			);
 			return;
 		}
 
 		ClientSpellChannelState.EntityChannelVisual remote = ClientSpellChannelState.getEntityVisual(entity.getId());
 		if (remote != null) {
-			duck.jjkcraft$setChannelState(
-				remote.blend,
-				remote.redMode,
-				remote.ticks + partialTick
-			);
+			duck.jjkcraft$setChannelState(remote.blend, remote.redMode, remote.ticks + partialTick);
 		} else {
 			duck.jjkcraft$setChannelState(0.0f, false, 0.0f);
+		}
+
+		DomainClientState.RemoteSign remoteSign = DomainClientState.getRemoteSign(entity.getId());
+		if (remoteSign != null) {
+			duck.jjkcraft$setDomainSignState(remoteSign.blend, remoteSign.ticks + partialTick);
+		} else {
+			duck.jjkcraft$setDomainSignState(0.0f, 0.0f);
 		}
 	}
 }

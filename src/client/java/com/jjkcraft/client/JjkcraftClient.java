@@ -4,10 +4,12 @@ import com.jjkcraft.JjkcraftMod;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.CombatHotbarHud;
 import com.jjkcraft.client.combat.CombatModeState;
+import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.ImpactFrameHud;
 import com.jjkcraft.client.combat.ImpactFrameState;
 import com.jjkcraft.client.combat.MugenClientState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
+import com.jjkcraft.client.render.DomainExpansionEntityRenderer;
 import com.jjkcraft.client.render.HandOrbRenderLayer;
 import com.jjkcraft.client.render.HollowPurpleEntityRenderer;
 import com.jjkcraft.client.render.RedOrbEntityRenderer;
@@ -18,6 +20,7 @@ import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
+import com.jjkcraft.network.DomainStatePayload;
 import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.MugenStatePayload;
@@ -50,11 +53,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
 public class JjkcraftClient implements ClientModInitializer {
+
 	public static final KeyMapping.Category JJK_CATEGORY =
 		KeyMapping.Category.register(JjkcraftMod.id("combat"));
 
 	private static KeyMapping toggleCombatKey;
-
 	private static boolean giantBlueHolding = false;
 	private static boolean giantBlueWaitRelease = false;
 	private static int giantBlueHoldTicks = 0;
@@ -64,15 +67,12 @@ public class JjkcraftClient implements ClientModInitializer {
 	private static boolean purpleFusionStarted = false;
 	private static int purpleFusionTicks = 0;
 
-	// --- Protection des pouvoirs maintenus ---
-	/** Signal de vie envoyé au serveur tous les 4 ticks tant qu'un pouvoir est maintenu (voir ChannelWatchdog). */
 	private static final int HOLD_HEARTBEAT_PERIOD_TICKS = 4;
 	private static int holdHeartbeatTicks = 0;
-	/** Un maintien ne démarre que sur un VRAI nouveau clic : levé par un clic réel, baissé au relâchement du bouton. */
+
 	private static boolean leftArmed = false;
 	private static boolean rightArmed = false;
 	private static int lastHoldSlot = -1;
-	/** Dernier joueur local vu : s'il change (mort, changement de monde, reconnexion), tout maintien est coupé. */
 	private static Object lastLocalPlayer = null;
 
 	private static void resetHoldLatches() {
@@ -120,6 +120,7 @@ public class JjkcraftClient implements ClientModInitializer {
 		EntityRenderers.register(ModEntityTypes.BLUE_ORB, BlueOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.RED_ORB, RedOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.HOLLOW_PURPLE, HollowPurpleEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.DOMAIN_EXPANSION, DomainExpansionEntityRenderer::new);
 
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {
@@ -155,7 +156,6 @@ public class JjkcraftClient implements ClientModInitializer {
 			)
 		);
 
-		// Mugen : l'état n'est envoyé qu'à son propriétaire, pour son propre HUD de combat
 		ClientPlayNetworking.registerGlobalReceiver(
 			MugenStatePayload.TYPE,
 			(payload, context) -> context.client().execute(() -> {
@@ -169,7 +169,17 @@ public class JjkcraftClient implements ClientModInitializer {
 			})
 		);
 
-		// Six Yeux : barres de vie, contours des entités cachées, prévision des attaques
+		ClientPlayNetworking.registerGlobalReceiver(
+			DomainStatePayload.TYPE,
+			(payload, context) -> context.client().execute(() -> {
+				boolean wasActive = DomainClientState.isLocalDomainActive();
+				DomainClientState.onPayload(payload);
+				if (DomainClientState.isLocalDomainActive() && !wasActive && context.client().player != null) {
+					context.client().player.sendOverlayMessage(Component.translatable("hud.jjkcraft.domain_active"));
+				}
+			})
+		);
+
 		HudElementRegistry.attachElementAfter(
 			VanillaHudElements.MISC_OVERLAYS,
 			JjkcraftMod.id("six_eyes"),
@@ -194,7 +204,6 @@ public class JjkcraftClient implements ClientModInitializer {
 		);
 
 		ClientTickEvents.START_CLIENT_TICK.register(client -> {
-			// Nouveau joueur local (mort, changement de monde, reconnexion) : rien ne doit rester maintenu
 			if (client.player != lastLocalPlayer) {
 				lastLocalPlayer = client.player;
 				if (client.player != null) {
@@ -202,7 +211,6 @@ public class JjkcraftClient implements ClientModInitializer {
 				}
 			}
 
-			// Arrêt automatique : pas de mode combat, joueur mort, ou fenêtre du jeu qui n'a plus le focus (Alt-Tab)
 			if (client.player == null || client.player.isSpectator() || !CombatModeState.isCombatModeActive()
 					|| !client.player.isAlive() || !client.isWindowActive()) {
 				CombatModeState.releaseVanillaSlot();
@@ -225,7 +233,6 @@ public class JjkcraftClient implements ClientModInitializer {
 				return;
 			}
 
-			// Signal de vie : tant qu'un pouvoir est maintenu, on le répète au serveur (s'il se tait, le serveur coupe)
 			if (giantBlueHolding || ClientSpellChannelState.isLocalChanneling() || purpleSentLeft || purpleSentRight) {
 				if (++holdHeartbeatTicks >= HOLD_HEARTBEAT_PERIOD_TICKS) {
 					holdHeartbeatTicks = 0;
@@ -253,7 +260,6 @@ public class JjkcraftClient implements ClientModInitializer {
 			int slot = CombatModeState.getSelectedSpellSlot();
 			CombatSpell selectedSpell = CombatSpell.bySlot(slot);
 
-			// Vrais clics de ce tick (le jeu en compte un à chaque pression) : un maintien ne peut démarrer que sur l'un d'eux
 			int leftClicks = 0;
 			while (client.options.keyAttack.consumeClick()) {
 				leftClicks++;
@@ -262,12 +268,13 @@ public class JjkcraftClient implements ClientModInitializer {
 			while (client.options.keyUse.consumeClick()) {
 				rightClicks++;
 			}
+
 			if (slot != lastHoldSlot) {
-				// Changement de sort : un bouton déjà enfoncé ne lance pas le nouveau sort, il faut recliquer
 				lastHoldSlot = slot;
 				leftArmed = false;
 				rightArmed = false;
 			}
+
 			boolean leftDown = client.mouseHandler.isLeftPressed() || client.options.keyAttack.isDown();
 			boolean rightDown = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
 			if (leftClicks > 0) {
@@ -279,7 +286,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			boolean heldLeft = leftDown && leftArmed;
 			boolean heldRight = rightDown && rightArmed;
 			if (!leftDown) {
-				leftArmed = false; // relâché : il faudra un nouveau clic
+				leftArmed = false;
 			}
 			if (!rightDown) {
 				rightArmed = false;
@@ -289,15 +296,12 @@ public class JjkcraftClient implements ClientModInitializer {
 				ClientSpellChannelState.stopLocal();
 				stopGiantBlueHold(true);
 				giantBlueWaitRelease = false;
-
 				if (ImpactFrameState.isPurpleFreezeActive() && client.player != null) {
 					client.player.setDeltaMovement(0.0, 0.0, 0.0);
 					client.player.setPos(client.player.xo, client.player.yo, client.player.zo);
 				}
-
 				boolean holdingLeft = heldLeft;
 				boolean holdingRight = heldRight;
-
 				client.options.keyAttack.setDown(false);
 				client.options.keyUse.setDown(false);
 
@@ -308,16 +312,13 @@ public class JjkcraftClient implements ClientModInitializer {
 					);
 					return;
 				}
-
 				if (purpleFusionStarted && (holdingLeft || holdingRight)) {
 					purpleFusionTicks++;
 				}
-
 				if (holdingLeft != purpleSentLeft || holdingRight != purpleSentRight) {
 					purpleSentLeft = holdingLeft;
 					purpleSentRight = holdingRight;
 					ClientPlayNetworking.send(new ChannelHollowPurplePayload(holdingLeft, holdingRight, false));
-
 					if (holdingLeft && holdingRight && !purpleFusionStarted) {
 						purpleFusionStarted = true;
 						purpleFusionTicks = 0;
@@ -429,6 +430,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			lastLocalPlayer = null;
 			CombatModeState.reset();
 			MugenClientState.reset();
+			DomainClientState.reset();
 			ImpactFrameState.reset();
 			SixEyesState.reset();
 		});
@@ -436,6 +438,7 @@ public class JjkcraftClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			SixEyesState.tick(client);
 			CombatModeState.tick();
+			DomainClientState.tick();
 			while (toggleCombatKey.consumeClick()) {
 				CombatModeState.toggleCombatMode();
 				if (client.player != null) {
@@ -454,8 +457,14 @@ public class JjkcraftClient implements ClientModInitializer {
 
 	private static void castSelectedSpell(Minecraft client, boolean leftClick) {
 		int slot = CombatModeState.getSelectedSpellSlot();
-		boolean casted = CombatModeState.activateSlot(slot, leftClick);
 		CombatSpell spell = CombatSpell.bySlot(slot);
+
+		if (spell == CombatSpell.DOMAIN_EXPANSION && DomainClientState.isLocalDomainActive()) {
+			ClientPlayNetworking.send(new CastCombatSlotPayload(slot, leftClick));
+			return;
+		}
+
+		boolean casted = CombatModeState.activateSlot(slot, leftClick);
 		if (spell == null) {
 			client.player.sendOverlayMessage(
 				Component.translatable("hud.jjkcraft.empty_slot", slot + 1)
