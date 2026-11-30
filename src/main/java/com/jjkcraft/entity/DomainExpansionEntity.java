@@ -18,14 +18,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
-/**
- * Entité de rendu et d'ancrage du Domaine Expansion de Gojo (Sphère de l'Espace Infini).
- * Ne sauvegarde pas sur disque et se nettoie proprement via {@link OrbSafety}.
- */
 public class DomainExpansionEntity extends Entity implements SpellOrb {
-
 	public static final int PHASE_HAND_SIGN = 0;
-	public static final int PHASE_EXPANDING = 1;
+	public static final int PHASE_WARP_TRANSITION = 1;
+	public static final int PHASE_EXPANDING = PHASE_WARP_TRANSITION;
 	public static final int PHASE_IMPACT = 2;
 	public static final int PHASE_ACTIVE = 3;
 	public static final int PHASE_COLLAPSING = 4;
@@ -43,11 +39,12 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
 
 	private static final DustParticleOptions CYAN_PIXEL_DUST = new DustParticleOptions(0x38BDF8, 1.15f);
 	private static final DustParticleOptions WHITE_PIXEL_DUST = new DustParticleOptions(0xFFFFFF, 0.95f);
-	private static final DustParticleOptions VIOLET_PIXEL_DUST = new DustParticleOptions(0xC026D3, 1.2f);
+	private static final DustParticleOptions PURPLE_WARP_DUST = new DustParticleOptions(0xC026D3, 1.35f);
+	private static final DustParticleOptions RED_WARP_DUST = new DustParticleOptions(0xF43F5E, 1.35f);
+	private static final DustParticleOptions DEEP_BLUE_DUST = new DustParticleOptions(0x1D4ED8, 1.25f);
 
 	@Nullable
 	private UUID ownerUuid;
-
 	private int clientVisualTicks = 0;
 	private int clientPhaseTicks = 0;
 	private int lastClientPhase = PHASE_HAND_SIGN;
@@ -82,44 +79,20 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
 		this.entityData.set(DATA_PHASE_TICKS, phaseTicks);
 	}
 
-	public int getPhase() {
-		return this.entityData.get(DATA_PHASE);
-	}
-
-	public int getPhaseTicks() {
-		return this.entityData.get(DATA_PHASE_TICKS);
-	}
-
-	public float getDomainRadius() {
-		return this.entityData.get(DATA_RADIUS);
-	}
-
-	public float getFacingYaw() {
-		return this.entityData.get(DATA_YAW);
-	}
-
-	public int getOwnerEntityId() {
-		return this.entityData.get(DATA_OWNER_ID);
-	}
-
-	public int getClientVisualTicks() {
-		return this.clientVisualTicks;
-	}
-
-	public int getClientPhaseTicks() {
-		return this.clientPhaseTicks;
-	}
+	public int getPhase() { return this.entityData.get(DATA_PHASE); }
+	public int getPhaseTicks() { return this.entityData.get(DATA_PHASE_TICKS); }
+	public float getDomainRadius() { return this.entityData.get(DATA_RADIUS); }
+	public float getFacingYaw() { return this.entityData.get(DATA_YAW); }
+	public int getOwnerEntityId() { return this.entityData.get(DATA_OWNER_ID); }
+	public int getClientVisualTicks() { return this.clientVisualTicks; }
+	public int getClientPhaseTicks() { return this.clientPhaseTicks; }
 
 	@Override
 	@Nullable
-	public UUID getOwnerUuid() {
-		return this.ownerUuid;
-	}
+	public UUID getOwnerUuid() { return this.ownerUuid; }
 
 	@Override
-	public boolean isSpellMode() {
-		return true;
-	}
+	public boolean isSpellMode() { return true; }
 
 	@Override
 	public void tick() {
@@ -149,9 +122,9 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
 			Vec3 target = owner != null ? owner.getEyePosition() : center.add(0.0, 1.4, 0.0);
 			for (int i = 0; i < 4; i++) {
 				double ang = rng.nextDouble() * Math.PI * 2.0;
-				double dist = 1.6 + rng.nextDouble() * 2.4;
+				double dist = 1.6 + rng.nextDouble() * 2.2;
 				double px = target.x + Math.cos(ang) * dist;
-				double py = target.y + (rng.nextDouble() - 0.5) * 1.6;
+				double py = target.y + (rng.nextDouble() - 0.5) * 1.4;
 				double pz = target.z + Math.sin(ang) * dist;
 				Vec3 vel = target.subtract(px, py, pz).scale(0.14);
 				this.level().addParticle(
@@ -159,18 +132,35 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
 					px, py, pz, vel.x, vel.y, vel.z
 				);
 			}
+		} else if (phase == PHASE_WARP_TRANSITION) {
+			float yawRad = getFacingYaw() * ((float) Math.PI / 180.0f);
+			Vec3 flowDir = new Vec3(-Mth.sin(yawRad), 0.12, Mth.cos(yawRad)).normalize().scale(1.45);
+			for (int i = 0; i < 20; i++) {
+				double ang = rng.nextDouble() * Math.PI * 2.0;
+				double dist = 2.0 + rng.nextDouble() * (r * 0.78);
+				double px = center.x + Math.cos(ang) * dist - flowDir.x * 6.0;
+				double py = center.y + (rng.nextDouble() - 0.25) * r * 0.7;
+				double pz = center.z + Math.sin(ang) * dist - flowDir.z * 6.0;
+				DustParticleOptions dust = switch (rng.nextInt(5)) {
+					case 0, 1 -> PURPLE_WARP_DUST;
+					case 2, 3 -> RED_WARP_DUST;
+					default -> WHITE_PIXEL_DUST;
+				};
+				this.level().addParticle(dust, px, py, pz, flowDir.x, flowDir.y, flowDir.z);
+			}
 		} else if (phase == PHASE_ACTIVE) {
-			for (int i = 0; i < 6; i++) {
+			for (int i = 0; i < 8; i++) {
 				double lon = rng.nextDouble() * Math.PI * 2.0;
 				double lat = (rng.nextDouble() - 0.35) * Math.PI * 0.85;
 				double dist = r * (0.28 + rng.nextDouble() * 0.58);
 				double px = center.x + Math.cos(lat) * Math.cos(lon) * dist;
 				double py = center.y + Math.sin(lat) * dist;
 				double pz = center.z + Math.cos(lat) * Math.sin(lon) * dist;
-				DustParticleOptions dust = switch (rng.nextInt(3)) {
+				DustParticleOptions dust = switch (rng.nextInt(4)) {
 					case 0 -> WHITE_PIXEL_DUST;
 					case 1 -> CYAN_PIXEL_DUST;
-					default -> VIOLET_PIXEL_DUST;
+					case 2 -> DEEP_BLUE_DUST;
+					default -> PURPLE_WARP_DUST;
 				};
 				this.level().addParticle(dust, px, py, pz, 0.0, 0.015, 0.0);
 			}
@@ -197,25 +187,17 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
 	}
 
 	@Override
-	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
-		return false;
-	}
+	public boolean hurtServer(ServerLevel level, DamageSource source, float amount) { return false; }
 
 	@Override
-	protected void readAdditionalSaveData(ValueInput input) {
-	}
+	protected void readAdditionalSaveData(ValueInput input) {}
 
 	@Override
-	protected void addAdditionalSaveData(ValueOutput output) {
-	}
+	protected void addAdditionalSaveData(ValueOutput output) {}
 
 	@Override
-	public boolean shouldBeSaved() {
-		return false;
-	}
+	public boolean shouldBeSaved() { return false; }
 
 	@Override
-	public boolean shouldRenderAtSqrDistance(double distSqr) {
-		return distSqr < 65536.0;
-	}
+	public boolean shouldRenderAtSqrDistance(double distSqr) { return distSqr < 65536.0; }
 }
