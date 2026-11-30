@@ -159,6 +159,12 @@ public final class HollowPurpleManager {
 			Entity raw = level.getEntity(session.entityId);
 			if (!(raw instanceof HollowPurpleEntity purple) || purple.isRemoved() || purple.isFired()) {
 				it.remove();
+				continue;
+			}
+			// Plus aucun signe de vie du joueur (message d'arrêt perdu, Alt-Tab...) : on annule la sphère
+			if (ChannelWatchdog.isSilent(player)) {
+				purple.discard();
+				it.remove();
 			}
 		}
 	}

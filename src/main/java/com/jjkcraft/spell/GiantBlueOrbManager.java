@@ -71,6 +71,11 @@ public final class GiantBlueOrbManager {
 				it.remove();
 				continue;
 			}
+			// Plus aucun signe de vie du joueur (message d'arrêt perdu, Alt-Tab...) : on referme l'orbe
+			if (ChannelWatchdog.isSilent(player)) {
+				closeForPlayer(player, cooldownMap);
+				continue;
+			}
 			ServerLevel level = player.level();
 			Entity entity = level.getEntity(entry.getValue());
 			if (!(entity instanceof BlueOrbEntity orb) || orb.isRemoved() || orb.isGiantClosing()) {

@@ -5,6 +5,7 @@
   "client": [
     "AvatarRenderStateFieldsMixin",
     "EntityMugenCollisionMixin",
+    "EntitySixEyesOutlineMixin",
     "HumanoidModelMixin",
     "ItemInHandRendererMixin",
     "MinecraftHotbarInputMixin",

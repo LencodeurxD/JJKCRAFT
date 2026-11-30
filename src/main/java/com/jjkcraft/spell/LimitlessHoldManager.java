@@ -180,6 +180,13 @@ public final class LimitlessHoldManager {
 				continue;
 			}
 
+			// Plus aucun signe de vie du joueur (message d'arrêt perdu, Alt-Tab...) : on coupe le pouvoir
+			if (ChannelWatchdog.isSilent(player)) {
+				broadcastState(player, false, false);
+				it.remove();
+				continue;
+			}
+
 			ChannelSession session = entry.getValue();
 			session.ticksActive++;
 			ServerLevel level = player.level();

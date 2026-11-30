@@ -8,10 +8,12 @@ import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
+import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.MugenStatePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
+import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
@@ -68,6 +70,10 @@ public class JjkcraftMod implements ModInitializer {
 			ChannelHollowPurplePayload.TYPE,
 			ChannelHollowPurplePayload.CODEC
 		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			HoldHeartbeatPayload.TYPE,
+			HoldHeartbeatPayload.CODEC
+		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			ImpactFramePayload.TYPE,
 			ImpactFramePayload.CODEC
@@ -113,6 +119,9 @@ public class JjkcraftMod implements ModInitializer {
 					HollowPurpleManager.stopForPlayer(player);
 					return;
 				}
+				if (payload.active()) {
+					ChannelWatchdog.beat(player);
+				}
 				if (slot == CombatSpell.LIMITLESS_MAXIMUM.slotIndex() && !payload.leftClick()) {
 					GiantBlueOrbManager.handleChannelPacket(player, payload.active(), PLAYER_COOLDOWN_UNTIL);
 					return;
@@ -135,6 +144,9 @@ public class JjkcraftMod implements ModInitializer {
 					HollowPurpleManager.stopForPlayer(player);
 					return;
 				}
+				if (payload.leftHeld() || payload.rightHeld()) {
+					ChannelWatchdog.beat(player);
+				}
 				HollowPurpleManager.handleInput(
 					player,
 					payload.leftHeld(),
@@ -142,6 +154,17 @@ public class JjkcraftMod implements ModInitializer {
 					payload.moving(),
 					PLAYER_COOLDOWN_UNTIL
 				);
+			})
+		);
+
+		// Signal de vie : prolonge un maintien en cours (ne démarre jamais rien)
+		ServerPlayNetworking.registerGlobalReceiver(
+			HoldHeartbeatPayload.TYPE,
+			(payload, context) -> context.server().execute(() -> {
+				ServerPlayer player = context.player();
+				if (payload.holding() && !player.isSpectator()) {
+					ChannelWatchdog.beat(player);
+				}
 			})
 		);
 
@@ -163,6 +186,7 @@ public class JjkcraftMod implements ModInitializer {
 			GiantBlueOrbManager.stopForPlayer(player);
 			HollowPurpleManager.stopForPlayer(player);
 			MugenManager.stopForPlayer(player);
+			ChannelWatchdog.forget(playerId);
 			OrbSafety.discardOwnedBy(playerId);
 			PLAYER_COOLDOWN_UNTIL.remove(playerId);
 			PLAYER_CURVE_SIGN.remove(playerId);
@@ -182,6 +206,7 @@ public class JjkcraftMod implements ModInitializer {
 			MugenManager.clearAll();
 			GiantBlueOrbManager.clearAll();
 			HollowPurpleManager.clearAll();
+			ChannelWatchdog.clearAll();
 			OrbSafety.forgetAll();
 			PLAYER_COOLDOWN_UNTIL.clear();
 			PLAYER_CURVE_SIGN.clear();

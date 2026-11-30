@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -33,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   le joueur : ce n'est pas un mur, c'est un vrai ralentissement (le temps se dilate près de lui) ;
  * - les créatures très proches sont repoussées quand le joueur avance sur elles (voir {@link #pushAway}) ;
  * - le joueur peut marcher SUR les créatures (la collision est ajoutée côté client, voir {@link #canWalkOn}) ;
+ * - le joueur peut voler en survie comme en créatif ({@code abilities.mayfly = true}) ;
  * - aucun dégât ne l'atteint (seuls /kill et le vide passent encore, pour qu'un admin garde la main) ;
  * - AUCUN signe visible : pas de particule, pas de son, pas d'aura, rien n'est envoyé aux autres joueurs.
  *   Seul le propriétaire reçoit un petit paquet pour son propre HUD (voir {@link MugenStatePayload}).
@@ -115,15 +117,18 @@ public final class MugenManager {
 		UUID id = player.getUUID();
 		if (ACTIVE.remove(id)) {
 			notifyOwner(player, false);
+			disableFlightIfNeeded(player);
 		} else {
 			ACTIVE.add(id);
 			notifyOwner(player, true);
+			enableFlight(player);
 		}
 	}
 
 	public static void stopForPlayer(ServerPlayer player) {
 		if (ACTIVE.remove(player.getUUID())) {
 			notifyOwner(player, false);
+			disableFlightIfNeeded(player);
 		}
 	}
 
@@ -150,6 +155,29 @@ public final class MugenManager {
 	/** Uniquement au propriétaire : les autres joueurs ne reçoivent jamais rien. */
 	private static void notifyOwner(ServerPlayer player, boolean active) {
 		ServerPlayNetworking.send(player, new MugenStatePayload(active));
+	}
+
+	private static void enableFlight(ServerPlayer player) {
+		if (!player.isAlive() || player.isSpectator()) {
+			return;
+		}
+		Abilities abilities = player.getAbilities();
+		if (!abilities.mayfly) {
+			abilities.mayfly = true;
+			player.onUpdateAbilities();
+		}
+	}
+
+	private static void disableFlightIfNeeded(ServerPlayer player) {
+		if (player.isCreative() || player.isSpectator()) {
+			return;
+		}
+		Abilities abilities = player.getAbilities();
+		if (abilities.mayfly || abilities.flying) {
+			abilities.mayfly = false;
+			abilities.flying = false;
+			player.onUpdateAbilities();
+		}
 	}
 
 	/** START_SERVER_TICK : avant que les entités ne bougent. */
@@ -289,13 +317,16 @@ public final class MugenManager {
 			if (!player.isAlive() || player.isSpectator()) {
 				it.remove();
 				notifyOwner(player, false);
+				disableFlightIfNeeded(player);
 				continue;
 			}
+			// Vol comme en créatif tant que Mugen est actif (même en survie / après changement de dimension).
+			enableFlight(player);
 			// Rien ne le brûle, et pas de chute (donc pas de bruit de réception non plus).
 			player.setRemainingFireTicks(0);
 			player.resetFallDistance();
-			// Debout sur une créature, loin du sol : le serveur ne doit pas croire qu'il vole (sinon il l'expulse au bout de 4 s).
-			if (isStandingOnEntity(player)) {
+			// En vol ou debout sur une créature : le serveur ne doit pas l'expulser pour vol.
+			if (player.getAbilities().flying || isStandingOnEntity(player)) {
 				player.connection.resetFlyingTicks();
 			}
 		}
