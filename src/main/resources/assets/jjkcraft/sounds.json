@@ -98,5 +98,13 @@
     "sounds": [
       "jjkcraft:domain_collapse"
     ]
+  },
+  "sukuna_domain": {
+    "sounds": [
+      {
+        "name": "jjkcraft:sukuna_domain",
+        "stream": true
+      }
+    ]
   }
 }
