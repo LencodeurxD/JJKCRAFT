@@ -28,7 +28,8 @@ import java.util.Locale;
 import java.util.UUID;
 
 public class SlicedBlockEntity extends Entity {
-	public static final int LIFETIME_TICKS = 100; // 5.0 secondes (20 TPS)
+	public static final int LIFETIME_TICKS = 100;
+	public static final int DOMAIN_LIFETIME_TICKS = 28;
 	public static final int MAX_CUTS = 6;
 	private static final double GRAVITY_ACCEL = 0.048;
 	private static final double MAX_FALL_SPEED = -1.15;
@@ -41,11 +42,17 @@ public class SlicedBlockEntity extends Entity {
 		SynchedEntityData.defineId(SlicedBlockEntity.class, EntityDataSerializers.STRING);
 	private static final EntityDataAccessor<Integer> DATA_AGE_TICKS =
 		SynchedEntityData.defineId(SlicedBlockEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Boolean> DATA_DOMAIN_STYLE =
+		SynchedEntityData.defineId(SlicedBlockEntity.class, EntityDataSerializers.BOOLEAN);
 
 	@Nullable
 	private UUID ownerUuid;
 	private BlockPos blockPos = BlockPos.ZERO;
 	private double fallVelocityY = 0.0;
+	private double driftVx = 0.0;
+	private double driftVz = 0.0;
+	private boolean noDrops = false;
+	private int maxLifetimeTicks = LIFETIME_TICKS;
 	private final List<CutPlane> serverCuts = new ArrayList<>();
 
 	public SlicedBlockEntity(EntityType<? extends SlicedBlockEntity> type, Level level) {
@@ -58,6 +65,24 @@ public class SlicedBlockEntity extends Entity {
 		builder.define(DATA_BLOCK_STATE_ID, 0);
 		builder.define(DATA_CUTS, "");
 		builder.define(DATA_AGE_TICKS, 0);
+		builder.define(DATA_DOMAIN_STYLE, false);
+	}
+
+	public void setNoDrops(boolean noDrops) {
+		this.noDrops = noDrops;
+	}
+
+	public boolean isNoDrops() {
+		return this.noDrops;
+	}
+
+	public boolean isDomainStyle() {
+		return this.entityData.get(DATA_DOMAIN_STYLE);
+	}
+
+	@Nullable
+	public UUID getOwnerUuid() {
+		return this.ownerUuid;
 	}
 
 	public void configure(
@@ -70,13 +95,46 @@ public class SlicedBlockEntity extends Entity {
 		this.blockPos = pos.immutable();
 		this.ownerUuid = ownerUuid;
 		this.serverCuts.clear();
+		this.noDrops = false;
+		this.maxLifetimeTicks = LIFETIME_TICKS;
+		this.driftVx = 0.0;
+		this.driftVz = 0.0;
+		this.entityData.set(DATA_DOMAIN_STYLE, false);
 		this.entityData.set(DATA_BLOCK_STATE_ID, Block.getId(state));
 		this.entityData.set(DATA_AGE_TICKS, 0);
 		addCutPlane(cutNormal, planeD);
 	}
 
+	public void configureDomainSlice(
+		BlockPos pos,
+		BlockState state,
+		@Nullable UUID ownerUuid,
+		Vec3 cutNormal,
+		float planeD,
+		Vec3 driftVel
+	) {
+		this.blockPos = pos.immutable();
+		this.ownerUuid = ownerUuid;
+		this.serverCuts.clear();
+		this.noDrops = true;
+		this.maxLifetimeTicks = DOMAIN_LIFETIME_TICKS;
+		this.driftVx = driftVel.x;
+		this.fallVelocityY = driftVel.y;
+		this.driftVz = driftVel.z;
+		this.noPhysics = true;
+		this.entityData.set(DATA_DOMAIN_STYLE, true);
+		this.entityData.set(DATA_BLOCK_STATE_ID, Block.getId(state));
+		this.entityData.set(DATA_AGE_TICKS, 0);
+		addCutPlane(cutNormal, planeD);
+	}
+
+	public int getCutCount() {
+		return this.serverCuts.size();
+	}
+
 	public boolean addCutPlane(Vec3 rawNormal, float rawD) {
-		if (this.serverCuts.size() >= MAX_CUTS) {
+		int cap = isDomainStyle() ? 4 : MAX_CUTS;
+		if (this.serverCuts.size() >= cap) {
 			return false;
 		}
 		double len = rawNormal.length();
@@ -129,39 +187,40 @@ public class SlicedBlockEntity extends Entity {
 		super.tick();
 		if (!this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {
 			int age = this.entityData.get(DATA_AGE_TICKS);
-			if (age >= LIFETIME_TICKS) {
+			if (age >= this.maxLifetimeTicks) {
 				breakAndDrop(serverLevel);
 				this.discard();
 				return;
 			}
-
 			this.fallVelocityY = Math.max(this.fallVelocityY - GRAVITY_ACCEL, MAX_FALL_SPEED);
-			Vec3 prevPos = this.position();
-			this.move(MoverType.SELF, new Vec3(0.0, this.fallVelocityY, 0.0));
-
-			// Empile proprement si un autre bloc tranché repose juste dessous
-			AABB supportBox = new AABB(
-				this.getX() - 0.35, this.getY() - 0.08, this.getZ() - 0.35,
-				this.getX() + 0.35, prevPos.y + 0.05, this.getZ() + 0.35
-			);
-			for (SlicedBlockEntity other : serverLevel.getEntitiesOfClass(SlicedBlockEntity.class, supportBox)) {
-				if (other != this && other.getY() < prevPos.y - 0.25) {
-					double stackY = other.getY() + 0.96;
-					if (this.getY() <= stackY) {
-						this.setPos(this.getX(), stackY, this.getZ());
-						this.setOnGround(true);
-						this.fallVelocityY = 0.0;
-						break;
+			if (isDomainStyle()) {
+				this.setPos(this.getX() + this.driftVx, this.getY() + this.fallVelocityY, this.getZ() + this.driftVz);
+				this.driftVx *= 0.88;
+				this.driftVz *= 0.88;
+			} else {
+				Vec3 prevPos = this.position();
+				this.move(MoverType.SELF, new Vec3(0.0, this.fallVelocityY, 0.0));
+				AABB supportBox = new AABB(
+					this.getX() - 0.35, this.getY() - 0.08, this.getZ() - 0.35,
+					this.getX() + 0.35, prevPos.y + 0.05, this.getZ() + 0.35
+				);
+				for (SlicedBlockEntity other : serverLevel.getEntitiesOfClass(SlicedBlockEntity.class, supportBox)) {
+					if (other != this && other.getY() < prevPos.y - 0.25) {
+						double stackY = other.getY() + 0.96;
+						if (this.getY() <= stackY) {
+							this.setPos(this.getX(), stackY, this.getZ());
+							this.setOnGround(true);
+							this.fallVelocityY = 0.0;
+							break;
+						}
 					}
 				}
+				if (this.onGround()) {
+					this.fallVelocityY = 0.0;
+				}
 			}
-
-			if (this.onGround()) {
-				this.fallVelocityY = 0.0;
-			}
-
 			this.entityData.set(DATA_AGE_TICKS, age + 1);
-		} else if (this.level().isClientSide()) {
+		} else if (this.level().isClientSide() && !isDomainStyle()) {
 			if (!this.onGround()) {
 				this.fallVelocityY = Math.max(this.fallVelocityY - GRAVITY_ACCEL, MAX_FALL_SPEED);
 				this.move(MoverType.SELF, new Vec3(0.0, this.fallVelocityY, 0.0));
@@ -176,7 +235,7 @@ public class SlicedBlockEntity extends Entity {
 
 	private void breakAndDrop(ServerLevel serverLevel) {
 		BlockState state = getOriginalState();
-		if (state.isAir()) {
+		if (state.isAir() || this.noDrops) {
 			return;
 		}
 		BlockPos dropPos = BlockPos.containing(this.getX(), this.getY() + 0.5, this.getZ());
@@ -196,6 +255,7 @@ public class SlicedBlockEntity extends Entity {
 
 	public String getCutsEncoded() { return this.entityData.get(DATA_CUTS); }
 	public int getAgeTicks() { return this.entityData.get(DATA_AGE_TICKS); }
+
 	public BlockPos getTargetBlockPos() {
 		return this.blockPos.equals(BlockPos.ZERO)
 			? BlockPos.containing(this.getX(), this.getY() + 0.5, this.getZ())
@@ -204,12 +264,16 @@ public class SlicedBlockEntity extends Entity {
 
 	@Override
 	public boolean shouldBeSaved() { return false; }
+
 	@Override
 	public boolean hurtServer(ServerLevel serverLevel, DamageSource damageSource, float amount) { return false; }
+
 	@Override
 	public boolean shouldRenderAtSqrDistance(double distance) { return distance < 90000.0; }
+
 	@Override
 	protected void readAdditionalSaveData(ValueInput input) {}
+
 	@Override
 	protected void addAdditionalSaveData(ValueOutput output) {}
 }

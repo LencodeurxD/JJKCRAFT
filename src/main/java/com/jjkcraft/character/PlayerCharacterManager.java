@@ -7,6 +7,7 @@ import com.jjkcraft.spell.DomainExpansionManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
+import com.jjkcraft.spell.MalevolentShrineManager;
 import com.jjkcraft.spell.MugenManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
@@ -53,11 +54,17 @@ public final class PlayerCharacterManager {
 		HollowPurpleManager.stopForPlayer(player);
 		MugenManager.stopForPlayer(player);
 		DomainExpansionManager.stopForPlayer(player);
+		MalevolentShrineManager.stopForPlayer(player);
 		ChannelWatchdog.forget(playerId);
 		OrbSafety.discardOwnedBy(playerId);
 		cooldownMap.remove(playerId);
 	}
 
-	public static void forget(UUID playerId) { PLAYER_CHARACTERS.remove(playerId); }
-	public static void clearAll() { PLAYER_CHARACTERS.clear(); }
+	public static void forget(UUID playerId) {
+		PLAYER_CHARACTERS.remove(playerId);
+	}
+
+	public static void clearAll() {
+		PLAYER_CHARACTERS.clear();
+	}
 }

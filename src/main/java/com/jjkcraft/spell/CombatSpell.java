@@ -37,6 +37,10 @@ public enum CombatSpell {
 	SUKUNA_DISMANTLE(
 		0, "spell.jjkcraft.sukuna_dismantle", false, 8, 10, 0xFFF1F5F9,
 		JjkcraftMod.id("textures/gui/spell_sukuna_dismantle.png"), JjkCharacter.SUKUNA
+	),
+	SUKUNA_DOMAIN(
+		1, "spell.jjkcraft.sukuna_domain", false, 900, 900, 0xFFDC2626,
+		JjkcraftMod.id("textures/gui/spell_domain_expansion.png"), JjkCharacter.SUKUNA
 	);
 
 	private final int slotIndex;

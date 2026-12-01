@@ -26,6 +26,7 @@ import com.jjkcraft.spell.DomainExpansionManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
+import com.jjkcraft.spell.MalevolentShrineManager;
 import com.jjkcraft.spell.MugenManager;
 import com.jjkcraft.spell.SukunaSlashManager;
 import com.mojang.brigadier.Command;
@@ -138,7 +139,7 @@ public class JjkcraftMod implements ModInitializer {
 				if (player.isSpectator() || !ch.canUseSpell(CombatSpell.byCharacterAndSlot(ch, slot))) {
 					return;
 				}
-				handleSpellCast(player, slot, payload.leftClick());
+				handleSpellCast(player, ch, slot, payload.leftClick());
 			})
 		);
 
@@ -238,6 +239,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			MugenManager.endTick(server);
 			DomainExpansionManager.endTick(server);
+			MalevolentShrineManager.tick(server);
 			LimitlessHoldManager.tick(server);
 			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
@@ -260,6 +262,7 @@ public class JjkcraftMod implements ModInitializer {
 			HollowPurpleManager.stopForPlayer(player);
 			MugenManager.stopForPlayer(player);
 			DomainExpansionManager.stopForPlayer(player);
+			MalevolentShrineManager.stopForPlayer(player);
 			ChannelWatchdog.forget(playerId);
 			OrbSafety.discardOwnedBy(playerId);
 			PlayerCharacterManager.forget(playerId);
@@ -272,6 +275,7 @@ public class JjkcraftMod implements ModInitializer {
 			LimitlessHoldManager.stopAll(server);
 			MugenManager.stopAll(server);
 			DomainExpansionManager.stopAll(server);
+			MalevolentShrineManager.stopAll(server);
 			GiantBlueOrbManager.clearAll();
 			HollowPurpleManager.clearAll();
 			OrbSafety.discardAll();
@@ -281,6 +285,7 @@ public class JjkcraftMod implements ModInitializer {
 			LimitlessHoldManager.clearAll();
 			MugenManager.clearAll();
 			DomainExpansionManager.clearAll();
+			MalevolentShrineManager.clearAll();
 			GiantBlueOrbManager.clearAll();
 			HollowPurpleManager.clearAll();
 			ChannelWatchdog.clearAll();
@@ -294,7 +299,6 @@ public class JjkcraftMod implements ModInitializer {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
 			LiteralCommandNode<CommandSourceStack> jjkNode = dispatcher.register(buildJjkCommand("JJK"));
 			dispatcher.register(Commands.literal("jjk").redirect(jjkNode));
-
 			dispatcher.register(
 				Commands.literal("summon")
 					.then(
@@ -425,18 +429,19 @@ public class JjkcraftMod implements ModInitializer {
 		}
 	}
 
-	private static void handleSpellCast(ServerPlayer player, int slot, boolean leftClick) {
-		CombatSpell spell = CombatSpell.bySlot(slot);
+	private static void handleSpellCast(ServerPlayer player, JjkCharacter character, int slot, boolean leftClick) {
+		CombatSpell spell = CombatSpell.byCharacterAndSlot(character, slot);
 		if (spell == null || spell.isChanneled() || spell.isDualInputSpell()) {
 			return;
 		}
 		ServerLevel level = player.level();
 		long nowTick = level.getGameTime();
 		long[] cooldowns = PLAYER_COOLDOWN_UNTIL.computeIfAbsent(player.getUUID(), ignored -> new long[9]);
-		if (nowTick < cooldowns[slot] && spell != CombatSpell.DOMAIN_EXPANSION) {
+		boolean isDomainSpell = spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN;
+		if (nowTick < cooldowns[slot] && !isDomainSpell) {
 			return;
 		}
-		if (spell != CombatSpell.DOMAIN_EXPANSION) {
+		if (!isDomainSpell) {
 			int cd = spell.cooldownTicks(leftClick);
 			if (DomainExpansionManager.isOwnerInActiveDomain(player.getUUID())) {
 				cd = Math.max(2, cd / 2);
@@ -493,6 +498,13 @@ public class JjkcraftMod implements ModInitializer {
 			case DOMAIN_EXPANSION -> {
 				if (DomainExpansionManager.isOwnerInActiveDomain(player.getUUID()) || nowTick >= cooldowns[slot]) {
 					DomainExpansionManager.tryActivate(player, PLAYER_COOLDOWN_UNTIL);
+				}
+			}
+			case SUKUNA_DISMANTLE -> {
+			}
+			case SUKUNA_DOMAIN -> {
+				if (MalevolentShrineManager.isOwnerInActiveDomain(player.getUUID()) || nowTick >= cooldowns[slot]) {
+					MalevolentShrineManager.tryActivate(player, PLAYER_COOLDOWN_UNTIL);
 				}
 			}
 		}

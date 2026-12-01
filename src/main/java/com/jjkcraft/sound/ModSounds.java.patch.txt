@@ -1,0 +1,13 @@
+// ModSounds.java :
+public static final SoundEvent SUKUNA_DOMAIN = register("sukuna_domain");
+
+// src/main/resources/assets/jjkcraft/sounds.json :
+// Ajouter à l'objet racine :
+"sukuna_domain": {
+  "sounds": [
+    {
+      "name": "jjkcraft:sukuna_domain",
+      "stream": true
+    }
+  ]
+}

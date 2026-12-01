@@ -29,6 +29,14 @@ public final class ModEntityTypes {
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("domain_expansion")
 	);
+	public static final ResourceKey<EntityType<?>> MALEVOLENT_SHRINE_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("malevolent_shrine")
+	);
+	public static final ResourceKey<EntityType<?>> SUKUNA_DOMAIN_SLASH_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("sukuna_domain_slash")
+	);
 
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
@@ -116,6 +124,28 @@ public final class ModEntityTypes {
 			.clientTrackingRange(24)
 			.updateInterval(1)
 			.build(GASHED_BLOCK_KEY)
+	);
+
+	public static final EntityType<MalevolentShrineEntity> MALEVOLENT_SHRINE = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		MALEVOLENT_SHRINE_KEY,
+		EntityType.Builder.<MalevolentShrineEntity>of(MalevolentShrineEntity::new, MobCategory.MISC)
+			.sized(8.0f, 14.0f)
+			.fireImmune()
+			.clientTrackingRange(64)
+			.updateInterval(1)
+			.build(MALEVOLENT_SHRINE_KEY)
+	);
+
+	public static final EntityType<SukunaDomainSlashEntity> SUKUNA_DOMAIN_SLASH = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		SUKUNA_DOMAIN_SLASH_KEY,
+		EntityType.Builder.<SukunaDomainSlashEntity>of(SukunaDomainSlashEntity::new, MobCategory.MISC)
+			.sized(2.5f, 2.5f)
+			.fireImmune()
+			.clientTrackingRange(64)
+			.updateInterval(1)
+			.build(SUKUNA_DOMAIN_SLASH_KEY)
 	);
 
 	private ModEntityTypes() {
