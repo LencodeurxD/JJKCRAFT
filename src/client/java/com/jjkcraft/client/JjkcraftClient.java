@@ -1,6 +1,12 @@
 package com.jjkcraft.client;
 
 import com.jjkcraft.JjkcraftMod;
+import com.jjkcraft.character.JjkCharacter;
+import com.jjkcraft.client.character.ClientCharacterState;
+import com.jjkcraft.client.combat.ClientSukunaAnimState;
+import com.jjkcraft.client.combat.SukunaDragState;
+import com.jjkcraft.client.render.SeveredCorpseEntityRenderer;
+import com.jjkcraft.client.render.SukunaSlashEntityRenderer;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.CombatHotbarHud;
 import com.jjkcraft.client.combat.CombatModeState;
@@ -18,6 +24,7 @@ import com.jjkcraft.client.sixeyes.SixEyesState;
 import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.network.CastCombatSlotPayload;
+import com.jjkcraft.network.CharacterStatePayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
 import com.jjkcraft.network.DomainStatePayload;
@@ -25,6 +32,7 @@ import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.MugenStatePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
+import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.spell.CombatSpell;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
@@ -121,6 +129,8 @@ public class JjkcraftClient implements ClientModInitializer {
 		EntityRenderers.register(ModEntityTypes.RED_ORB, RedOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.HOLLOW_PURPLE, HollowPurpleEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.DOMAIN_EXPANSION, DomainExpansionEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.SUKUNA_SLASH, SukunaSlashEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.SEVERED_CORPSE, SeveredCorpseEntityRenderer::new);
 
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {
@@ -143,9 +153,27 @@ public class JjkcraftClient implements ClientModInitializer {
 		));
 
 		ClientPlayNetworking.registerGlobalReceiver(
+			CharacterStatePayload.TYPE,
+			(payload, context) -> context.client().execute(() -> {
+				JjkCharacter character = JjkCharacter.fromId(payload.characterId());
+				ClientCharacterState.setCharacter(character != null ? character : JjkCharacter.EMPTY);
+				if (!ClientCharacterState.hasCombatPowers()) {
+					forceStopAllHolds();
+				}
+			})
+		);
+
+		ClientPlayNetworking.registerGlobalReceiver(
 			ImpactFramePayload.TYPE,
 			(payload, context) -> context.client().execute(() ->
 				ImpactFrameState.trigger(payload.intensity(), payload.phase())
+			)
+		);
+
+		ClientPlayNetworking.registerGlobalReceiver(
+			SukunaAnimPayload.TYPE,
+			(payload, context) -> context.client().execute(() ->
+				ClientSukunaAnimState.onRemoteAnim(payload.entityId(), payload.animMode(), payload.rollAngle(), payload.holding())
 			)
 		);
 
@@ -212,7 +240,11 @@ public class JjkcraftClient implements ClientModInitializer {
 			}
 
 			if (client.player == null || client.player.isSpectator() || !CombatModeState.isCombatModeActive()
-					|| !client.player.isAlive() || !client.isWindowActive()) {
+					|| !ClientCharacterState.hasCombatPowers() || !client.player.isAlive() || !client.isWindowActive()) {
+				if (CombatModeState.isCombatModeActive() && !ClientCharacterState.hasCombatPowers()) {
+					CombatModeState.setCombatModeActive(false);
+				}
+				SukunaDragState.tick(client, false, 0);
 				CombatModeState.releaseVanillaSlot();
 				ClientSpellChannelState.stopLocal();
 				stopGiantBlueHold(false);
@@ -258,7 +290,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			}
 
 			int slot = CombatModeState.getSelectedSpellSlot();
-			CombatSpell selectedSpell = CombatSpell.bySlot(slot);
+			CombatSpell selectedSpell = CombatSpell.byCharacterAndSlot(ClientCharacterState.get(), slot);
 
 			int leftClicks = 0;
 			while (client.options.keyAttack.consumeClick()) {
@@ -292,6 +324,16 @@ public class JjkcraftClient implements ClientModInitializer {
 				rightArmed = false;
 			}
 
+			if (selectedSpell == CombatSpell.SUKUNA_DISMANTLE) {
+				stopHollowPurpleChannel();
+				stopGiantBlueHold(true);
+				ClientSpellChannelState.stopLocal();
+				SukunaDragState.tick(client, leftDown, rightClicks);
+				client.options.keyAttack.setDown(false);
+				client.options.keyUse.setDown(false);
+				return;
+			}
+			SukunaDragState.tick(client, false, 0);
 			if (selectedSpell == CombatSpell.HOLLOW_PURPLE) {
 				ClientSpellChannelState.stopLocal();
 				stopGiantBlueHold(true);
@@ -433,13 +475,23 @@ public class JjkcraftClient implements ClientModInitializer {
 			DomainClientState.reset();
 			ImpactFrameState.reset();
 			SixEyesState.reset();
+			ClientCharacterState.reset();
+			ClientSukunaAnimState.reset();
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			SixEyesState.tick(client);
 			CombatModeState.tick();
+			ClientSukunaAnimState.tick();
 			DomainClientState.tick();
 			while (toggleCombatKey.consumeClick()) {
+				if (!ClientCharacterState.hasCombatPowers()) {
+					CombatModeState.setCombatModeActive(false);
+					if (client.player != null) {
+						client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.no_powers_empty"));
+					}
+					continue;
+				}
 				CombatModeState.toggleCombatMode();
 				if (client.player != null) {
 					String key = CombatModeState.isCombatModeActive()
@@ -457,7 +509,7 @@ public class JjkcraftClient implements ClientModInitializer {
 
 	private static void castSelectedSpell(Minecraft client, boolean leftClick) {
 		int slot = CombatModeState.getSelectedSpellSlot();
-		CombatSpell spell = CombatSpell.bySlot(slot);
+		CombatSpell spell = CombatSpell.byCharacterAndSlot(ClientCharacterState.get(), slot);
 
 		if (spell == CombatSpell.DOMAIN_EXPANSION && DomainClientState.isLocalDomainActive()) {
 			ClientPlayNetworking.send(new CastCombatSlotPayload(slot, leftClick));

@@ -15,12 +15,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Animation custom 3ème personne :
- * - Sort 1 : orbes Bleue / Rouge à deux mains
- * - Sort 7 : mudra Taishakuten de Gojo (main droite levée devant le visage)
+ * - Sort 1 Gojo : orbes Bleue / Rouge à deux mains
+ * - Sort 7 Gojo : mudra Taishakuten
+ * - Sukuna Lacération : garde de préparation (clic gauche maintenu), double coupure croisée en X, coupure orientée
  */
 @Mixin(HumanoidModel.class)
 public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
-
 	@Shadow @Final public ModelPart rightArm;
 	@Shadow @Final public ModelPart leftArm;
 	@Shadow @Final public ModelPart body;
@@ -44,10 +44,18 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 			return;
 		}
 
+		int sukunaMode = duck.jjkcraft$getSukunaMode();
+		float sukunaHoldBlend = duck.jjkcraft$getSukunaHoldBlend();
+		if (sukunaMode >= 0 || sukunaHoldBlend > 0.02f) {
+			applySukunaThirdPersonPose(avatarState, duck, sukunaMode, sukunaHoldBlend);
+			return;
+		}
+
 		float blend = duck.jjkcraft$getChannelBlend();
 		if (blend <= 0.02f) {
 			return;
 		}
+
 		boolean redMode = duck.jjkcraft$isChannelRed();
 		float age = duck.jjkcraft$getChannelAgeTicks();
 		float pitchRad = avatarState.xRot * ((float) Math.PI / 180.0f) * 0.65f;
@@ -64,5 +72,76 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 		this.rightArm.zRot = Mth.lerp(blend, this.rightArm.zRot, targetZ);
 		this.leftArm.zRot = Mth.lerp(blend, this.leftArm.zRot, -targetZ);
 		this.body.xRot = Mth.lerp(blend, this.body.xRot, redMode ? 0.10f : -0.06f);
+	}
+
+	private void applySukunaThirdPersonPose(
+		AvatarRenderState avatarState,
+		AvatarRenderStateDuck duck,
+		int sukunaMode,
+		float holdBlend
+	) {
+		float pitchRad = avatarState.xRot * ((float) Math.PI / 180.0f) * 0.55f;
+		float roll = duck.jjkcraft$getSukunaRoll();
+
+		if (sukunaMode == 0) {
+			// Double coupure en X : le bras droit trace \\ (haut-droite -> bas-gauche), puis le bras gauche trace /
+			float p = duck.jjkcraft$getSukunaProgress();
+			float env = Mth.sin(p * (float) Math.PI);
+			float p1 = Mth.clamp(p / 0.52f, 0.0f, 1.0f);
+			float s1 = 1.0f - (1.0f - p1) * (1.0f - p1);
+			float p2 = Mth.clamp((p - 0.24f) / 0.68f, 0.0f, 1.0f);
+			float s2 = 1.0f - (1.0f - p2) * (1.0f - p2);
+
+			float rWeight = env * (1.0f - p1 * 0.15f);
+			float lWeight = p2 > 0.0f ? Mth.sin(p2 * (float) Math.PI) : 0.0f;
+
+			// yRot > 0 = main vers la droite du personnage, yRot < 0 = main qui traverse vers la gauche
+			this.rightArm.xRot = Mth.lerp(rWeight, this.rightArm.xRot, Mth.lerp(s1, -2.25f, -0.45f) + pitchRad);
+			this.rightArm.yRot = Mth.lerp(rWeight, this.rightArm.yRot, Mth.lerp(s1, 0.65f, -0.90f));
+			this.rightArm.zRot = Mth.lerp(rWeight, this.rightArm.zRot, Mth.lerp(s1, 0.55f, -0.10f));
+
+			if (lWeight > 0.01f) {
+				this.leftArm.xRot = Mth.lerp(lWeight, this.leftArm.xRot, Mth.lerp(s2, -2.25f, -0.45f) + pitchRad);
+				this.leftArm.yRot = Mth.lerp(lWeight, this.leftArm.yRot, Mth.lerp(s2, -0.65f, 0.90f));
+				this.leftArm.zRot = Mth.lerp(lWeight, this.leftArm.zRot, Mth.lerp(s2, -0.55f, 0.10f));
+			}
+
+			this.body.yRot = Mth.lerp(env, this.body.yRot, Mth.lerp(p, 0.30f, -0.30f));
+			this.body.xRot = Mth.lerp(env, this.body.xRot, 0.14f);
+			return;
+		}
+
+		if (sukunaMode == 1) {
+			// Coupure dans le sens du mouvement de souris : la direction est lue comme un vecteur (dx, dy),
+			// le bras balaie dans ce sens sans jamais se retourner.
+			float p = duck.jjkcraft$getSukunaProgress();
+			float env = Mth.sin(p * (float) Math.PI);
+			float sweep = 1.0f - (1.0f - p) * (1.0f - p);
+			float dx = Mth.cos(roll);
+			float dyUp = -Mth.sin(roll);
+
+			float startX = -1.45f + 0.55f * dyUp;
+			float endX = -1.45f - 0.55f * dyUp;
+			float startY = 0.15f - 0.75f * dx;
+			float endY = 0.15f + 0.75f * dx;
+
+			this.rightArm.xRot = Mth.lerp(env, this.rightArm.xRot, Mth.lerp(sweep, startX, endX) + pitchRad);
+			this.rightArm.yRot = Mth.lerp(env, this.rightArm.yRot, Mth.lerp(sweep, startY, endY));
+			this.rightArm.zRot = Mth.lerp(env, this.rightArm.zRot, 0.20f);
+			this.leftArm.xRot = Mth.lerp(env * 0.65f, this.leftArm.xRot, 0.28f);
+			this.body.yRot = Mth.lerp(env, this.body.yRot, Mth.lerp(sweep, -0.22f * dx, 0.22f * dx));
+			this.body.xRot = Mth.lerp(env, this.body.xRot, 0.14f);
+			return;
+		}
+
+		// Maintien du clic gauche (curseur libre) : bras droit armé, prêt à trancher
+		float age = duck.jjkcraft$getSukunaHoldTicks();
+		float tremor = Mth.sin(age * 0.7f) * 0.03f;
+		this.rightArm.xRot = Mth.lerp(holdBlend, this.rightArm.xRot, -1.52f + pitchRad + tremor);
+		this.rightArm.yRot = Mth.lerp(holdBlend, this.rightArm.yRot, 0.42f);
+		this.rightArm.zRot = Mth.lerp(holdBlend, this.rightArm.zRot, 0.30f);
+		this.leftArm.xRot = Mth.lerp(holdBlend * 0.8f, this.leftArm.xRot, -0.35f);
+		this.leftArm.yRot = Mth.lerp(holdBlend * 0.8f, this.leftArm.yRot, -0.22f);
+		this.body.yRot = Mth.lerp(holdBlend * 0.6f, this.body.yRot, -0.22f);
 	}
 }

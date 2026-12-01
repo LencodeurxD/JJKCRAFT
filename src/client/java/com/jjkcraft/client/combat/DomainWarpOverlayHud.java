@@ -68,5 +68,12 @@ public final class DomainWarpOverlayHud {
 				graphics.fill(coreX, y, coreX + len / 2, y + 1, 0xCCFCE7F3);
 			}
 		}
+
+		// 4. Dans les dernières 0,7 s, l'écran s'embrase de blanc juste avant l'impact
+		float flash = Math.max(0.0f, Math.min(1.0f, (sec - 4.3f) / 0.7f));
+		if (flash > 0.0f) {
+			int alpha = Math.round(flash * flash * 255.0f);
+			graphics.fill(0, 0, w, h, (alpha << 24) | 0xFFFFFF);
+		}
 	}
 }

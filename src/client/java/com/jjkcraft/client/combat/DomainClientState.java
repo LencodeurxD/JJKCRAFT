@@ -17,6 +17,8 @@ public final class DomainClientState {
 	private static float localSignBlend = 0.0f;
 	private static int localSignTicks = 0;
 	private static int localWarpTicks = 0;
+	/** Ticks depuis l'ouverture du Territoire (-1 = pas de titre à afficher). */
+	private static int titleTicks = -1;
 	private static final Map<Integer, RemoteSign> REMOTE_SIGNS = new HashMap<>();
 	private static final Set<Integer> CAPTURED_ENTITY_IDS = new HashSet<>();
 
@@ -48,6 +50,9 @@ public final class DomainClientState {
 				sign.ticks = 0;
 			}
 		}
+		if (payload.phase() == DomainExpansionEntity.PHASE_IMPACT && payload.domainActive()) {
+			titleTicks = 0;
+		}
 		CAPTURED_ENTITY_IDS.clear();
 		List<Integer> ids = payload.capturedEntityIds();
 		if (ids != null) {
@@ -56,6 +61,12 @@ public final class DomainClientState {
 	}
 
 	public static void tick() {
+		if (titleTicks >= 0) {
+			titleTicks++;
+			if (titleTicks > 100) {
+				titleTicks = -1;
+			}
+		}
 		if (localHandSignActive) {
 			localSignBlend = Math.min(1.0f, localSignBlend + 0.18f);
 			localSignTicks++;
@@ -81,6 +92,7 @@ public final class DomainClientState {
 		});
 	}
 
+	public static int getTitleTicks() { return titleTicks; }
 	public static boolean isLocalDomainActive() { return localDomainActive; }
 	public static boolean isWarpTransitionActive() { return localDomainPhase == DomainExpansionEntity.PHASE_WARP_TRANSITION; }
 	public static int getLocalWarpTicks() { return localWarpTicks; }
@@ -98,6 +110,7 @@ public final class DomainClientState {
 		localSignBlend = 0.0f;
 		localSignTicks = 0;
 		localWarpTicks = 0;
+		titleTicks = -1;
 		REMOTE_SIGNS.clear();
 		CAPTURED_ENTITY_IDS.clear();
 	}

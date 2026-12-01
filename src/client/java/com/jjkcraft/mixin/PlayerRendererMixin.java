@@ -1,6 +1,7 @@
 package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.combat.ClientSpellChannelState;
+import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import net.minecraft.client.Minecraft;
@@ -15,7 +16,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AvatarRenderer.class)
 public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & ClientAvatarEntity> {
-
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void jjkcraft$extractChannelState(
 		AvatarlikeEntity entity,
@@ -26,6 +26,7 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		if (!(state instanceof AvatarRenderStateDuck duck)) {
 			return;
 		}
+
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null && entity.getId() == mc.player.getId()) {
 			duck.jjkcraft$setChannelState(
@@ -36,6 +37,13 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 			duck.jjkcraft$setDomainSignState(
 				DomainClientState.getLocalSignBlend(),
 				DomainClientState.getLocalSignTicks() + partialTick
+			);
+			duck.jjkcraft$setSukunaState(
+				ClientSukunaAnimState.getLocalSlashMode(),
+				ClientSukunaAnimState.getLocalSlashProgress(partialTick),
+				ClientSukunaAnimState.getLocalActiveRoll(),
+				ClientSukunaAnimState.getLocalHoldBlend(),
+				ClientSukunaAnimState.getLocalHoldTicks() + partialTick
 			);
 			return;
 		}
@@ -52,6 +60,19 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 			duck.jjkcraft$setDomainSignState(remoteSign.blend, remoteSign.ticks + partialTick);
 		} else {
 			duck.jjkcraft$setDomainSignState(0.0f, 0.0f);
+		}
+
+		ClientSukunaAnimState.RemoteSukunaAnim sukuna = ClientSukunaAnimState.getRemote(entity.getId());
+		if (sukuna != null) {
+			duck.jjkcraft$setSukunaState(
+				sukuna.slashMode,
+				sukuna.getSlashProgress(partialTick),
+				sukuna.getActiveRoll(),
+				sukuna.holdBlend,
+				sukuna.holdTicks + partialTick
+			);
+		} else {
+			duck.jjkcraft$setSukunaState(-1, 0.0f, 0.0f, 0.0f, 0.0f);
 		}
 	}
 }

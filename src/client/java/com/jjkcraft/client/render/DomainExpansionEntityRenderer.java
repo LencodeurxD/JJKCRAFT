@@ -37,6 +37,10 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 	private static final int INFO_FRAMES = 4;
 	private static final int CRACK_FRAMES = 4;
 	private static final int FULL_BRIGHT_LIGHT = 0x00F000F0;
+	// Teintes douces des flux d'information (blanc, bleu glace, rose, menthe, doré) : l'info « de toutes les couleurs » de Gojo
+	private static final int[][] INFO_TINTS = {
+		{255, 255, 255}, {190, 235, 255}, {255, 205, 255}, {200, 255, 245}, {255, 235, 200}
+	};
 
 	public DomainExpansionEntityRenderer(EntityRendererProvider.Context context) {
 		super(context);
@@ -108,6 +112,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 		if (state.phase == DomainExpansionEntity.PHASE_IMPACT || state.phase == DomainExpansionEntity.PHASE_ACTIVE) {
 			renderInnerCosmicSky(poseStack, collector, r - 1.35f, ageSec, 1.0f);
 			renderNebulaLayers(poseStack, collector, r - 1.85f, ageSec, 0.92f);
+			renderVoidFloor(poseStack, collector, r - 1.5f, ageSec, 1.0f);
 			renderWhiteEyeBlackHole(poseStack, collector, camMat, r, state.facingYaw, ageSec, 1.0f);
 			renderInfoStreams(poseStack, collector, r - 2.6f, ageSec, 1.0f);
 			renderCapturedStasisRings(poseStack, collector, state, ageSec);
@@ -119,6 +124,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 			float fade = 1.0f - p;
 			renderInnerCosmicSky(poseStack, collector, r - 1.35f, ageSec, fade * 0.94f);
 			renderNebulaLayers(poseStack, collector, r - 1.85f, ageSec, fade * 0.80f);
+			renderVoidFloor(poseStack, collector, r - 1.5f, ageSec, fade);
 			renderWhiteEyeBlackHole(poseStack, collector, camMat, r, state.facingYaw, ageSec, fade);
 			renderFractureShell(poseStack, collector, r - 1.25f, p);
 		}
@@ -256,7 +262,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 		int frame = Math.floorMod((int) Math.floor(ageSec * 12.0f), BLACK_HOLE_FRAMES);
 		float v0 = frame / (float) BLACK_HOLE_FRAMES;
 		float v1 = (frame + 1) / (float) BLACK_HOLE_FRAMES;
-		float halfSize = domainRadius * 0.50f;
+		float halfSize = domainRadius * 0.50f * (1.0f + 0.025f * Mth.sin(ageSec * 2.2f));
 
 		poseStack.pushPose();
 		poseStack.translate(bx, by, bz);
@@ -275,7 +281,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 	) {
 		int baseFrame = Math.floorMod((int) Math.floor(ageSec * 10.0f), INFO_FRAMES);
 		collector.order(4).submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(INFO_STREAM_TEX), (pose, c) -> {
-			int bandCount = 12;
+			int bandCount = 22;
 			for (int i = 0; i < bandCount; i++) {
 				float cycle = ((ageSec * (0.45f + (i % 3) * 0.14f) + i * 0.27f) % 1.0f + 1.0f) % 1.0f;
 				float y = -maxRadius * 0.20f + (i / (float) bandCount) * maxRadius * 0.85f;
@@ -290,6 +296,8 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 				float v0 = f / (float) INFO_FRAMES;
 				float v1 = (f + 1) / (float) INFO_FRAMES;
 
+				int[] tint = INFO_TINTS[i % INFO_TINTS.length];
+				int tr = tint[0], tg = tint[1], tb = tint[2];
 				int segs = 6;
 				for (int s = 0; s < segs; s++) {
 					float t0 = s / (float) segs;
@@ -299,10 +307,67 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 					float x0 = Mth.cos(a0) * bandR, z0 = Mth.sin(a0) * bandR;
 					float x1 = Mth.cos(a1) * bandR, z1 = Mth.sin(a1) * bandR;
 
-					c.addVertex(pose, x0, y - halfH, z0).setColor(255, 255, 255, a).setUv(t0, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
-					c.addVertex(pose, x1, y - halfH, z1).setColor(255, 255, 255, a).setUv(t1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
-					c.addVertex(pose, x1, y + halfH, z1).setColor(255, 255, 255, a).setUv(t1, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
-					c.addVertex(pose, x0, y + halfH, z0).setColor(255, 255, 255, a).setUv(t0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, x0, y - halfH, z0).setColor(tr, tg, tb, a).setUv(t0, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, x1, y - halfH, z1).setColor(tr, tg, tb, a).setUv(t1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, x1, y + halfH, z1).setColor(tr, tg, tb, a).setUv(t1, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, x0, y + halfH, z0).setColor(tr, tg, tb, a).setUv(t0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+				}
+			}
+		});
+	}
+
+	/** Sol du Vide : disque d'étoiles qui dérive doucement + ondes lumineuses qui partent du centre. */
+	private static void renderVoidFloor(
+		PoseStack poseStack, SubmitNodeCollector collector,
+		float radius, float ageSec, float alphaNorm
+	) {
+		int discAlpha = Math.round(120 * Mth.clamp(alphaNorm, 0.0f, 1.0f));
+		if (discAlpha <= 4) return;
+		final float y = -0.47f;
+		float driftU = (ageSec * 0.015f) % 1.0f;
+		float driftV = (-ageSec * 0.010f) % 1.0f;
+
+		collector.order(1).submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(SKY_STARS_TEX), (pose, c) -> {
+			int rings = 8;
+			int segs = 36;
+			for (int ri = 0; ri < rings; ri++) {
+				float r0 = radius * (ri / (float) rings);
+				float r1 = radius * ((ri + 1) / (float) rings);
+				for (int i = 0; i < segs; i++) {
+					float a0 = (i / (float) segs) * (Mth.PI * 2.0f);
+					float a1 = ((i + 1) / (float) segs) * (Mth.PI * 2.0f);
+					float x00 = Mth.cos(a0) * r0, z00 = Mth.sin(a0) * r0;
+					float x01 = Mth.cos(a0) * r1, z01 = Mth.sin(a0) * r1;
+					float x11 = Mth.cos(a1) * r1, z11 = Mth.sin(a1) * r1;
+					float x10 = Mth.cos(a1) * r0, z10 = Mth.sin(a1) * r0;
+					c.addVertex(pose, x00, y, z00).setColor(150, 200, 255, discAlpha).setUv(x00 * 0.07f + driftU, z00 * 0.07f + driftV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, x01, y, z01).setColor(150, 200, 255, discAlpha).setUv(x01 * 0.07f + driftU, z01 * 0.07f + driftV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, x11, y, z11).setColor(150, 200, 255, discAlpha).setUv(x11 * 0.07f + driftU, z11 * 0.07f + driftV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, x10, y, z10).setColor(150, 200, 255, discAlpha).setUv(x10 * 0.07f + driftU, z10 * 0.07f + driftV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+				}
+			}
+		});
+
+		int frame = Math.floorMod((int) Math.floor(ageSec * 8.0f), INFO_FRAMES);
+		float fv0 = frame / (float) INFO_FRAMES;
+		float fv1 = (frame + 1) / (float) INFO_FRAMES;
+		collector.order(4).submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(INFO_STREAM_TEX), (pose, c) -> {
+			int segs = 48;
+			for (int k = 0; k < 3; k++) {
+				float cycle = (ageSec * 0.28f + k / 3.0f) % 1.0f;
+				float ringR = 1.0f + cycle * (radius - 1.0f);
+				float inner = Math.max(0.1f, ringR - 0.45f);
+				int a = Math.round(210 * (1.0f - cycle) * Mth.clamp(alphaNorm, 0.0f, 1.0f));
+				if (a < 8) continue;
+				for (int i = 0; i < segs; i++) {
+					float a0 = (i / (float) segs) * (Mth.PI * 2.0f);
+					float a1 = ((i + 1) / (float) segs) * (Mth.PI * 2.0f);
+					float u0 = (i / (float) segs) * 6.0f;
+					float u1 = ((i + 1) / (float) segs) * 6.0f;
+					c.addVertex(pose, Mth.cos(a0) * inner, y + 0.012f, Mth.sin(a0) * inner).setColor(190, 235, 255, a).setUv(u0, fv1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, Mth.cos(a0) * ringR, y + 0.012f, Mth.sin(a0) * ringR).setColor(255, 255, 255, a).setUv(u0, fv0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, Mth.cos(a1) * ringR, y + 0.012f, Mth.sin(a1) * ringR).setColor(255, 255, 255, a).setUv(u1, fv0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
+					c.addVertex(pose, Mth.cos(a1) * inner, y + 0.012f, Mth.sin(a1) * inner).setColor(190, 235, 255, a).setUv(u1, fv1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT_LIGHT).setNormal(pose, 0, 1, 0);
 				}
 			}
 		});

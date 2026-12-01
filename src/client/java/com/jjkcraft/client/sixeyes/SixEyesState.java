@@ -1,5 +1,7 @@
 package com.jjkcraft.client.sixeyes;
 
+import com.jjkcraft.client.character.ClientCharacterState;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
@@ -78,7 +80,7 @@ public final class SixEyesState {
 
 	/** Pouvoir de base : toujours actif. Point d'entrée unique si on veut un jour le conditionner. */
 	public static boolean isEnabled() {
-		return true;
+		return ClientCharacterState.hasSixEyes();
 	}
 
 	/** La créature que le joueur regarde, ou null. */

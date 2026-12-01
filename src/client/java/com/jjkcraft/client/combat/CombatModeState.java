@@ -1,5 +1,6 @@
 package com.jjkcraft.client.combat;
 
+import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.spell.CombatSpell;
 
 public final class CombatModeState {
@@ -99,7 +100,7 @@ public final class CombatModeState {
 			return false;
 		}
 		slotFlashTicks[slotIndex] = FLASH_DURATION_TICKS;
-		CombatSpell spell = CombatSpell.bySlot(slotIndex);
+		CombatSpell spell = CombatSpell.byCharacterAndSlot(ClientCharacterState.get(), slotIndex);
 		if (spell != null && !spell.isChanneled()) {
 			int cooldown = spell.cooldownTicks(leftClick);
 			slotCooldownTicks[slotIndex] = cooldown;
@@ -113,7 +114,7 @@ public final class CombatModeState {
 		if (slotIndex < 0 || slotIndex >= SLOT_COUNT) {
 			return;
 		}
-		CombatSpell spell = CombatSpell.bySlot(slotIndex);
+		CombatSpell spell = CombatSpell.byCharacterAndSlot(ClientCharacterState.get(), slotIndex);
 		if (spell != null && (spell.isRightClickChanneled() || spell.isChanneled())) {
 			int cooldown = spell.cooldownTicks(leftClick);
 			slotCooldownTicks[slotIndex] = cooldown;

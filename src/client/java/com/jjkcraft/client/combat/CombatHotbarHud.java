@@ -1,6 +1,7 @@
 package com.jjkcraft.client.combat;
 
 import com.jjkcraft.JjkcraftMod;
+import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.spell.CombatSpell;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -68,7 +69,7 @@ public final class CombatHotbarHud {
 		for (int i = 0; i < CombatModeState.SLOT_COUNT; i++) {
 			int slotX = x + 3 + i * 20;
 			int slotY = y + 3;
-			CombatSpell spell = CombatSpell.bySlot(i);
+			CombatSpell spell = CombatSpell.byCharacterAndSlot(ClientCharacterState.get(), i);
 			if (spell != null) {
 				graphics.blit(
 					RenderPipelines.GUI_TEXTURED,
@@ -114,7 +115,7 @@ public final class CombatHotbarHud {
 			graphics.text(mc.font, keyLabel, slotX + 1, slotY + 1, textColor, true);
 		}
 
-		CombatSpell activeSpell = CombatSpell.bySlot(selected);
+		CombatSpell activeSpell = CombatSpell.byCharacterAndSlot(ClientCharacterState.get(), selected);
 		Component label = activeSpell != null
 			? Component.translatable(activeSpell.translationKey())
 			: Component.translatable("hud.jjkcraft.combat_mode");

@@ -34,6 +34,8 @@ public final class ImpactFrameHud {
 			DomainWarpOverlayHud.render(graphics, deltaTracker);
 			return;
 		}
+		DomainVictimOverlayHud.render(graphics, deltaTracker);
+		DomainTitleHud.render(graphics, deltaTracker);
 		if (!ImpactFrameState.isActive()) {
 			return;
 		}
