@@ -8,6 +8,7 @@
     "EntitySixEyesOutlineMixin",
     "HumanoidModelMixin",
     "ItemInHandRendererMixin",
+    "LivingEntityRendererCaptureMixin",
     "MinecraftHotbarInputMixin",
     "ModelPartAccessor",
     "MouseHandlerScrollMixin",
