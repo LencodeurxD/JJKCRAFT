@@ -8,8 +8,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Paquet C2S pour le premier pouvoir de Sukuna (Lacération / Dismantle).
- * mode 0 = coupure en X devant le joueur (clic droit)
- * mode 1 = coupure projetée à 100 blocs/s selon la position et le sens du mouvement rapide de la souris (clic gauche maintenu)
+ * mode 0 = double coupure en X devant le joueur (clic droit, sans projection)
+ * mode 1 = coupure orientée projetée à 200 blocs/s (clic gauche maintenu)
  */
 public record SukunaSlashPayload(int mode, float ndcX, float ndcY, float rollAngle) implements CustomPacketPayload {
 	public static final Type<SukunaSlashPayload> TYPE =

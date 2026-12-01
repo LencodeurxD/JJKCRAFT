@@ -22,9 +22,9 @@ import java.util.List;
 
 /**
  * Premier pouvoir de Sukuna — Lacération (Dismantle).
- * - Clic droit (toujours) : 2 coupures en X animées devant le joueur (5 dégâts).
- * - Clic gauche maintenu (curseur libre) + mouvement rapide de la souris : coupure projetée à 100 blocs/s,
- *   à l'endroit du curseur et dans le sens du mouvement.
+ * - Clic droit (toujours) : 2 coupures en X animées devant le joueur (5 dégâts), sans projection.
+ * - Clic gauche maintenu (curseur libre) + mouvement rapide de la souris : coupure projetée à 200 blocs/s (200 blocs max),
+ *   coupant jusqu'à 5 blocs avant entaille d'arrêt ou entaille > 100 blocs.
  * - Synchronise les animations 1ère/3ème personne via SukunaAnimPayload.
  */
 public final class SukunaSlashManager {
@@ -34,7 +34,6 @@ public final class SukunaSlashManager {
 		ServerLevel level = player.level();
 		Vec3 look = player.getLookAngle().normalize();
 		Vec3 center = player.getEyePosition().add(look.scale(2.3));
-
 		float[] angles = { (float) (Math.PI * 0.25), (float) (-Math.PI * 0.25) };
 		int[] delays = { 0, 2 };
 		for (int i = 0; i < angles.length; i++) {
@@ -43,7 +42,6 @@ public final class SukunaSlashManager {
 			slash.configure(player, SukunaSlashEntity.MODE_CROSS_X, look, angles[i], delays[i]);
 			level.addFreshEntity(slash);
 		}
-
 		level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0f, 1.35f);
 		broadcastAnim(player, SukunaAnimPayload.MODE_CROSS_X, 0.0f, false);
 
@@ -72,7 +70,7 @@ public final class SukunaSlashManager {
 		float clampedX = Mth.clamp(ndcX, -0.95f, 0.95f);
 		float clampedY = Mth.clamp(ndcY, -0.95f, 0.95f);
 		Vec3 spawnPos = player.getEyePosition()
-			.add(fwd.scale(1.8))
+			.add(fwd.scale(1.35))
 			.add(camRight.scale(clampedX * 1.65))
 			.add(camUp.scale(clampedY * 1.05));
 
@@ -80,7 +78,6 @@ public final class SukunaSlashManager {
 		slash.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
 		slash.configure(player, SukunaSlashEntity.MODE_PROJECTILE, fwd, rollAngle, 0);
 		level.addFreshEntity(slash);
-
 		level.playSound(null, spawnPos.x, spawnPos.y, spawnPos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0f, 1.6f);
 		broadcastAnim(player, SukunaAnimPayload.MODE_PROJECTILE, rollAngle, false);
 	}
@@ -108,14 +105,12 @@ public final class SukunaSlashManager {
 		DamageSource source = attacker != null
 			? level.damageSources().playerAttack(attacker)
 			: level.damageSources().magic();
-
 		boolean wouldKill = (target.getHealth() - damage) <= 0.0f;
 		if (wouldKill && !(target instanceof ServerPlayer)) {
 			spawnSeveredCorpse(level, target);
 			target.discard();
 			return;
 		}
-
 		target.hurtServer(level, source, damage);
 		if (target.isDeadOrDying() && !(target instanceof ServerPlayer)) {
 			spawnSeveredCorpse(level, target);

@@ -9,7 +9,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 
 public final class ModEntityTypes {
-
 	public static final ResourceKey<EntityType<?>> BLUE_ORB_KEY = ResourceKey.create(
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("blueorb")
@@ -24,6 +23,8 @@ public final class ModEntityTypes {
 	);
 	public static final ResourceKey<EntityType<?>> SUKUNA_SLASH_KEY = ResourceKey.create(Registries.ENTITY_TYPE, JjkcraftMod.id("sukuna_slash"));
 	public static final ResourceKey<EntityType<?>> SEVERED_CORPSE_KEY = ResourceKey.create(Registries.ENTITY_TYPE, JjkcraftMod.id("severed_corpse"));
+	public static final ResourceKey<EntityType<?>> SLICED_BLOCK_KEY = ResourceKey.create(Registries.ENTITY_TYPE, JjkcraftMod.id("sliced_block"));
+	public static final ResourceKey<EntityType<?>> GASHED_BLOCK_KEY = ResourceKey.create(Registries.ENTITY_TYPE, JjkcraftMod.id("gashed_block"));
 	public static final ResourceKey<EntityType<?>> DOMAIN_EXPANSION_KEY = ResourceKey.create(
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("domain_expansion")
@@ -83,6 +84,7 @@ public final class ModEntityTypes {
 			.updateInterval(1)
 			.build(SUKUNA_SLASH_KEY)
 	);
+
 	public static final EntityType<SeveredCorpseEntity> SEVERED_CORPSE = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
 		SEVERED_CORPSE_KEY,
@@ -92,6 +94,28 @@ public final class ModEntityTypes {
 			.clientTrackingRange(16)
 			.updateInterval(1)
 			.build(SEVERED_CORPSE_KEY)
+	);
+
+	public static final EntityType<SlicedBlockEntity> SLICED_BLOCK = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		SLICED_BLOCK_KEY,
+		EntityType.Builder.<SlicedBlockEntity>of(SlicedBlockEntity::new, MobCategory.MISC)
+			.sized(1.0f, 1.0f)
+			.fireImmune()
+			.clientTrackingRange(24)
+			.updateInterval(1)
+			.build(SLICED_BLOCK_KEY)
+	);
+
+	public static final EntityType<GashedBlockEntity> GASHED_BLOCK = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		GASHED_BLOCK_KEY,
+		EntityType.Builder.<GashedBlockEntity>of(GashedBlockEntity::new, MobCategory.MISC)
+			.sized(1.0f, 1.0f)
+			.fireImmune()
+			.clientTrackingRange(24)
+			.updateInterval(1)
+			.build(GASHED_BLOCK_KEY)
 	);
 
 	private ModEntityTypes() {
