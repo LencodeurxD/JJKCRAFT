@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -63,6 +64,18 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 		}
 	}
 
+	private static final class BatchedPiece {
+		final PolyPiece piece;
+		final Matrix4f transform;
+		final float cutFlash;
+
+		BatchedPiece(PolyPiece piece, Matrix4f transform, float cutFlash) {
+			this.piece = piece;
+			this.transform = transform;
+			this.cutFlash = cutFlash;
+		}
+	}
+
 	private static final Map<String, List<PolyPiece>> MESH_CACHE = Collections.synchronizedMap(
 		new LinkedHashMap<>(256, 0.75f, true) {
 			@Override
@@ -89,6 +102,7 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 		state.cutsEncoded = entity.getCutsEncoded();
 		state.ageTicks = entity.getAgeTicks() + partialTick;
 		state.airborne = !entity.onGround();
+		state.domainStyle = entity.isDomainStyle();
 		BlockPos lightPos = BlockPos.containing(entity.getX(), entity.getY() + 0.5, entity.getZ());
 		state.worldLightCoords = sampleWorldLight(entity.level(), lightPos);
 	}
@@ -118,7 +132,6 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 		if (state.blockState.isAir() || state.cutsEncoded.isEmpty()) {
 			return;
 		}
-
 		List<PolyPiece> pieces = getOrBuildPieces(state.cutsEncoded);
 		if (pieces.isEmpty()) {
 			return;
@@ -128,59 +141,74 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 		int biomeTint = (tex.tintTop() || tex.tintAll()) ? BlockTextureResolver.getTintColor(state.blockState, state.blockPos) : 0xFFFFFF;
 		int fallbackTint = tex.fallbackRgb();
 
-		float tremble = state.ageTicks > 84.0f
-			? 0.016f * Mth.sin(state.ageTicks * 2.1f)
-			: 0.0f;
+		float tremble = state.domainStyle
+			? 0.024f * Mth.sin(state.ageTicks * 3.1f)
+			: (state.ageTicks > 84.0f ? 0.016f * Mth.sin(state.ageTicks * 2.1f) : 0.0f);
 
-		poseStack.pushPose();
-		poseStack.translate(tremble, 0.5f, tremble * 0.7f);
-
+		List<BatchedPiece> batched = new ArrayList<>(pieces.size());
 		for (int pIdx = 0; pIdx < pieces.size(); pIdx++) {
 			PolyPiece piece = pieces.get(pIdx);
 			Vec3 totalOffset = Vec3.ZERO;
 			Vec3 tiltNormal = Vec3.ZERO;
 			float tiltStrength = 0.0f;
+			int newestCutTick = -100;
 
 			for (int s = 0; s < piece.splits.size(); s++) {
 				SplitStep step = piece.splits.get(s);
+				if (step.cutTick > newestCutTick) {
+					newestCutTick = step.cutTick;
+				}
 				float dt = Math.max(0.0f, state.ageTicks - step.cutTick);
-				float prog = Mth.clamp(dt / 6.0f, 0.0f, 1.0f);
+				float prog = Mth.clamp(dt / (state.domainStyle ? 4.5f : 6.0f), 0.0f, 1.0f);
 				prog = 1.0f - (1.0f - prog) * (1.0f - prog) * (1.0f - prog);
-				float dist = s == 0 ? 0.13f : 0.075f;
+				float dist = state.domainStyle
+					? (s == 0 ? 0.34f : 0.22f)
+					: (s == 0 ? 0.13f : 0.075f);
 				totalOffset = totalOffset.add(step.dir.scale(dist * prog));
 				tiltNormal = tiltNormal.add(step.dir.scale(prog));
 				tiltStrength += prog;
 			}
 
-			poseStack.pushPose();
-			poseStack.translate((float) totalOffset.x, (float) totalOffset.y, (float) totalOffset.z);
+			Matrix4f mat = new Matrix4f().translate((float) totalOffset.x, (float) totalOffset.y, (float) totalOffset.z);
 			if (tiltNormal.lengthSqr() > 1.0e-4) {
 				Vec3 n = tiltNormal.normalize();
 				Vec3 upRef = Math.abs(n.y) > 0.9 ? new Vec3(0.0, 0.0, 1.0) : new Vec3(0.0, 1.0, 0.0);
 				Vec3 axis = n.cross(upRef);
 				if (axis.lengthSqr() > 1.0e-4) {
 					axis = axis.normalize();
-					float extraTilt = state.airborne ? 0.10f * Mth.clamp(state.ageTicks / 12.0f, 0.0f, 1.0f) : 0.0f;
-					float angle = Mth.clamp(tiltStrength * 0.09f + extraTilt, 0.0f, 0.30f);
-					poseStack.mulPose(new Matrix4f().rotate(angle, (float) axis.x, (float) axis.y, (float) axis.z));
+					float angle;
+					if (state.domainStyle) {
+						float spin = 0.22f * Mth.clamp(state.ageTicks / 10.0f, 0.0f, 1.0f);
+						angle = Mth.clamp(tiltStrength * 0.36f + spin, 0.0f, 1.15f);
+					} else {
+						float extraTilt = state.airborne ? 0.10f * Mth.clamp(state.ageTicks / 12.0f, 0.0f, 1.0f) : 0.0f;
+						angle = Mth.clamp(tiltStrength * 0.09f + extraTilt, 0.0f, 0.30f);
+					}
+					mat.rotate(angle, (float) axis.x, (float) axis.y, (float) axis.z);
 				}
 			}
 
-			emitFacesByKind(poseStack, collector, piece, FACE_TOP, tex.topTex(), (tex.tintTop() || tex.tintAll()) ? biomeTint : 0xFFFFFF, fallbackTint, state.worldLightCoords, 0);
-			emitFacesByKind(poseStack, collector, piece, FACE_BOTTOM, tex.bottomTex(), tex.tintAll() ? biomeTint : 0xFFFFFF, fallbackTint, state.worldLightCoords, 1);
-			emitFacesByKind(poseStack, collector, piece, FACE_SIDE, tex.sideTex(), tex.tintAll() ? biomeTint : 0xFFFFFF, fallbackTint, state.worldLightCoords, 2);
-			emitFacesByKind(poseStack, collector, piece, FACE_CUT, tex.cutTex(), tex.tintAll() ? biomeTint : 0xFFFFFF, fallbackTint, state.worldLightCoords, 3);
-
-			poseStack.popPose();
+			float cutFlash = state.domainStyle
+				? Mth.clamp(1.0f - (state.ageTicks - newestCutTick) / 6.0f, 0.0f, 1.0f)
+				: 0.0f;
+			batched.add(new BatchedPiece(piece, mat, cutFlash));
 		}
+
+		poseStack.pushPose();
+		poseStack.translate(tremble, 0.5f, tremble * 0.7f);
+
+		emitBatchedKind(poseStack, collector, batched, FACE_TOP, tex.topTex(), (tex.tintTop() || tex.tintAll()) ? biomeTint : 0xFFFFFF, fallbackTint, state.worldLightCoords, 0);
+		emitBatchedKind(poseStack, collector, batched, FACE_BOTTOM, tex.bottomTex(), tex.tintAll() ? biomeTint : 0xFFFFFF, fallbackTint, state.worldLightCoords, 1);
+		emitBatchedKind(poseStack, collector, batched, FACE_SIDE, tex.sideTex(), tex.tintAll() ? biomeTint : 0xFFFFFF, fallbackTint, state.worldLightCoords, 2);
+		emitBatchedKind(poseStack, collector, batched, FACE_CUT, tex.cutTex(), tex.tintAll() ? biomeTint : 0xFFFFFF, fallbackTint, state.worldLightCoords, 3);
 
 		poseStack.popPose();
 	}
 
-	private static void emitFacesByKind(
+	private static void emitBatchedKind(
 		PoseStack poseStack,
 		SubmitNodeCollector collector,
-		PolyPiece piece,
+		List<BatchedPiece> batched,
 		int kind,
 		Identifier texture,
 		int tintRgb,
@@ -188,29 +216,50 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 		int lightCoords,
 		int order
 	) {
-		List<PolyFace> matching = new ArrayList<>();
-		for (PolyFace face : piece.faces) {
-			if (face.kind == kind && face.verts.size() >= 3) {
-				matching.add(face);
+		boolean any = false;
+		for (BatchedPiece bp : batched) {
+			for (PolyFace f : bp.piece.faces) {
+				if (f.kind == kind && f.verts.size() >= 3) {
+					any = true;
+					break;
+				}
 			}
+			if (any) break;
 		}
-		if (matching.isEmpty()) {
+		if (!any) {
 			return;
 		}
 
 		boolean isWhiteFallback = texture.equals(BlockTextureResolver.WHITE_PIXEL);
 		int effectiveRgb = isWhiteFallback ? fallbackRgb : tintRgb;
-
 		collector.order(order).submitCustomGeometry(
 			poseStack,
 			RenderTypes.entityTranslucent(texture),
 			(pose, consumer) -> {
-				for (PolyFace face : matching) {
-					float shade = computeFaceShade(face.normal, face.kind == FACE_CUT);
-					int r = Math.round(((effectiveRgb >> 16) & 0xFF) * shade);
-					int g = Math.round(((effectiveRgb >> 8) & 0xFF) * shade);
-					int b = Math.round((effectiveRgb & 0xFF) * shade);
-					emitPolygon(pose, consumer, face, r, g, b, 255, lightCoords);
+				Vector3f tv = new Vector3f();
+				Vector3f tn = new Vector3f();
+				for (BatchedPiece bp : batched) {
+					for (PolyFace face : bp.piece.faces) {
+						if (face.kind != kind || face.verts.size() < 3) {
+							continue;
+						}
+						float shade = computeFaceShade(face.normal, face.kind == FACE_CUT);
+						int baseR = Math.round(((effectiveRgb >> 16) & 0xFF) * shade);
+						int baseG = Math.round(((effectiveRgb >> 8) & 0xFF) * shade);
+						int baseB = Math.round((effectiveRgb & 0xFF) * shade);
+						int r = baseR;
+						int g = baseG;
+						int b = baseB;
+						int light = lightCoords;
+						if (kind == FACE_CUT && bp.cutFlash > 0.01f) {
+							float fl = bp.cutFlash;
+							r = Mth.clamp(Math.round(Mth.lerp(fl, (float) baseR, 235.0f)), 0, 255);
+							g = Mth.clamp(Math.round(Mth.lerp(fl, (float) baseG, 36.0f)), 0, 255);
+							b = Mth.clamp(Math.round(Mth.lerp(fl, (float) baseB, 48.0f)), 0, 255);
+							light = 0x00F000F0;
+						}
+						emitPolygonTransformed(pose, consumer, bp.transform, face, r, g, b, 255, light, tv, tn);
+					}
 				}
 			}
 		);
@@ -230,12 +279,15 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 		return isCut ? base * 0.84f : base;
 	}
 
-	private static void emitPolygon(
+	private static void emitPolygonTransformed(
 		PoseStack.Pose pose,
 		VertexConsumer consumer,
+		Matrix4f pieceMat,
 		PolyFace face,
 		int r, int g, int b, int a,
-		int lightCoords
+		int lightCoords,
+		Vector3f tv,
+		Vector3f tn
 	) {
 		Vec3 n = face.normal;
 		Vec3 uAxis;
@@ -249,35 +301,45 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 			vAxis = n.cross(uAxis).normalize();
 		}
 
+		tn.set((float) n.x, (float) n.y, (float) n.z);
+		pieceMat.transformDirection(tn);
+		if (tn.lengthSquared() > 1.0e-6f) {
+			tn.normalize();
+		}
+
 		Vec3 v0 = face.verts.get(0);
 		for (int i = 1; i + 1 < face.verts.size(); i++) {
 			Vec3 v1 = face.verts.get(i);
 			Vec3 v2 = face.verts.get(i + 1);
-			emitVertex(pose, consumer, v0, uAxis, vAxis, n, r, g, b, a, lightCoords);
-			emitVertex(pose, consumer, v1, uAxis, vAxis, n, r, g, b, a, lightCoords);
-			emitVertex(pose, consumer, v2, uAxis, vAxis, n, r, g, b, a, lightCoords);
-			emitVertex(pose, consumer, v2, uAxis, vAxis, n, r, g, b, a, lightCoords);
+			emitVertexTransformed(pose, consumer, pieceMat, v0, uAxis, vAxis, tn, r, g, b, a, lightCoords, tv);
+			emitVertexTransformed(pose, consumer, pieceMat, v1, uAxis, vAxis, tn, r, g, b, a, lightCoords, tv);
+			emitVertexTransformed(pose, consumer, pieceMat, v2, uAxis, vAxis, tn, r, g, b, a, lightCoords, tv);
+			emitVertexTransformed(pose, consumer, pieceMat, v2, uAxis, vAxis, tn, r, g, b, a, lightCoords, tv);
 		}
 	}
 
-	private static void emitVertex(
+	private static void emitVertexTransformed(
 		PoseStack.Pose pose,
 		VertexConsumer consumer,
-		Vec3 pos,
+		Matrix4f pieceMat,
+		Vec3 localPos,
 		Vec3 uAxis,
 		Vec3 vAxis,
-		Vec3 n,
+		Vector3f tn,
 		int r, int g, int b, int a,
-		int lightCoords
+		int lightCoords,
+		Vector3f tv
 	) {
-		float u = Mth.clamp((float) pos.dot(uAxis) + 0.5f, 0.001f, 0.999f);
-		float v = Mth.clamp(0.5f - (float) pos.dot(vAxis), 0.001f, 0.999f);
-		consumer.addVertex(pose, (float) pos.x, (float) pos.y, (float) pos.z)
+		float u = Mth.clamp((float) localPos.dot(uAxis) + 0.5f, 0.001f, 0.999f);
+		float v = Mth.clamp(0.5f - (float) localPos.dot(vAxis), 0.001f, 0.999f);
+		tv.set((float) localPos.x, (float) localPos.y, (float) localPos.z);
+		pieceMat.transformPosition(tv);
+		consumer.addVertex(pose, tv.x, tv.y, tv.z)
 			.setColor(r, g, b, a)
 			.setUv(u, v)
 			.setOverlay(OverlayTexture.NO_OVERLAY)
 			.setLight(lightCoords)
-			.setNormal(pose, (float) n.x, (float) n.y, (float) n.z);
+			.setNormal(pose, tn.x, tn.y, tn.z);
 	}
 
 	private static List<PolyPiece> getOrBuildPieces(String encoded) {
@@ -285,11 +347,9 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 		if (cached != null) {
 			return cached;
 		}
-
 		List<SlicedBlockEntity.CutPlane> cuts = SlicedBlockEntity.parseCuts(encoded);
 		List<PolyPiece> pieces = new ArrayList<>();
 		pieces.add(createUnitCubePiece());
-
 		for (SlicedBlockEntity.CutPlane cut : cuts) {
 			Vec3 n = new Vec3(cut.nx(), cut.ny(), cut.nz());
 			if (n.lengthSqr() < 1.0e-6) {
@@ -302,7 +362,6 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 			}
 			pieces = nextPieces;
 		}
-
 		MESH_CACHE.put(encoded, pieces);
 		return pieces;
 	}
@@ -335,7 +394,6 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 			List<Vec3> capBack = sortConvexPolygon(uniqueCap, n);
 			List<Vec3> capFront = new ArrayList<>(capBack);
 			Collections.reverse(capFront);
-
 			frontFaces.add(new PolyFace(capFront, n.scale(-1.0), FACE_CUT));
 			backFaces.add(new PolyFace(capBack, n, FACE_CUT));
 
@@ -364,16 +422,13 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 		if (count < 3) {
 			return result;
 		}
-
 		for (int i = 0; i < count; i++) {
 			Vec3 a = verts.get(i);
 			Vec3 b = verts.get((i + 1) % count);
 			double da = n.dot(a) - d;
 			double db = n.dot(b) - d;
-
 			boolean aIn = keepFront ? (da >= -eps) : (da <= eps);
 			boolean bIn = keepFront ? (db >= -eps) : (db <= eps);
-
 			if (Math.abs(da) <= eps) {
 				capPoints.add(a);
 			}
@@ -390,7 +445,6 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 				capPoints.add(b);
 			}
 		}
-
 		if (result.size() >= 2 && result.get(0).distanceToSqr(result.get(result.size() - 1)) < 1.0e-8) {
 			result.remove(result.size() - 1);
 		}
@@ -427,18 +481,15 @@ public class SlicedBlockEntityRenderer extends EntityRenderer<SlicedBlockEntity,
 			centroid = centroid.add(p);
 		}
 		centroid = centroid.scale(1.0 / pts.size());
-
 		Vec3 upRef = Math.abs(normal.y) > 0.9 ? new Vec3(0.0, 0.0, 1.0) : new Vec3(0.0, 1.0, 0.0);
 		Vec3 b1 = upRef.cross(normal).normalize();
 		Vec3 b2 = normal.cross(b1).normalize();
-
 		final Vec3 center = centroid;
 		List<Vec3> sorted = new ArrayList<>(pts);
 		sorted.sort(Comparator.comparingDouble(p -> {
 			Vec3 rel = p.subtract(center);
 			return Math.atan2(rel.dot(b2), rel.dot(b1));
 		}));
-
 		if (sorted.size() >= 3) {
 			Vec3 e1 = sorted.get(1).subtract(sorted.get(0));
 			Vec3 e2 = sorted.get(2).subtract(sorted.get(0));

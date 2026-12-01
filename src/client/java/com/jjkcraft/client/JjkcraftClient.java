@@ -3,24 +3,26 @@ package com.jjkcraft.client;
 import com.jjkcraft.JjkcraftMod;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.character.ClientCharacterState;
-import com.jjkcraft.client.combat.ClientSukunaAnimState;
-import com.jjkcraft.client.combat.SukunaDragState;
-import com.jjkcraft.client.render.GashedBlockEntityRenderer;
-import com.jjkcraft.client.render.SeveredCorpseEntityRenderer;
-import com.jjkcraft.client.render.SlicedBlockEntityRenderer;
-import com.jjkcraft.client.render.SukunaSlashEntityRenderer;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
+import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.CombatHotbarHud;
 import com.jjkcraft.client.combat.CombatModeState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.ImpactFrameHud;
 import com.jjkcraft.client.combat.ImpactFrameState;
 import com.jjkcraft.client.combat.MugenClientState;
+import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
 import com.jjkcraft.client.render.DomainExpansionEntityRenderer;
+import com.jjkcraft.client.render.GashedBlockEntityRenderer;
 import com.jjkcraft.client.render.HandOrbRenderLayer;
 import com.jjkcraft.client.render.HollowPurpleEntityRenderer;
+import com.jjkcraft.client.render.MalevolentShrineEntityRenderer;
 import com.jjkcraft.client.render.RedOrbEntityRenderer;
+import com.jjkcraft.client.render.SeveredCorpseEntityRenderer;
+import com.jjkcraft.client.render.SlicedBlockEntityRenderer;
+import com.jjkcraft.client.render.SukunaDomainSlashEntityRenderer;
+import com.jjkcraft.client.render.SukunaSlashEntityRenderer;
 import com.jjkcraft.client.sixeyes.SixEyesHud;
 import com.jjkcraft.client.sixeyes.SixEyesState;
 import com.jjkcraft.entity.BlueOrbEntity;
@@ -55,7 +57,10 @@ import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.player.Inventory;
@@ -63,7 +68,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
 public class JjkcraftClient implements ClientModInitializer {
-
+	private static final DustParticleOptions DOMAIN_BLACK_DUST = new DustParticleOptions(0x09090D, 1.9f);
+	private static final DustParticleOptions DOMAIN_CRIMSON_DUST = new DustParticleOptions(0xB91C1C, 1.5f);
 	public static final KeyMapping.Category JJK_CATEGORY =
 		KeyMapping.Category.register(JjkcraftMod.id("combat"));
 
@@ -71,15 +77,12 @@ public class JjkcraftClient implements ClientModInitializer {
 	private static boolean giantBlueHolding = false;
 	private static boolean giantBlueWaitRelease = false;
 	private static int giantBlueHoldTicks = 0;
-
 	private static boolean purpleSentLeft = false;
 	private static boolean purpleSentRight = false;
 	private static boolean purpleFusionStarted = false;
 	private static int purpleFusionTicks = 0;
-
 	private static final int HOLD_HEARTBEAT_PERIOD_TICKS = 4;
 	private static int holdHeartbeatTicks = 0;
-
 	private static boolean leftArmed = false;
 	private static boolean rightArmed = false;
 	private static int lastHoldSlot = -1;
@@ -135,6 +138,8 @@ public class JjkcraftClient implements ClientModInitializer {
 		EntityRenderers.register(ModEntityTypes.SEVERED_CORPSE, SeveredCorpseEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.SLICED_BLOCK, SlicedBlockEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.GASHED_BLOCK, GashedBlockEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.MALEVOLENT_SHRINE, MalevolentShrineEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.SUKUNA_DOMAIN_SLASH, SukunaDomainSlashEntityRenderer::new);
 
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {
@@ -207,7 +212,10 @@ public class JjkcraftClient implements ClientModInitializer {
 				boolean wasActive = DomainClientState.isLocalDomainActive();
 				DomainClientState.onPayload(payload);
 				if (DomainClientState.isLocalDomainActive() && !wasActive && context.client().player != null) {
-					context.client().player.sendOverlayMessage(Component.translatable("hud.jjkcraft.domain_active"));
+					String key = DomainClientState.isLocalSukunaDomain()
+						? "hud.jjkcraft.sukuna_domain_active"
+						: "hud.jjkcraft.domain_active";
+					context.client().player.sendOverlayMessage(Component.translatable(key));
 				}
 			})
 		);
@@ -217,7 +225,6 @@ public class JjkcraftClient implements ClientModInitializer {
 			JjkcraftMod.id("six_eyes"),
 			SixEyesHud::render
 		);
-
 		HudElementRegistry.attachElementAfter(
 			VanillaHudElements.MISC_OVERLAYS,
 			JjkcraftMod.id("impact_frame"),
@@ -242,7 +249,6 @@ public class JjkcraftClient implements ClientModInitializer {
 					forceStopAllHolds();
 				}
 			}
-
 			if (client.player == null || client.player.isSpectator() || !CombatModeState.isCombatModeActive()
 					|| !ClientCharacterState.hasCombatPowers() || !client.player.isAlive() || !client.isWindowActive()) {
 				if (CombatModeState.isCombatModeActive() && !ClientCharacterState.hasCombatPowers()) {
@@ -295,7 +301,6 @@ public class JjkcraftClient implements ClientModInitializer {
 
 			int slot = CombatModeState.getSelectedSpellSlot();
 			CombatSpell selectedSpell = CombatSpell.byCharacterAndSlot(ClientCharacterState.get(), slot);
-
 			int leftClicks = 0;
 			while (client.options.keyAttack.consumeClick()) {
 				leftClicks++;
@@ -310,7 +315,6 @@ public class JjkcraftClient implements ClientModInitializer {
 				leftArmed = false;
 				rightArmed = false;
 			}
-
 			boolean leftDown = client.mouseHandler.isLeftPressed() || client.options.keyAttack.isDown();
 			boolean rightDown = client.mouseHandler.isRightPressed() || client.options.keyUse.isDown();
 			if (leftClicks > 0) {
@@ -338,6 +342,7 @@ public class JjkcraftClient implements ClientModInitializer {
 				return;
 			}
 			SukunaDragState.tick(client, false, 0);
+
 			if (selectedSpell == CombatSpell.HOLLOW_PURPLE) {
 				ClientSpellChannelState.stopLocal();
 				stopGiantBlueHold(true);
@@ -358,9 +363,11 @@ public class JjkcraftClient implements ClientModInitializer {
 					);
 					return;
 				}
+
 				if (purpleFusionStarted && (holdingLeft || holdingRight)) {
 					purpleFusionTicks++;
 				}
+
 				if (holdingLeft != purpleSentLeft || holdingRight != purpleSentRight) {
 					purpleSentLeft = holdingLeft;
 					purpleSentRight = holdingRight;
@@ -488,6 +495,12 @@ public class JjkcraftClient implements ClientModInitializer {
 			CombatModeState.tick();
 			ClientSukunaAnimState.tick();
 			DomainClientState.tick();
+			if (DomainClientState.isAnySukunaDomainActive()
+					&& client.gui.screen() == null
+					&& client.level != null
+					&& client.player != null) {
+				spawnLocalSukunaDomainParticles(client);
+			}
 			while (toggleCombatKey.consumeClick()) {
 				if (!ClientCharacterState.hasCombatPowers()) {
 					CombatModeState.setCombatModeActive(false);
@@ -507,6 +520,42 @@ public class JjkcraftClient implements ClientModInitializer {
 		});
 	}
 
+	private static void spawnLocalSukunaDomainParticles(Minecraft client) {
+		Level level = client.level;
+		Player player = client.player;
+		if (level == null || player == null) {
+			return;
+		}
+		RandomSource rng = level.getRandom();
+		double px = player.getX();
+		double py = player.getY();
+		double pz = player.getZ();
+		for (int i = 0; i < 14; i++) {
+			double dx = (rng.nextDouble() - 0.5) * 60.0;
+			double dy = -1.0 + rng.nextDouble() * 15.0;
+			double dz = (rng.nextDouble() - 0.5) * 60.0;
+			level.addParticle(ParticleTypes.SWEEP_ATTACK, px + dx, py + dy, pz + dz, 0.0, 0.0, 0.0);
+		}
+		for (int i = 0; i < 18; i++) {
+			double dx = (rng.nextDouble() - 0.5) * 52.0;
+			double dy = rng.nextDouble() * 14.0;
+			double dz = (rng.nextDouble() - 0.5) * 52.0;
+			level.addParticle(
+				rng.nextFloat() < 0.65f ? DOMAIN_BLACK_DUST : DOMAIN_CRIMSON_DUST,
+				px + dx, py + dy, pz + dz,
+				(rng.nextDouble() - 0.5) * 0.16,
+				0.04 + rng.nextDouble() * 0.14,
+				(rng.nextDouble() - 0.5) * 0.16
+			);
+		}
+		for (int i = 0; i < 8; i++) {
+			double dx = (rng.nextDouble() - 0.5) * 44.0;
+			double dy = rng.nextDouble() * 4.5;
+			double dz = (rng.nextDouble() - 0.5) * 44.0;
+			level.addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, px + dx, py + dy, pz + dz, 0.0, 0.08, 0.0);
+		}
+	}
+
 	private static boolean blocksVanillaUse(Player player, Level level) {
 		return level.isClientSide() && CombatModeState.isCombatModeActive() && !player.isSpectator();
 	}
@@ -514,12 +563,11 @@ public class JjkcraftClient implements ClientModInitializer {
 	private static void castSelectedSpell(Minecraft client, boolean leftClick) {
 		int slot = CombatModeState.getSelectedSpellSlot();
 		CombatSpell spell = CombatSpell.byCharacterAndSlot(ClientCharacterState.get(), slot);
-
-		if (spell == CombatSpell.DOMAIN_EXPANSION && DomainClientState.isLocalDomainActive()) {
+		boolean isDomainSpell = spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN;
+		if (isDomainSpell && DomainClientState.isLocalDomainActive()) {
 			ClientPlayNetworking.send(new CastCombatSlotPayload(slot, leftClick));
 			return;
 		}
-
 		boolean casted = CombatModeState.activateSlot(slot, leftClick);
 		if (spell == null) {
 			client.player.sendOverlayMessage(

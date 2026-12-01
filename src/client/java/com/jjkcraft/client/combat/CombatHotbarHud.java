@@ -13,7 +13,6 @@ import net.minecraft.resources.Identifier;
 import java.util.Locale;
 
 public final class CombatHotbarHud {
-
 	private static final Identifier COMBAT_HOTBAR_TEXTURE =
 		JjkcraftMod.id("textures/gui/combat_hotbar.png");
 	private static final Identifier COMBAT_SELECTION_TEXTURE =
@@ -33,6 +32,7 @@ public final class CombatHotbarHud {
 		if (mc.player == null || !CombatModeState.isCombatModeActive()) {
 			return;
 		}
+
 		int screenWidth = graphics.guiWidth();
 		int screenHeight = graphics.guiHeight();
 		int x = screenWidth / 2 - HOTBAR_WIDTH / 2;
@@ -82,8 +82,8 @@ public final class CombatHotbarHud {
 			}
 
 			boolean activeHighlight = (spell == CombatSpell.MUGEN && MugenClientState.isActive())
-				|| (spell == CombatSpell.DOMAIN_EXPANSION && DomainClientState.isLocalDomainActive());
-
+				|| ((spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN)
+					&& DomainClientState.isLocalDomainActive());
 			if (activeHighlight) {
 				int rgb = spell.accentArgb() & 0x00FFFFFF;
 				int border = 0xFF000000 | rgb;

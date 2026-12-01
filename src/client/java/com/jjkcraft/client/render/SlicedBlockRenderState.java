@@ -11,5 +11,6 @@ public class SlicedBlockRenderState extends EntityRenderState {
 	public String cutsEncoded = "";
 	public float ageTicks;
 	public boolean airborne;
+	public boolean domainStyle = false;
 	public int worldLightCoords = 0x00F000F0;
 }
