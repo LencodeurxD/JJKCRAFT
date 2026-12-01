@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * Paquet S2C synchronisant l'état visuel du Domaine Expansion (signe de la main,
  * entités figées par Muryōkūsho et état actif du lanceur).
- * 100 % visuel — aucun son déclenché.
+ * Les sons sont joués par le serveur (voir DomainExpansionManager).
  */
 public record DomainStatePayload(
 	int casterEntityId,

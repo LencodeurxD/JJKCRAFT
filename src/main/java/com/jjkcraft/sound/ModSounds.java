@@ -29,6 +29,13 @@ public final class ModSounds {
 	public static final SoundEvent HOLLOW_PURPLE_TRAVEL = register("hollow_purple_travel");
 	public static final SoundEvent HOLLOW_PURPLE_END = register("hollow_purple_end");
 
+	// Sort 7 (Domain Expansion : Vide Illimité)
+	public static final SoundEvent DOMAIN_HAND_SIGN = register("domain_hand_sign");
+	public static final SoundEvent DOMAIN_WARP = register("domain_warp");
+	public static final SoundEvent DOMAIN_IMPACT = register("domain_impact");
+	public static final SoundEvent DOMAIN_AMBIENT = register("domain_ambient");
+	public static final SoundEvent DOMAIN_COLLAPSE = register("domain_collapse");
+
 	private ModSounds() {
 	}
 

@@ -1,11 +1,17 @@
 package com.jjkcraft;
 
+import com.jjkcraft.character.JjkCharacter;
+import com.jjkcraft.character.PlayerCharacterManager;
 import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.HollowPurpleEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.OrbSafety;
 import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.network.CastCombatSlotPayload;
+import com.jjkcraft.network.CharacterStatePayload;
+import com.jjkcraft.network.SukunaAnimPayload;
+import com.jjkcraft.network.SukunaHoldPayload;
+import com.jjkcraft.network.SukunaSlashPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
 import com.jjkcraft.network.DomainStatePayload;
@@ -21,9 +27,14 @@ import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
 import com.jjkcraft.spell.MugenManager;
+import com.jjkcraft.spell.SukunaSlashManager;
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -31,6 +42,8 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -42,7 +55,9 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Collection;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -92,6 +107,22 @@ public class JjkcraftMod implements ModInitializer {
 			DomainStatePayload.TYPE,
 			DomainStatePayload.CODEC
 		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			CharacterStatePayload.TYPE,
+			CharacterStatePayload.CODEC
+		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			SukunaSlashPayload.TYPE,
+			SukunaSlashPayload.CODEC
+		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			SukunaHoldPayload.TYPE,
+			SukunaHoldPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			SukunaAnimPayload.TYPE,
+			SukunaAnimPayload.CODEC
+		);
 
 		MugenManager.registerDamageProtection();
 
@@ -103,7 +134,8 @@ public class JjkcraftMod implements ModInitializer {
 					return;
 				}
 				ServerPlayer player = context.player();
-				if (player.isSpectator()) {
+				JjkCharacter ch = PlayerCharacterManager.getCharacter(player);
+				if (player.isSpectator() || !ch.canUseSpell(CombatSpell.byCharacterAndSlot(ch, slot))) {
 					return;
 				}
 				handleSpellCast(player, slot, payload.leftClick());
@@ -118,7 +150,7 @@ public class JjkcraftMod implements ModInitializer {
 					return;
 				}
 				ServerPlayer player = context.player();
-				if (player.isSpectator()) {
+				if (player.isSpectator() || PlayerCharacterManager.getCharacter(player) != JjkCharacter.GOJO) {
 					LimitlessHoldManager.stopForPlayer(player);
 					GiantBlueOrbManager.stopForPlayer(player);
 					HollowPurpleManager.stopForPlayer(player);
@@ -145,7 +177,7 @@ public class JjkcraftMod implements ModInitializer {
 			ChannelHollowPurplePayload.TYPE,
 			(payload, context) -> context.server().execute(() -> {
 				ServerPlayer player = context.player();
-				if (player.isSpectator()) {
+				if (player.isSpectator() || PlayerCharacterManager.getCharacter(player) != JjkCharacter.GOJO) {
 					HollowPurpleManager.stopForPlayer(player);
 					return;
 				}
@@ -159,6 +191,32 @@ public class JjkcraftMod implements ModInitializer {
 					payload.moving(),
 					PLAYER_COOLDOWN_UNTIL
 				);
+			})
+		);
+
+		ServerPlayNetworking.registerGlobalReceiver(
+			SukunaHoldPayload.TYPE,
+			(payload, context) -> context.server().execute(() -> {
+				ServerPlayer player = context.player();
+				if (player.isSpectator() || PlayerCharacterManager.getCharacter(player) != JjkCharacter.SUKUNA) {
+					return;
+				}
+				SukunaSlashManager.broadcastHold(player, payload.holding(), payload.rollAngle());
+			})
+		);
+
+		ServerPlayNetworking.registerGlobalReceiver(
+			SukunaSlashPayload.TYPE,
+			(payload, context) -> context.server().execute(() -> {
+				ServerPlayer player = context.player();
+				if (player.isSpectator() || PlayerCharacterManager.getCharacter(player) != JjkCharacter.SUKUNA) {
+					return;
+				}
+				if (payload.mode() == 0) {
+					SukunaSlashManager.castCrossX(player);
+				} else {
+					SukunaSlashManager.castDraggedProjectile(player, payload.ndcX(), payload.ndcY(), payload.rollAngle());
+				}
 			})
 		);
 
@@ -186,6 +244,14 @@ public class JjkcraftMod implements ModInitializer {
 			tickDashFallProtection(server);
 		});
 
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+			PlayerCharacterManager.syncToPlayer(handler.getPlayer())
+		);
+
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
+			PlayerCharacterManager.syncToPlayer(newPlayer)
+		);
+
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			ServerPlayer player = handler.getPlayer();
 			UUID playerId = player.getUUID();
@@ -196,6 +262,7 @@ public class JjkcraftMod implements ModInitializer {
 			DomainExpansionManager.stopForPlayer(player);
 			ChannelWatchdog.forget(playerId);
 			OrbSafety.discardOwnedBy(playerId);
+			PlayerCharacterManager.forget(playerId);
 			PLAYER_COOLDOWN_UNTIL.remove(playerId);
 			PLAYER_CURVE_SIGN.remove(playerId);
 			DASH_FALL_IMMUNE_UNTIL.remove(playerId);
@@ -218,12 +285,16 @@ public class JjkcraftMod implements ModInitializer {
 			HollowPurpleManager.clearAll();
 			ChannelWatchdog.clearAll();
 			OrbSafety.forgetAll();
+			PlayerCharacterManager.clearAll();
 			PLAYER_COOLDOWN_UNTIL.clear();
 			PLAYER_CURVE_SIGN.clear();
 			DASH_FALL_IMMUNE_UNTIL.clear();
 		});
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+			LiteralCommandNode<CommandSourceStack> jjkNode = dispatcher.register(buildJjkCommand("JJK"));
+			dispatcher.register(Commands.literal("jjk").redirect(jjkNode));
+
 			dispatcher.register(
 				Commands.literal("summon")
 					.then(
@@ -271,6 +342,66 @@ public class JjkcraftMod implements ModInitializer {
 		});
 
 		LOGGER.info("JJKCRAFT mod initialized.");
+	}
+
+	private static LiteralArgumentBuilder<CommandSourceStack> buildJjkCommand(String rootLiteral) {
+		return Commands.literal(rootLiteral)
+			.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+			.then(
+				Commands.argument("character", StringArgumentType.word())
+					.suggests((context, builder) ->
+						SharedSuggestionProvider.suggest(List.of("Gojo", "Sukuna", "Empty"), builder)
+					)
+					.executes(context -> setJjkCharacter(
+						context.getSource(),
+						StringArgumentType.getString(context, "character"),
+						List.of(context.getSource().getPlayerOrException())
+					))
+					.then(
+						Commands.argument("targets", EntityArgument.players())
+							.executes(context -> setJjkCharacter(
+								context.getSource(),
+								StringArgumentType.getString(context, "character"),
+								EntityArgument.getPlayers(context, "targets")
+							))
+					)
+			);
+	}
+
+	private static int setJjkCharacter(
+		CommandSourceStack source,
+		String rawCharacter,
+		Collection<ServerPlayer> targets
+	) {
+		JjkCharacter character = JjkCharacter.fromId(rawCharacter);
+		if (character == null) {
+			source.sendFailure(Component.translatable("commands.jjkcraft.jjk.unknown", rawCharacter));
+			return 0;
+		}
+		for (ServerPlayer target : targets) {
+			PlayerCharacterManager.setCharacter(target, character, PLAYER_COOLDOWN_UNTIL);
+		}
+		if (targets.size() == 1) {
+			ServerPlayer target = targets.iterator().next();
+			source.sendSuccess(
+				() -> Component.translatable(
+					"commands.jjkcraft.jjk.success.single",
+					target.getDisplayName(),
+					Component.translatable(character.translationKey())
+				),
+				true
+			);
+		} else {
+			source.sendSuccess(
+				() -> Component.translatable(
+					"commands.jjkcraft.jjk.success.multiple",
+					targets.size(),
+					Component.translatable(character.translationKey())
+				),
+				true
+			);
+		}
+		return targets.size();
 	}
 
 	private static void tickDashFallProtection(net.minecraft.server.MinecraftServer server) {

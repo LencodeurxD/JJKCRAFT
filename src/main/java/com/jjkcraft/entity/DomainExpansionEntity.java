@@ -1,6 +1,7 @@
 package com.jjkcraft.entity;
 
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -102,6 +103,9 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
 			if (phase != this.lastClientPhase) {
 				this.lastClientPhase = phase;
 				this.clientPhaseTicks = 0;
+				if (phase == PHASE_IMPACT) {
+					spawnImpactBurst();
+				}
 			} else if (phase != PHASE_IMPACT) {
 				this.clientPhaseTicks++;
 			}
@@ -149,6 +153,21 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
 				this.level().addParticle(dust, px, py, pz, flowDir.x, flowDir.y, flowDir.z);
 			}
 		} else if (phase == PHASE_ACTIVE) {
+			// Étincelles blanches qui flottent lentement dans le vide (comme des étoiles qui dérivent)
+			if (this.tickCount % 2 == 0) {
+				for (int i = 0; i < 2; i++) {
+					double lon = rng.nextDouble() * Math.PI * 2.0;
+					double lat = (rng.nextDouble() - 0.4) * Math.PI * 0.8;
+					double dist = r * (0.2 + rng.nextDouble() * 0.65);
+					this.level().addParticle(
+						ParticleTypes.END_ROD,
+						center.x + Math.cos(lat) * Math.cos(lon) * dist,
+						center.y + Math.sin(lat) * dist,
+						center.z + Math.cos(lat) * Math.sin(lon) * dist,
+						(rng.nextDouble() - 0.5) * 0.01, 0.01 + rng.nextDouble() * 0.01, (rng.nextDouble() - 0.5) * 0.01
+					);
+				}
+			}
 			for (int i = 0; i < 8; i++) {
 				double lon = rng.nextDouble() * Math.PI * 2.0;
 				double lat = (rng.nextDouble() - 0.35) * Math.PI * 0.85;
@@ -177,6 +196,36 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
 					px, py, pz, outward.x, outward.y, outward.z
 				);
 			}
+		}
+	}
+
+	/** Explosion de lumière au moment où le Territoire se déploie : sphère de particules + onde au sol. */
+	private void spawnImpactBurst() {
+		RandomSource rng = this.level().getRandom();
+		Vec3 c = this.position();
+		for (int i = 0; i < 220; i++) {
+			double dx = rng.nextGaussian();
+			double dy = rng.nextGaussian();
+			double dz = rng.nextGaussian();
+			double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+			if (len < 1.0E-4) {
+				continue;
+			}
+			dx /= len;
+			dy /= len;
+			dz /= len;
+			double speed = 0.6 + rng.nextDouble() * 0.9;
+			switch (rng.nextInt(3)) {
+				case 0 -> this.level().addParticle(ParticleTypes.END_ROD, c.x + dx * 1.5, c.y + dy * 1.5, c.z + dz * 1.5, dx * speed, dy * speed, dz * speed);
+				case 1 -> this.level().addParticle(CYAN_PIXEL_DUST, c.x + dx * 1.5, c.y + dy * 1.5, c.z + dz * 1.5, dx * speed, dy * speed, dz * speed);
+				default -> this.level().addParticle(WHITE_PIXEL_DUST, c.x + dx * 1.5, c.y + dy * 1.5, c.z + dz * 1.5, dx * speed, dy * speed, dz * speed);
+			}
+		}
+		for (int i = 0; i < 90; i++) {
+			double ang = (i / 90.0) * Math.PI * 2.0;
+			double cx = Math.cos(ang);
+			double cz = Math.sin(ang);
+			this.level().addParticle(ParticleTypes.END_ROD, c.x + cx * 1.2, c.y - 0.4, c.z + cz * 1.2, cx * 1.7, 0.0, cz * 1.7);
 		}
 	}
 

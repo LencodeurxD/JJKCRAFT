@@ -22,6 +22,8 @@ public final class ModEntityTypes {
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("hollow_purple")
 	);
+	public static final ResourceKey<EntityType<?>> SUKUNA_SLASH_KEY = ResourceKey.create(Registries.ENTITY_TYPE, JjkcraftMod.id("sukuna_slash"));
+	public static final ResourceKey<EntityType<?>> SEVERED_CORPSE_KEY = ResourceKey.create(Registries.ENTITY_TYPE, JjkcraftMod.id("severed_corpse"));
 	public static final ResourceKey<EntityType<?>> DOMAIN_EXPANSION_KEY = ResourceKey.create(
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("domain_expansion")
@@ -69,6 +71,27 @@ public final class ModEntityTypes {
 			.clientTrackingRange(32)
 			.updateInterval(1)
 			.build(DOMAIN_EXPANSION_KEY)
+	);
+
+	public static final EntityType<SukunaSlashEntity> SUKUNA_SLASH = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		SUKUNA_SLASH_KEY,
+		EntityType.Builder.<SukunaSlashEntity>of(SukunaSlashEntity::new, MobCategory.MISC)
+			.sized(2.6f, 2.6f)
+			.fireImmune()
+			.clientTrackingRange(24)
+			.updateInterval(1)
+			.build(SUKUNA_SLASH_KEY)
+	);
+	public static final EntityType<SeveredCorpseEntity> SEVERED_CORPSE = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		SEVERED_CORPSE_KEY,
+		EntityType.Builder.<SeveredCorpseEntity>of(SeveredCorpseEntity::new, MobCategory.MISC)
+			.sized(0.8f, 0.6f)
+			.fireImmune()
+			.clientTrackingRange(16)
+			.updateInterval(1)
+			.build(SEVERED_CORPSE_KEY)
 	);
 
 	private ModEntityTypes() {

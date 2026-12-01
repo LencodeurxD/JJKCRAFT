@@ -5,6 +5,7 @@ import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.SpellOrb;
 import com.jjkcraft.network.DomainStatePayload;
 import com.jjkcraft.network.ImpactFramePayload;
+import com.jjkcraft.sound.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -12,6 +13,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -129,6 +131,7 @@ public final class DomainExpansionManager {
 		cooldowns[CombatSpell.DOMAIN_EXPANSION.slotIndex()] = nowTick + CombatSpell.DOMAIN_EXPANSION.cooldownTicks(true);
 
 		broadcastState(instance, player, true, false, DomainExpansionEntity.PHASE_HAND_SIGN, List.of());
+		level.playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.DOMAIN_HAND_SIGN, SoundSource.PLAYERS, 2.5f, 1.0f);
 		return true;
 	}
 
@@ -217,6 +220,7 @@ public final class DomainExpansionManager {
 				if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_WARP_TRANSITION, t - HAND_SIGN_END);
 				if (t == HAND_SIGN_END + 1) {
 					broadcastState(instance, owner, false, false, DomainExpansionEntity.PHASE_WARP_TRANSITION, List.of());
+					playAtCenter(instance, ModSounds.DOMAIN_WARP, 3.0f);
 				}
 			} else if (t <= IMPACT_END) {
 				if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_IMPACT, t - WARP_TRANSITION_END);
@@ -227,10 +231,15 @@ public final class DomainExpansionManager {
 				triggerDomainImpactFrames(instance, t - WARP_TRANSITION_END);
 				if (t == WARP_TRANSITION_END + 1) {
 					broadcastState(instance, owner, false, true, DomainExpansionEntity.PHASE_IMPACT, collectCapturedIds(instance));
+					playAtCenter(instance, ModSounds.DOMAIN_IMPACT, 4.0f);
 				}
 			} else if (t <= ACTIVE_END) {
 				if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_ACTIVE, t - IMPACT_END);
 				owner.resetFallDistance();
+				// Nappe cosmique : rejouée toutes les 3,5 s (la boucle dure 4 s, les bords se fondent)
+				if ((t - IMPACT_END) % 70 == 1) {
+					playAtCenter(instance, ModSounds.DOMAIN_AMBIENT, 2.2f);
+				}
 				if (t % 5 == 0 || t == IMPACT_END + 1) {
 					broadcastState(instance, owner, false, true, DomainExpansionEntity.PHASE_ACTIVE, collectCapturedIds(instance));
 				}
@@ -239,6 +248,7 @@ public final class DomainExpansionManager {
 				if (t == ACTIVE_END + 1) {
 					releaseAllStasis(instance);
 					broadcastState(instance, owner, false, false, DomainExpansionEntity.PHASE_COLLAPSING, List.of());
+					playAtCenter(instance, ModSounds.DOMAIN_COLLAPSE, 3.0f);
 				}
 			} else {
 				cleanupInstance(instance, owner);
@@ -335,6 +345,10 @@ public final class DomainExpansionManager {
 			instance.impactBurstSent = true;
 			sendImpactToNearby(instance, ImpactFramePayload.PHASE_DOMAIN_BURST);
 		}
+	}
+
+	private static void playAtCenter(DomainInstance instance, net.minecraft.sounds.SoundEvent sound, float volume) {
+		instance.level.playSound(null, instance.centerVec.x, instance.centerVec.y, instance.centerVec.z, sound, SoundSource.PLAYERS, volume, 1.0f);
 	}
 
 	private static void sendImpactToNearby(DomainInstance instance, byte phase) {
