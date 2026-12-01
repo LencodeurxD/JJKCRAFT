@@ -5,7 +5,9 @@ import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.SukunaDragState;
+import com.jjkcraft.client.render.GashedBlockEntityRenderer;
 import com.jjkcraft.client.render.SeveredCorpseEntityRenderer;
+import com.jjkcraft.client.render.SlicedBlockEntityRenderer;
 import com.jjkcraft.client.render.SukunaSlashEntityRenderer;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.CombatHotbarHud;
@@ -131,6 +133,8 @@ public class JjkcraftClient implements ClientModInitializer {
 		EntityRenderers.register(ModEntityTypes.DOMAIN_EXPANSION, DomainExpansionEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.SUKUNA_SLASH, SukunaSlashEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.SEVERED_CORPSE, SeveredCorpseEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.SLICED_BLOCK, SlicedBlockEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.GASHED_BLOCK, GashedBlockEntityRenderer::new);
 
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {

@@ -6,6 +6,7 @@ import com.jjkcraft.mixin.ModelPartAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -16,12 +17,15 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -32,30 +36,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Rend les membres sectionnés d'un mob tué par la coupure de Sukuna.
- *
- * Les membres sont les VRAIES parties du modèle du mob (vraie texture, vraies proportions) :
- * à l'instant de la mort, elles sont exactement à leur place dans le corps (le mob "se casse" sur place),
- * puis chaque partie est projetée depuis son propre point d'attache, retombe au sol, reste 3 secondes
- * (60 ticks) puis s'évapore. Aucune teinte rouge.
- *
- * Si le modèle du mob ne peut pas être utilisé (rendu non standard), l'ancien rendu en boîtes sert de secours.
- */
 public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEntity, SeveredCorpseRenderState> {
 	private static final Identifier WHITE_PIXEL = JjkcraftMod.id("textures/entity/severed_white.png");
-	private static final int LIGHT = 0x00D000D0;
 
 	private static final float GRAVITY = 24.0f;
 	private static final float SIM_STEP = 1.0f / 60.0f;
 	private static final float MODEL_OFFSET_Y = 1.501f;
 
-	/** Un groupe de parties qui bougent ensemble (ex. la tête et son "hat"). */
 	private static final class PartGroup {
 		final String name;
 		final ModelPart primary;
 		final List<ModelPart> extras = new ArrayList<>();
-		/** Point d'attache (pivot) du membre, en pixels, dans la pose neutre du modèle. */
 		float pivotX;
 		float pivotY;
 		float pivotZ;
@@ -100,6 +91,13 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 		state.corpseWidth = entity.getCorpseWidth();
 		state.corpseHeight = entity.getCorpseHeight();
 		state.ageTicks = entity.getAgeTicks() + partialTick;
+		Level level = entity.level();
+		BlockPos pos = BlockPos.containing(entity.getX(), entity.getY() + 0.5, entity.getZ());
+		if (level != null) {
+			int b = Math.max(level.getBrightness(LightLayer.BLOCK, pos), level.getBrightness(LightLayer.BLOCK, pos.above()));
+			int s = Math.max(level.getBrightness(LightLayer.SKY, pos), level.getBrightness(LightLayer.SKY, pos.above()));
+			state.worldLightCoords = (s << 20) | (b << 4);
+		}
 	}
 
 	@Override
@@ -110,8 +108,11 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 		CameraRenderState cameraState
 	) {
 		super.submit(state, poseStack, collector, cameraState);
+		if (state.mobTypeId == null || state.mobTypeId.isEmpty()) {
+			return;
+		}
+
 		float tSec = state.ageTicks / 20.0f;
-		// Évaporation progressive dans la dernière demi-seconde (50..60 ticks = 2.5s..3.0s)
 		float evap = state.ageTicks > 50.0f
 			? Mth.clamp(1.0f - (state.ageTicks - 50.0f) / 10.0f, 0.0f, 1.0f)
 			: 1.0f;
@@ -128,31 +129,43 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 		}
 	}
 
-	// ------------------------------------------------------------------------------------------
-	// Vrai modèle du mob
-	// ------------------------------------------------------------------------------------------
-
 	private static Rig getRig(String mobTypeId) {
+		ClientMobRigCache.CapturedRig captured = ClientMobRigCache.get(mobTypeId);
+		if (captured != null) {
+			Rig cached = RIGS.get(mobTypeId);
+			if (cached != null && cached.usable && cached.texture.equals(captured.texture())) {
+				return cached;
+			}
+			Rig fromCapture = buildRigFromParts(captured.texture(), captured.root());
+			if (fromCapture.usable) {
+				RIGS.put(mobTypeId, fromCapture);
+				return fromCapture;
+			}
+		}
+
 		Rig cached = RIGS.get(mobTypeId);
 		if (cached != null) {
 			return cached;
 		}
 		if (Minecraft.getInstance().level == null) {
-			return NO_RIG; // pas mis en cache : on réessaiera
+			return NO_RIG;
 		}
+
 		Rig built;
 		try {
-			built = buildRig(mobTypeId);
+			built = buildRigFallback(mobTypeId);
 		} catch (Throwable t) {
 			JjkcraftMod.LOGGER.warn("Modèle de membres indisponible pour {} : rendu de secours", mobTypeId, t);
 			built = NO_RIG;
 		}
-		RIGS.put(mobTypeId, built);
+		if (built.usable) {
+			RIGS.put(mobTypeId, built);
+		}
 		return built;
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
-	private static Rig buildRig(String mobTypeId) {
+	private static Rig buildRigFallback(String mobTypeId) {
 		Minecraft mc = Minecraft.getInstance();
 		Identifier typeId = Identifier.tryParse(mobTypeId);
 		if (typeId == null) {
@@ -172,30 +185,57 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 			return NO_RIG;
 		}
 
+		EntityModel<?> model = living.getModel();
+		if (model == null) {
+			return NO_RIG;
+		}
+		ModelPart root = model.root();
+		if (root == null) {
+			return NO_RIG;
+		}
+
 		EntityRenderState renderState = renderer.createRenderState();
 		renderer.extractRenderState(dummy, renderState, 0.0f);
 		Identifier texture = living.getTextureLocation((LivingEntityRenderState) renderState);
-		ModelPart root = living.getModel().root();
+		if (texture == null) {
+			return NO_RIG;
+		}
+
+		return buildRigFromParts(texture, root);
+	}
+
+	private static Rig buildRigFromParts(Identifier texture, ModelPart root) {
 		if (texture == null || root == null) {
 			return NO_RIG;
 		}
 
-		// Pose neutre : on lit les points d'attache dans la pose d'origine du modèle
 		root.getAllParts().forEach(ModelPart::resetPose);
 
 		Map<String, ModelPart> children = ((ModelPartAccessor) (Object) root).jjkcraft$getChildren();
+		float offsetX = 0.0f;
+		float offsetY = 0.0f;
+		float offsetZ = 0.0f;
+
+		if (children.size() == 1 && children.containsKey("root")) {
+			ModelPart inner = children.get("root");
+			offsetX += inner.x;
+			offsetY += inner.y;
+			offsetZ += inner.z;
+			children = ((ModelPartAccessor) (Object) inner).jjkcraft$getChildren();
+		}
+
 		Map<String, PartGroup> groups = new LinkedHashMap<>();
 		for (Map.Entry<String, ModelPart> entry : children.entrySet()) {
 			if (entry.getKey().equals("hat")) {
 				continue;
 			}
 			PartGroup group = new PartGroup(entry.getKey(), entry.getValue());
-			group.pivotX = entry.getValue().x;
-			group.pivotY = entry.getValue().y;
-			group.pivotZ = entry.getValue().z;
+			group.pivotX = entry.getValue().x + offsetX;
+			group.pivotY = entry.getValue().y + offsetY;
+			group.pivotZ = entry.getValue().z + offsetZ;
 			groups.put(entry.getKey(), group);
 		}
-		// Le "hat" (couche externe de la tête) reste collé à la tête
+
 		ModelPart hat = children.get("hat");
 		if (hat != null) {
 			PartGroup head = groups.get("head");
@@ -203,12 +243,13 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 				head.extras.add(hat);
 			} else {
 				PartGroup hatGroup = new PartGroup("hat", hat);
-				hatGroup.pivotX = hat.x;
-				hatGroup.pivotY = hat.y;
-				hatGroup.pivotZ = hat.z;
+				hatGroup.pivotX = hat.x + offsetX;
+				hatGroup.pivotY = hat.y + offsetY;
+				hatGroup.pivotZ = hat.z + offsetZ;
 				groups.put("hat", hatGroup);
 			}
 		}
+
 		if (groups.isEmpty()) {
 			return NO_RIG;
 		}
@@ -234,27 +275,21 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 			poseStack,
 			RenderTypes.entityTranslucent(rig.texture),
 			(pose, consumer) -> {
-				// Le modèle est partagé avec les vrais mobs : on le remet en pose neutre juste avant de dessiner
 				rig.root.getAllParts().forEach(ModelPart::resetPose);
 				for (int i = 0; i < rig.groups.size(); i++) {
 					PartGroup group = rig.groups.get(i);
 					PoseStack partStack = new PoseStack();
 					partStack.mulPose(new Matrix4f(pose.pose()).mul(transforms.get(i)));
-					group.primary.render(partStack, consumer, LIGHT, OverlayTexture.NO_OVERLAY, color);
+					group.primary.render(partStack, consumer, state.worldLightCoords, OverlayTexture.NO_OVERLAY, color);
 					for (ModelPart extra : group.extras) {
-						extra.render(partStack, consumer, LIGHT, OverlayTexture.NO_OVERLAY, color);
+						extra.render(partStack, consumer, state.worldLightCoords, OverlayTexture.NO_OVERLAY, color);
 					}
 				}
 			}
 		);
 	}
 
-	/**
-	 * Position/rotation d'un membre au temps tSec.
-	 * À t = 0 la matrice équivaut exactement au rendu normal du mob : le membre part de sa vraie place.
-	 */
 	private static Matrix4f partTransform(PartGroup group, int index, float yawRad, float tSec) {
-		// Point d'attache du membre dans le repère du mob (avant le retournement du modèle), en blocs
 		Vector3f pivot = new Vector3f(
 			-group.pivotX / 16.0f,
 			MODEL_OFFSET_Y - group.pivotY / 16.0f,
@@ -268,7 +303,6 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 		float r1 = ((h >>> 4) & 0xFFFF) / 65535.0f;
 		float r2 = ((h >>> 12) & 0xFFFF) / 65535.0f;
 
-		// Direction de projection : vers l'extérieur du corps (ou aléatoire pour la tête / le torse)
 		float outX = pivot.x;
 		float outZ = pivot.z;
 		float outLen = (float) Math.sqrt(outX * outX + outZ * outZ);
@@ -287,7 +321,6 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 		float vz = outZ * hSpeed;
 		float vy = vy0;
 
-		// Le point d'attache ne descend pas sous cette hauteur : le membre repose au sol
 		float rest = Math.min(0.2f, Math.max(0.03f, pivot.y * 0.9f));
 
 		float dx = 0.0f;
@@ -318,7 +351,6 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 			t += dt;
 		}
 
-		// Rotation : le membre bascule jusqu'à être couché pendant sa chute
 		float flightTime = (vy0 + (float) Math.sqrt(vy0 * vy0 + 2.0f * GRAVITY * Math.max(0.0f, pivot.y - rest))) / GRAVITY;
 		float prog = Mth.clamp(tSec / Math.max(0.05f, flightTime), 0.0f, 1.0f);
 		prog = prog * prog * (3.0f - 2.0f * prog);
@@ -331,16 +363,11 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 		m.rotateY(twist * prog);
 		m.rotate(lieAngle * prog, -outZ, 0.0f, outX);
 		m.translate(-pivot.x, -pivot.y, -pivot.z);
-		// Même chaîne de transformation que le rendu vanilla d'un mob
 		m.rotateY(yawRad);
 		m.scale(-1.0f, -1.0f, 1.0f);
 		m.translate(0.0f, -MODEL_OFFSET_Y, 0.0f);
 		return m;
 	}
-
-	// ------------------------------------------------------------------------------------------
-	// Rendu de secours (anciennes boîtes colorées)
-	// ------------------------------------------------------------------------------------------
 
 	private void submitFallbackBoxes(
 		SeveredCorpseRenderState state,
@@ -360,13 +387,12 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 			poseStack,
 			RenderTypes.entityTranslucent(WHITE_PIXEL),
 			(pose, consumer) -> {
-				// Tête, torse, bras droit, bras gauche, jambe droite, jambe gauche
-				emitSeveredPart(pose, consumer, 0.0f, 1.55f, 0.0f, 0.25f, 0.65f, 0.35f, 0.24f, 0.24f, 0.24f, tSec, 0.4f, headCol, alpha);
-				emitSeveredPart(pose, consumer, 0.0f, 1.00f, 0.0f, -0.18f, 0.35f, -0.22f, 0.24f, 0.36f, 0.14f, tSec, -0.5f, bodyCol, alpha);
-				emitSeveredPart(pose, consumer, 0.36f, 1.05f, 0.0f, 0.85f, 0.45f, 0.28f, 0.12f, 0.34f, 0.12f, tSec, 1.1f, limbCol, alpha);
-				emitSeveredPart(pose, consumer, -0.36f, 1.05f, 0.0f, -0.92f, 0.50f, -0.25f, 0.12f, 0.34f, 0.12f, tSec, -1.2f, limbCol, alpha);
-				emitSeveredPart(pose, consumer, 0.14f, 0.38f, 0.0f, 0.52f, 0.25f, -0.65f, 0.12f, 0.34f, 0.12f, tSec, 0.8f, limbCol, alpha);
-				emitSeveredPart(pose, consumer, -0.14f, 0.38f, 0.0f, -0.58f, 0.28f, 0.60f, 0.12f, 0.34f, 0.12f, tSec, -0.9f, limbCol, alpha);
+				emitSeveredPart(pose, consumer, 0.0f, 1.55f, 0.0f, 0.25f, 0.65f, 0.35f, 0.24f, 0.24f, 0.24f, tSec, 0.4f, headCol, alpha, state.worldLightCoords);
+				emitSeveredPart(pose, consumer, 0.0f, 1.00f, 0.0f, -0.18f, 0.35f, -0.22f, 0.24f, 0.36f, 0.14f, tSec, -0.5f, bodyCol, alpha, state.worldLightCoords);
+				emitSeveredPart(pose, consumer, 0.36f, 1.05f, 0.0f, 0.85f, 0.45f, 0.28f, 0.12f, 0.34f, 0.12f, tSec, 1.1f, limbCol, alpha, state.worldLightCoords);
+				emitSeveredPart(pose, consumer, -0.36f, 1.05f, 0.0f, -0.92f, 0.50f, -0.25f, 0.12f, 0.34f, 0.12f, tSec, -1.2f, limbCol, alpha, state.worldLightCoords);
+				emitSeveredPart(pose, consumer, 0.14f, 0.38f, 0.0f, 0.52f, 0.25f, -0.65f, 0.12f, 0.34f, 0.12f, tSec, 0.8f, limbCol, alpha, state.worldLightCoords);
+				emitSeveredPart(pose, consumer, -0.14f, 0.38f, 0.0f, -0.58f, 0.28f, 0.60f, 0.12f, 0.34f, 0.12f, tSec, -0.9f, limbCol, alpha, state.worldLightCoords);
 			}
 		);
 		poseStack.popPose();
@@ -378,10 +404,9 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 		float vx, float vy, float vz,
 		float hx, float hy, float hz,
 		float tSec, float spinRate,
-		int[] rgb, int alpha
+		int[] rgb, int alpha, int lightCoords
 	) {
 		float g = 9.8f;
-		// Temps d'atterrissage approximatif sur le sol (y = hy)
 		float fallTime = Math.min(tSec, 0.55f);
 		float px = x0 + vx * fallTime;
 		float py = Math.max(hy, y0 + vy * fallTime - 0.5f * g * fallTime * fallTime);
@@ -393,45 +418,44 @@ public class SeveredCorpseEntityRenderer extends EntityRenderer<SeveredCorpseEnt
 			.rotateX(tilt)
 			.rotateZ(spinRate * 0.6f);
 
-		emitBox(m, pose, c, hx, hy, hz, rgb[0], rgb[1], rgb[2], alpha);
+		emitBox(m, pose, c, hx, hy, hz, rgb[0], rgb[1], rgb[2], alpha, lightCoords);
 	}
 
 	private static void emitBox(
 		Matrix4f m, PoseStack.Pose normalPose, VertexConsumer c,
 		float hx, float hy, float hz,
-		int r, int g, int b, int a
+		int r, int g, int b, int a, int lightCoords
 	) {
-		// 6 faces du membre sectionné (sans aucune teinte rouge Minecraft)
-		quad(m, normalPose, c, -hx, -hy, hz, hx, -hy, hz, hx, hy, hz, -hx, hy, hz, 0, 0, 1, r, g, b, a);
-		quad(m, normalPose, c, hx, -hy, -hz, -hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz, 0, 0, -1, r, g, b, a);
-		quad(m, normalPose, c, -hx, hy, hz, hx, hy, hz, hx, hy, -hz, -hx, hy, -hz, 0, 1, 0, r, g, b, a);
-		quad(m, normalPose, c, -hx, -hy, -hz, hx, -hy, -hz, hx, -hy, hz, -hx, -hy, hz, 0, -1, 0, r, g, b, a);
-		quad(m, normalPose, c, hx, -hy, hz, hx, -hy, -hz, hx, hy, -hz, hx, hy, hz, 1, 0, 0, r, g, b, a);
-		quad(m, normalPose, c, -hx, -hy, -hz, -hx, -hy, hz, -hx, hy, hz, -hx, hy, -hz, -1, 0, 0, r, g, b, a);
+		quad(m, normalPose, c, -hx, -hy, hz, hx, -hy, hz, hx, hy, hz, -hx, hy, hz, 0, 0, 1, r, g, b, a, lightCoords);
+		quad(m, normalPose, c, hx, -hy, -hz, -hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz, 0, 0, -1, r, g, b, a, lightCoords);
+		quad(m, normalPose, c, -hx, hy, hz, hx, hy, hz, hx, hy, -hz, -hx, hy, -hz, 0, 1, 0, r, g, b, a, lightCoords);
+		quad(m, normalPose, c, -hx, -hy, -hz, hx, -hy, -hz, hx, -hy, hz, -hx, -hy, hz, 0, -1, 0, r, g, b, a, lightCoords);
+		quad(m, normalPose, c, hx, -hy, hz, hx, -hy, -hz, hx, hy, -hz, hx, hy, hz, 1, 0, 0, r, g, b, a, lightCoords);
+		quad(m, normalPose, c, -hx, -hy, -hz, -hx, -hy, hz, -hx, hy, hz, -hx, hy, -hz, -1, 0, 0, r, g, b, a, lightCoords);
 	}
 
 	private static void quad(
 		Matrix4f m, PoseStack.Pose normalPose, VertexConsumer c,
 		float x1, float y1, float z1, float x2, float y2, float z2,
 		float x3, float y3, float z3, float x4, float y4, float z4,
-		float nx, float ny, float nz, int r, int g, int b, int a
+		float nx, float ny, float nz, int r, int g, int b, int a, int lightCoords
 	) {
-		addV(m, normalPose, c, x1, y1, z1, 0.5f, 0.5f, nx, ny, nz, r, g, b, a);
-		addV(m, normalPose, c, x2, y2, z2, 0.5f, 0.5f, nx, ny, nz, r, g, b, a);
-		addV(m, normalPose, c, x3, y3, z3, 0.5f, 0.5f, nx, ny, nz, r, g, b, a);
-		addV(m, normalPose, c, x4, y4, z4, 0.5f, 0.5f, nx, ny, nz, r, g, b, a);
+		addV(m, normalPose, c, x1, y1, z1, 0.5f, 0.5f, nx, ny, nz, r, g, b, a, lightCoords);
+		addV(m, normalPose, c, x2, y2, z2, 0.5f, 0.5f, nx, ny, nz, r, g, b, a, lightCoords);
+		addV(m, normalPose, c, x3, y3, z3, 0.5f, 0.5f, nx, ny, nz, r, g, b, a, lightCoords);
+		addV(m, normalPose, c, x4, y4, z4, 0.5f, 0.5f, nx, ny, nz, r, g, b, a, lightCoords);
 	}
 
 	private static void addV(
 		Matrix4f m, PoseStack.Pose normalPose, VertexConsumer c,
 		float x, float y, float z, float u, float v,
-		float nx, float ny, float nz, int r, int g, int b, int a
+		float nx, float ny, float nz, int r, int g, int b, int a, int lightCoords
 	) {
 		c.addVertex(m, x, y, z)
 			.setColor(r, g, b, a)
 			.setUv(u, v)
 			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(LIGHT)
+			.setLight(lightCoords)
 			.setNormal(normalPose, nx, ny, nz);
 	}
 

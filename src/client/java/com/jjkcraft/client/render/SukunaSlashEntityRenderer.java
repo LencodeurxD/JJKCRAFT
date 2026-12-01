@@ -17,7 +17,7 @@ import org.joml.Matrix4f;
 /**
  * Modèle 3D animé de la coupure de Sukuna :
  * déploiement progressif de la lame d'un bout à l'autre de l'arc (sweepHead -> sweepTail),
- * pincement de l'épaisseur, pointes effilées et rémanence cinétique à 100 blocs/s.
+ * pincement de l'épaisseur, pointes effilées et rémanence cinétique à 200 blocs/s.
  */
 public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity, SukunaSlashRenderState> {
 	private static final Identifier SLASH_TEXTURE = JjkcraftMod.id("textures/entity/sukuna_slash.png");
@@ -61,7 +61,6 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 		float maxTicks = isProj ? SukunaSlashEntity.PROJECTILE_LIFE_TICKS : SukunaSlashEntity.CROSS_LIFE_TICKS;
 		float life = Mth.clamp(activeAge / maxTicks, 0.0f, 1.0f);
 
-		// Animation de balayage progressif (sweep de la lame le long de sa courbe)
 		float sweepDuration = isProj ? 3.5f : 4.2f;
 		float sweepHead = Mth.clamp(activeAge / sweepDuration, 0.08f, 1.0f);
 		float sweepTail = isProj
@@ -87,10 +86,9 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 		);
 		poseStack.translate(0.0f, 0.0f, forwardSnap);
 
-		// Sillage blanc derrière la coupure rapide (100 blocs/s)
 		if (isProj && activeAge > 0.6f) {
 			poseStack.pushPose();
-			poseStack.translate(0.0f, 0.0f, -0.58f);
+			poseStack.translate(0.0f, 0.0f, -0.95f);
 			collector.order(0).submitCustomGeometry(
 				poseStack,
 				RenderTypes.entityTranslucentEmissive(SLASH_GLOW_TEXTURE),
@@ -110,6 +108,7 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 				sweepTail, sweepHead, 255, 255, 255, Math.round(alpha * 0.78f)
 			)
 		);
+
 		collector.order(2).submitCustomGeometry(
 			poseStack,
 			RenderTypes.entityTranslucentEmissive(SLASH_TEXTURE),
@@ -118,6 +117,7 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 				sweepTail, sweepHead, 255, 255, 255, alpha
 			)
 		);
+
 		poseStack.popPose();
 	}
 
@@ -137,7 +137,6 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 			float t1 = (i + 1) / (float) segments;
 			float u0 = Mth.lerp(t0, sweepTail, sweepHead);
 			float u1 = Mth.lerp(t1, sweepTail, sweepHead);
-
 			float n0 = u0 * 2.0f - 1.0f;
 			float n1 = u1 * 2.0f - 1.0f;
 			float x0 = n0 * halfW;
@@ -145,7 +144,6 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 			float z0 = (1.0f - n0 * n0) * arcDepth;
 			float z1 = (1.0f - n1 * n1) * arcDepth;
 
-			// Pointes effilées aux extrémités du balayage
 			float tip0 = (float) Math.pow(Mth.clamp(Mth.sin(t0 * (float) Math.PI), 0.12f, 1.0f), 0.65);
 			float tip1 = (float) Math.pow(Mth.clamp(Mth.sin(t1 * (float) Math.PI), 0.12f, 1.0f), 0.65);
 			float h0 = halfH * tip0;
