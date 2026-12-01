@@ -73,5 +73,30 @@
     "sounds": [
       "jjkcraft:hollow_purple_end"
     ]
+  },
+  "domain_hand_sign": {
+    "sounds": [
+      "jjkcraft:domain_hand_sign"
+    ]
+  },
+  "domain_warp": {
+    "sounds": [
+      "jjkcraft:domain_warp"
+    ]
+  },
+  "domain_impact": {
+    "sounds": [
+      "jjkcraft:domain_impact"
+    ]
+  },
+  "domain_ambient": {
+    "sounds": [
+      "jjkcraft:domain_ambient"
+    ]
+  },
+  "domain_collapse": {
+    "sounds": [
+      "jjkcraft:domain_collapse"
+    ]
   }
 }

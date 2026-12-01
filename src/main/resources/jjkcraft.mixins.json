@@ -9,6 +9,7 @@
     "HumanoidModelMixin",
     "ItemInHandRendererMixin",
     "MinecraftHotbarInputMixin",
+    "ModelPartAccessor",
     "MouseHandlerScrollMixin",
     "PlayerRendererMixin"
   ],

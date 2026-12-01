@@ -27,5 +27,15 @@
   "spell.jjkcraft.limitless_maximum": "Limitless Maximum",
   "spell.jjkcraft.hollow_purple": "Hollow Purple",
   "spell.jjkcraft.mugen": "Mugen (Infinity)",
-  "spell.jjkcraft.domain_expansion": "Domain Expansion: Unlimited Void"
+  "spell.jjkcraft.domain_expansion": "Domain Expansion: Unlimited Void",
+  "character.jjkcraft.empty": "Empty",
+  "character.jjkcraft.gojo": "Satoru Gojo",
+  "character.jjkcraft.sukuna": "Ryomen Sukuna",
+  "spell.jjkcraft.sukuna_dismantle": "Dismantle",
+  "entity.jjkcraft.sukuna_slash": "Sukuna Slash",
+  "entity.jjkcraft.severed_corpse": "Severed Corpse",
+  "hud.jjkcraft.no_powers_empty": "No active powers — use /JJK Gojo or /JJK Sukuna",
+  "commands.jjkcraft.jjk.unknown": "Unknown character '%s'. Use Gojo, Sukuna, or Empty.",
+  "commands.jjkcraft.jjk.success.single": "Set %s to %s mode",
+  "commands.jjkcraft.jjk.success.multiple": "Set %s players to %s mode"
 }
