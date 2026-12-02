@@ -1,0 +1,78 @@
+package com.jjkcraft.mixin;
+
+import com.jjkcraft.client.combat.ClientSpellChannelState;
+import com.jjkcraft.client.combat.ClientSukunaAnimState;
+import com.jjkcraft.client.combat.DomainClientState;
+import com.jjkcraft.client.render.AvatarRenderStateDuck;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.ClientAvatarEntity;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.Avatar;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(AvatarRenderer.class)
+public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & ClientAvatarEntity> {
+	@Inject(method = "extractRenderState", at = @At("TAIL"))
+	private void jjkcraft$extractChannelState(
+		AvatarlikeEntity entity,
+		AvatarRenderState state,
+		float partialTick,
+		CallbackInfo ci
+	) {
+		if (!(state instanceof AvatarRenderStateDuck duck)) {
+			return;
+		}
+
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && entity.getId() == mc.player.getId()) {
+			duck.jjkcraft$setChannelState(
+				ClientSpellChannelState.getLocalBlend(),
+				ClientSpellChannelState.isLocalRedMode(),
+				ClientSpellChannelState.getLocalTicks() + partialTick
+			);
+			duck.jjkcraft$setDomainSignState(
+				DomainClientState.getLocalSignBlend(),
+				DomainClientState.getLocalSignTicks() + partialTick
+			);
+			duck.jjkcraft$setSukunaState(
+				ClientSukunaAnimState.getLocalSlashMode(),
+				ClientSukunaAnimState.getLocalSlashProgress(partialTick),
+				ClientSukunaAnimState.getLocalActiveRoll(),
+				ClientSukunaAnimState.getLocalHoldBlend(),
+				ClientSukunaAnimState.getLocalHoldTicks() + partialTick
+			);
+			return;
+		}
+
+		ClientSpellChannelState.EntityChannelVisual remote = ClientSpellChannelState.getEntityVisual(entity.getId());
+		if (remote != null) {
+			duck.jjkcraft$setChannelState(remote.blend, remote.redMode, remote.ticks + partialTick);
+		} else {
+			duck.jjkcraft$setChannelState(0.0f, false, 0.0f);
+		}
+
+		DomainClientState.RemoteSign remoteSign = DomainClientState.getRemoteSign(entity.getId());
+		if (remoteSign != null) {
+			duck.jjkcraft$setDomainSignState(remoteSign.blend, remoteSign.ticks + partialTick);
+		} else {
+			duck.jjkcraft$setDomainSignState(0.0f, 0.0f);
+		}
+
+		ClientSukunaAnimState.RemoteSukunaAnim sukuna = ClientSukunaAnimState.getRemote(entity.getId());
+		if (sukuna != null) {
+			duck.jjkcraft$setSukunaState(
+				sukuna.slashMode,
+				sukuna.getSlashProgress(partialTick),
+				sukuna.getActiveRoll(),
+				sukuna.holdBlend,
+				sukuna.holdTicks + partialTick
+			);
+		} else {
+			duck.jjkcraft$setSukunaState(-1, 0.0f, 0.0f, 0.0f, 0.0f);
+		}
+	}
+}

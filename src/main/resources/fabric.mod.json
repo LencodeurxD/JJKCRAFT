@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "jjkcraft",
+	"version": "${version}",
+	"name": "JJKCRAFT",
+	"description": "Ajoute le Mode Combat et le pouvoir Infinite Projectile : clic gauche = orbe rouge (trajectoire courbe + répulsion + Impact Frames), clic droit = orbe bleue (aspiration blocs/entités).",
+	"authors": [
+		"JJKCRAFT"
+	],
+	"license": "MIT",
+	"icon": "assets/jjkcraft/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.jjkcraft.JjkcraftMod"
+		],
+		"client": [
+			"com.jjkcraft.client.JjkcraftClient"
+		]
+	},
+	"mixins": [
+		"jjkcraft.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
