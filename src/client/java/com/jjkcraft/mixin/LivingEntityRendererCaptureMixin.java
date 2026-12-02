@@ -1,7 +1,9 @@
 package com.jjkcraft.mixin;
 
+import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.render.ClientMobRigCache;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -20,7 +22,24 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 	@Shadow public abstract M getModel();
 	@Shadow public abstract Identifier getTextureLocation(S state);
 
-	@Inject(method = "submit", at = @At("HEAD"))
+	@Inject(
+		method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V",
+		at = @At("TAIL")
+	)
+	private void jjkcraft$markOutsideVoidDomain(
+		T entity,
+		S state,
+		float partialTick,
+		CallbackInfo ci
+	) {
+		Minecraft mc = Minecraft.getInstance();
+		boolean hide = DomainClientState.isViewerInsideVoidDomain()
+			&& entity != mc.player
+			&& !DomainClientState.isInsideVoidDomainBounds(entity.getX(), entity.getY(), entity.getZ());
+		state.setData(DomainClientState.OUTSIDE_VOID_DOMAIN_KEY, hide ? Boolean.TRUE : Boolean.FALSE);
+	}
+
+	@Inject(method = "submit", at = @At("HEAD"), cancellable = true)
 	private void jjkcraft$captureMobRig(
 		S state,
 		PoseStack poseStack,
@@ -28,6 +47,10 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 		CameraRenderState cameraState,
 		CallbackInfo ci
 	) {
+		if (Boolean.TRUE.equals(state.getData(DomainClientState.OUTSIDE_VOID_DOMAIN_KEY))) {
+			ci.cancel();
+			return;
+		}
 		if (state.entityType == null) {
 			return;
 		}

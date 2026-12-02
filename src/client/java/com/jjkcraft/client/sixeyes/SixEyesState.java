@@ -1,6 +1,7 @@
 package com.jjkcraft.client.sixeyes;
 
 import com.jjkcraft.client.character.ClientCharacterState;
+import com.jjkcraft.client.combat.DomainClientState;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -265,6 +266,10 @@ public final class SixEyesState {
 
 	/** Mob / Player vivant, autre que le joueur local (évite les supports d'armure, etc.). */
 	private static boolean isTrackable(Player me, LivingEntity e) {
+		if (DomainClientState.isViewerInsideVoidDomain()
+				&& !DomainClientState.isInsideVoidDomainBounds(e.getX(), e.getY(), e.getZ())) {
+			return false;
+		}
 		return e != me && e.isAlive() && !e.isSpectator() && (e instanceof Mob || e instanceof Player);
 	}
 }

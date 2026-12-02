@@ -3,7 +3,9 @@ package com.jjkcraft.client.combat;
 import com.jjkcraft.entity.DomainExpansionEntity;
 import com.jjkcraft.network.DomainStatePayload;
 import com.jjkcraft.spell.MalevolentShrineManager;
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +14,9 @@ import java.util.Map;
 import java.util.Set;
 
 public final class DomainClientState {
+    public static final RenderStateDataKey<Boolean> OUTSIDE_VOID_DOMAIN_KEY =
+        RenderStateDataKey.create(() -> "jjkcraft:outside_void_domain");
+
     private static boolean localDomainActive = false;
     private static boolean localHandSignActive = false;
     private static boolean localSukunaDomain = false;
@@ -22,6 +27,12 @@ public final class DomainClientState {
     private static int localSignTicks = 0;
     private static int localWarpTicks = 0;
     private static int titleTicks = -1;
+
+    private static boolean viewerInsideVoidDomain = false;
+    private static double voidDomainCenterX = 0.0;
+    private static double voidDomainCenterY = 0.0;
+    private static double voidDomainCenterZ = 0.0;
+    private static double voidDomainRadius = 20.0;
 
     private static final Map<Integer, RemoteSign> REMOTE_SIGNS = new HashMap<>();
     private static final Set<Integer> CAPTURED_ENTITY_IDS = new HashSet<>();
@@ -62,6 +73,9 @@ public final class DomainClientState {
             if (payload.phase() == DomainExpansionEntity.PHASE_WARP_TRANSITION) {
                 localWarpTicks = 0;
             }
+            if (!isSukuna && !payload.domainActive() && payload.phase() == DomainExpansionEntity.PHASE_HAND_SIGN) {
+                clearVoidDomainView();
+            }
         } else {
             RemoteSign sign = REMOTE_SIGNS.computeIfAbsent(payload.casterEntityId(), ignored -> new RemoteSign());
             sign.active = payload.handSignActive();
@@ -84,6 +98,73 @@ public final class DomainClientState {
         }
     }
 
+    public static void updateVoidDomainView(boolean inside, double cx, double cy, double cz, double radius) {
+        if (inside) {
+            viewerInsideVoidDomain = true;
+            voidDomainCenterX = cx;
+            voidDomainCenterY = cy;
+            voidDomainCenterZ = cz;
+            voidDomainRadius = radius;
+        } else if (isMatchingVoidDomain(cx, cy, cz)) {
+            clearVoidDomainView();
+        }
+    }
+
+    public static void clearVoidDomainView() {
+        viewerInsideVoidDomain = false;
+    }
+
+    public static void syncVoidDomainView(Minecraft mc) {
+        if (mc == null || mc.level == null || mc.player == null) {
+            clearVoidDomainView();
+            return;
+        }
+        Vec3 eye = mc.player.getEyePosition();
+        List<DomainExpansionEntity> domains = mc.level.getEntitiesOfClass(
+            DomainExpansionEntity.class,
+            mc.player.getBoundingBox().inflate(48.0)
+        );
+        for (DomainExpansionEntity domain : domains) {
+            int phase = domain.getPhase();
+            if (phase != DomainExpansionEntity.PHASE_WARP_TRANSITION
+                    && phase != DomainExpansionEntity.PHASE_ACTIVE) {
+                continue;
+            }
+            double r = domain.getDomainRadius();
+            Vec3 center = domain.position();
+            if (eye.distanceTo(center) <= r + 1.5) {
+                updateVoidDomainView(true, center.x, center.y, center.z, r);
+                return;
+            }
+        }
+        clearVoidDomainView();
+    }
+
+    public static boolean isViewerInsideVoidDomain() {
+        return viewerInsideVoidDomain;
+    }
+
+    public static boolean isMatchingVoidDomain(double cx, double cy, double cz) {
+        if (!viewerInsideVoidDomain) {
+            return false;
+        }
+        double dx = cx - voidDomainCenterX;
+        double dy = cy - voidDomainCenterY;
+        double dz = cz - voidDomainCenterZ;
+        return (dx * dx + dy * dy + dz * dz) < 1.0;
+    }
+
+    public static boolean isInsideVoidDomainBounds(double x, double y, double z) {
+        if (!viewerInsideVoidDomain) {
+            return true;
+        }
+        double dx = x - voidDomainCenterX;
+        double dy = y - voidDomainCenterY;
+        double dz = z - voidDomainCenterZ;
+        double maxDist = voidDomainRadius + 1.5;
+        return (dx * dx + dy * dy + dz * dz) <= (maxDist * maxDist);
+    }
+
     public static void tick() {
         if (anySukunaDomainActive && sukunaDomainStartMs > 0L
                 && System.currentTimeMillis() - sukunaDomainStartMs > 38_500L) {
@@ -94,7 +175,6 @@ public final class DomainClientState {
                 localHandSignActive = false;
             }
         }
-
         if (titleTicks >= 0) {
             titleTicks++;
             if (titleTicks > 100) {
@@ -142,6 +222,7 @@ public final class DomainClientState {
     public static boolean isLocalDomainActive() { return localDomainActive; }
     public static boolean isLocalSukunaDomain() { return localSukunaDomain; }
     public static boolean isAnySukunaDomainActive() { return anySukunaDomainActive; }
+
     public static boolean hasAnySukunaSign() {
         if (localSukunaDomain && localSignBlend > 0.02f) return true;
         for (RemoteSign s : REMOTE_SIGNS.values()) {
@@ -149,6 +230,7 @@ public final class DomainClientState {
         }
         return false;
     }
+
     public static boolean isWarpTransitionActive() { return localDomainPhase == DomainExpansionEntity.PHASE_WARP_TRANSITION; }
     public static int getLocalWarpTicks() { return localWarpTicks; }
     public static boolean isLocalHandSignVisible() { return localSignBlend > 0.02f; }
@@ -169,6 +251,7 @@ public final class DomainClientState {
         localSignTicks = 0;
         localWarpTicks = 0;
         titleTicks = -1;
+        clearVoidDomainView();
         REMOTE_SIGNS.clear();
         CAPTURED_ENTITY_IDS.clear();
     }

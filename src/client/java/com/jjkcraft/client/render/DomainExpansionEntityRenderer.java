@@ -1,23 +1,27 @@
 package com.jjkcraft.client.render;
 
+import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.entity.DomainExpansionEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 /**
  * Renderer 3D GLSL de Muryokusho (JJKCRAFT · Minecraft 26.3).
  * - Aucun sprite pixel art : utilise uniquement les shaders GLSL de JjkcraftDomainPipelines.
- * - PHASE_WARP_TRANSITION : dome noir + 56 faisceaux 3D physiques filant rapidement dans la meme direction.
- * - PHASE_ACTIVE : vide cosmique noir pur + nebuleuse cyan-blanc + Trou Noir geant (sans effets au sol ni rubans).
+ * - PHASE_WARP_TRANSITION : dome noir centre sur la camera + 56 faisceaux 3D physiques.
+ * - PHASE_ACTIVE : ciel cosmique infini centre sur la camera + Trou Noir lointain dans le ciel.
  * - Aucune phase d'Impact ni de Fracture.
  */
 public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansionEntity, DomainExpansionRenderState> {
+    private static final float SKYBOX_RADIUS = 56.0f;
     private static final int WARP_BEAM_COUNT = 56;
     private static final int[][] WARP_COLORS = {
         {147, 51, 234},
@@ -50,6 +54,34 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         state.radius = entity.getDomainRadius();
         state.facingYaw = entity.getFacingYaw();
         state.capturedOffsets.clear();
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            Vec3 eye = mc.player.getEyePosition(partialTick);
+            Vec3 entPos = entity.getPosition(partialTick);
+            state.viewerInside = eye.distanceTo(entPos) <= (state.radius + 1.5);
+            if (state.viewerInside) {
+                state.skyOffsetX = (float) (eye.x - entPos.x);
+                state.skyOffsetY = (float) (eye.y - entPos.y);
+                state.skyOffsetZ = (float) (eye.z - entPos.z);
+            } else {
+                state.skyOffsetX = 0.0f;
+                state.skyOffsetY = 0.0f;
+                state.skyOffsetZ = 0.0f;
+            }
+            if (state.phase == DomainExpansionEntity.PHASE_WARP_TRANSITION
+                    || state.phase == DomainExpansionEntity.PHASE_ACTIVE) {
+                DomainClientState.updateVoidDomainView(state.viewerInside, entPos.x, entPos.y, entPos.z, state.radius);
+            } else if (DomainClientState.isMatchingVoidDomain(entPos.x, entPos.y, entPos.z)) {
+                DomainClientState.clearVoidDomainView();
+            }
+        } else {
+            state.viewerInside = false;
+            state.skyOffsetX = 0.0f;
+            state.skyOffsetY = 0.0f;
+            state.skyOffsetZ = 0.0f;
+            DomainClientState.clearVoidDomainView();
+        }
     }
 
     @Override
@@ -71,13 +103,26 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 
         if (state.phase == DomainExpansionEntity.PHASE_WARP_TRANSITION) {
             float p = Mth.clamp(state.phaseTicks / 100.0f, 0.0f, 1.0f);
-            renderWarpField3D(poseStack, collector, r, state.facingYaw, p);
+            poseStack.pushPose();
+            if (state.viewerInside) {
+                poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
+            }
+            float domeRadius = state.viewerInside ? SKYBOX_RADIUS : (r - 0.95f);
+            renderWarpField3D(poseStack, collector, domeRadius, r, state.facingYaw, p);
+            poseStack.popPose();
             return;
         }
 
         if (state.phase == DomainExpansionEntity.PHASE_ACTIVE) {
-            renderVoidSkyDome(poseStack, collector, r - 1.35f, state.facingYaw, 255, 255, 255, 255);
-            renderBlackHoleSingularity(poseStack, collector, camMat, r, state.facingYaw, state.ageTicks / 20.0f);
+            poseStack.pushPose();
+            if (state.viewerInside) {
+                poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
+                renderVoidSkyDome(poseStack, collector, SKYBOX_RADIUS, state.facingYaw, 255, 255, 255, 255);
+                renderBlackHoleSingularity(poseStack, collector, camMat, SKYBOX_RADIUS, state.facingYaw, state.ageTicks / 20.0f);
+            } else {
+                renderVoidSkyDome(poseStack, collector, r - 0.95f, state.facingYaw, 255, 255, 255, 255);
+            }
+            poseStack.popPose();
         }
     }
 
@@ -104,15 +149,16 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
     private static void renderWarpField3D(
         PoseStack poseStack,
         SubmitNodeCollector collector,
-        float radius,
+        float domeRadius,
+        float beamRadius,
         float facingYawDeg,
         float progress
     ) {
         float envelope = Mth.sin(Math.min(1.0f, progress * 1.15f) * Mth.PI * 0.5f);
         int beamEnvelopeAlpha = Math.round(245 * envelope);
 
-        // Sphere de vide noir profond (pas d'overlay 2D sur la camera)
-        renderVoidSkyDome(poseStack, collector, radius * 0.90f, facingYawDeg, 6, 3, 14, 248);
+        // Sphere de vide noir profond centree sur le joueur (impossible de voir a travers)
+        renderVoidSkyDome(poseStack, collector, domeRadius, facingYawDeg, 6, 3, 14, 255);
 
         if (beamEnvelopeAlpha <= 4) {
             return;
@@ -122,8 +168,8 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         poseStack.pushPose();
         poseStack.mulPose(new Matrix4f().rotateY(-facingYawDeg * ((float) Math.PI / 180.0f)));
         collector.order(1).submitCustomGeometry(poseStack, JjkcraftDomainPipelines.DOMAIN_WARP_3D_BEAM_TYPE, (pose, c) -> {
-            float maxRadial = radius * 0.78f;
-            float sphereBound = radius * 0.86f;
+            float maxRadial = beamRadius * 0.78f;
+            float sphereBound = beamRadius * 0.86f;
             for (int i = 0; i < WARP_BEAM_COUNT; i++) {
                 int h1 = ((i * 73856093) ^ 0x5F3759DF) & 0x7FFFFFFF;
                 int h2 = ((i * 19349663) ^ 0x1B873593) & 0x7FFFFFFF;
@@ -133,7 +179,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
                 float radFrac = 0.18f + 0.82f * Mth.sqrt((h2 % 1000) / 1000.0f);
                 float radialDist = maxRadial * radFrac;
                 float bx = Mth.cos(ang) * radialDist;
-                float by = Mth.sin(ang) * radialDist * 0.78f + radius * 0.08f;
+                float by = Mth.sin(ang) * radialDist * 0.78f + beamRadius * 0.08f;
 
                 float crossSq = bx * bx + by * by;
                 if (crossSq >= sphereBound * sphereBound - 4.0f) {
@@ -247,23 +293,24 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         PoseStack poseStack,
         SubmitNodeCollector collector,
         Matrix4f camMat,
-        float domainRadius,
+        float skyRadius,
         float facingYawDeg,
         float ageSec
     ) {
         float yawRad = facingYawDeg * ((float) Math.PI / 180.0f);
-        float dist = domainRadius * 0.66f;
-        float bx = -Mth.sin(yawRad) * dist;
-        float by = domainRadius * 0.28f;
-        float bz = Mth.cos(yawRad) * dist;
+        float radialDist = skyRadius * 0.80f;
+        float horizDist = radialDist * 0.95f;
+        float bx = -Mth.sin(yawRad) * horizDist;
+        float by = radialDist * 0.30f;
+        float bz = Mth.cos(yawRad) * horizDist;
 
-        float halfSize = domainRadius * 0.48f * (1.0f + 0.02f * Mth.sin(ageSec * 2.2f));
+        float halfSize = skyRadius * 0.28f * (1.0f + 0.02f * Mth.sin(ageSec * 2.2f));
 
         poseStack.pushPose();
         poseStack.translate(bx, by, bz);
         poseStack.mulPose(camMat);
 
-        collector.order(2).submitCustomGeometry(poseStack, JjkcraftDomainPipelines.DOMAIN_BLACK_HOLE_TYPE, (pose, c) -> {
+        collector.order(1).submitCustomGeometry(poseStack, JjkcraftDomainPipelines.DOMAIN_BLACK_HOLE_TYPE, (pose, c) -> {
             c.addVertex(pose, -halfSize, -halfSize, 0.0f).setUv(0.0f, 1.0f).setColor(255, 255, 255, 255);
             c.addVertex(pose, halfSize, -halfSize, 0.0f).setUv(1.0f, 1.0f).setColor(255, 255, 255, 255);
             c.addVertex(pose, halfSize, halfSize, 0.0f).setUv(1.0f, 0.0f).setColor(255, 255, 255, 255);

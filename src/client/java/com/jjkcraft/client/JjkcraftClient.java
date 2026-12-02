@@ -18,6 +18,7 @@ import com.jjkcraft.client.render.DomainSlicedBlockClient;
 import com.jjkcraft.client.render.GashedBlockEntityRenderer;
 import com.jjkcraft.client.render.HandOrbRenderLayer;
 import com.jjkcraft.client.render.HollowPurpleEntityRenderer;
+import com.jjkcraft.client.render.JjkcraftDomainPipelines;
 import com.jjkcraft.client.render.MalevolentShrineEntityRenderer;
 import com.jjkcraft.client.render.RedOrbEntityRenderer;
 import com.jjkcraft.client.render.SeveredCorpseEntityRenderer;
@@ -49,6 +50,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
@@ -127,6 +129,7 @@ public class JjkcraftClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		JjkcraftDomainPipelines.init();
 		EntityRenderers.register(ModEntityTypes.BLUE_ORB, BlueOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.RED_ORB, RedOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.HOLLOW_PURPLE, HollowPurpleEntityRenderer::new);
@@ -481,6 +484,9 @@ public class JjkcraftClient implements ClientModInitializer {
 		UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) ->
 			blocksVanillaUse(player, level) ? InteractionResult.FAIL : InteractionResult.PASS);
 
+		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outlineRenderState) ->
+			!DomainClientState.isViewerInsideVoidDomain());
+
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			giantBlueHolding = false;
 			giantBlueWaitRelease = false;
@@ -501,6 +507,7 @@ public class JjkcraftClient implements ClientModInitializer {
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			DomainClientState.syncVoidDomainView(client);
 			SixEyesState.tick(client);
 			CombatModeState.tick();
 			ClientSukunaAnimState.tick();

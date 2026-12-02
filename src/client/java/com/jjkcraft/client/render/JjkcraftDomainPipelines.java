@@ -66,5 +66,7 @@ public final class JjkcraftDomainPipelines {
         RenderSetup.builder(WARP_3D_BEAM_SHADER).createRenderSetup()
     );
 
+    public static void init() {}
+
     private JjkcraftDomainPipelines() {}
 }

@@ -1,5 +1,6 @@
 package com.jjkcraft.mixin;
 
+import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.sixeyes.SixEyesState;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,7 +18,15 @@ public abstract class EntitySixEyesOutlineMixin {
 	@Inject(method = "isCurrentlyGlowing", at = @At("HEAD"), cancellable = true)
 	private void jjkcraft$sixEyesOutlineThroughWalls(CallbackInfoReturnable<Boolean> cir) {
 		Entity self = (Entity) (Object) this;
-		if (self.level().isClientSide() && SixEyesState.isOutlined(self)) {
+		if (!self.level().isClientSide()) {
+			return;
+		}
+		if (DomainClientState.isViewerInsideVoidDomain()
+				&& !DomainClientState.isInsideVoidDomainBounds(self.getX(), self.getY(), self.getZ())) {
+			cir.setReturnValue(false);
+			return;
+		}
+		if (SixEyesState.isOutlined(self)) {
 			cir.setReturnValue(true);
 		}
 	}

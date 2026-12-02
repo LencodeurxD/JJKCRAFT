@@ -15,6 +15,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,6 +24,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -36,14 +40,35 @@ import java.util.concurrent.ConcurrentHashMap;
  * Sort 7 - Extension du Territoire : Sphere de l'Espace Infini (Muryokusho).
  * Sequence epuree :
  * 1. HAND_SIGN (0..60 ticks = 3.0s)
- * 2. WARP_TRANSITION (60..160 ticks = 5.0s) : faisceaux 3D physiques unidirectionnels
- * 3. ACTIVE (160..400 ticks = 12.0s) : passage direct sans Impact ni Fracture
+ * 2. WARP_TRANSITION (60..160 ticks = 5.0s) : bulle invisible (BARRIER) deja creee + marche infinie + faisceaux 3D
+ * 3. ACTIVE (160..400 ticks = 12.0s) : espace 360 infini sans limite ni drops, puis retour a startPos a la fin
  */
 public final class DomainExpansionManager {
     public static final int DOMAIN_RADIUS = 20;
     public static final int HAND_SIGN_END = 60;
     public static final int WARP_TRANSITION_END = 160;
     public static final int ACTIVE_END = 400;
+
+    // UPDATE_CLIENTS (2) | UPDATE_KNOWN_SHAPE (16) | UPDATE_SUPPRESS_DROPS (32) = 50
+    // Empeche les plantes/fleurs/herbes hautes de casser et de dropper des items au sol.
+    private static final int SILENT_SET_BLOCK_FLAGS = 2 | 16 | 32;
+
+    private static final double INFINITE_WALK_TRIGGER_RADIUS = 11.0;
+    private static final double INFINITE_WALK_TARGET_RADIUS = 9.0;
+    private static final Set<Relative> INFINITE_WRAP_RELATIVES = EnumSet.of(
+        Relative.X,
+        Relative.Y,
+        Relative.Z,
+        Relative.Y_ROT,
+        Relative.X_ROT,
+        Relative.DELTA_X,
+        Relative.DELTA_Y,
+        Relative.DELTA_Z
+    );
+    private static final Set<Relative> RETURN_KEEP_ROTATION = EnumSet.of(
+        Relative.Y_ROT,
+        Relative.X_ROT
+    );
 
     private static final Map<UUID, DomainInstance> ACTIVE_DOMAINS = new ConcurrentHashMap<>();
     private static final Map<UUID, StasisTarget> STASIS_TRACKED = new HashMap<>();
@@ -53,8 +78,10 @@ public final class DomainExpansionManager {
         final ServerLevel level;
         final BlockPos centerPos;
         final Vec3 centerVec;
+        final Vec3 startPos;
         final UUID entityUuid;
         int ageTicks = 0;
+        int lastWrapTick = -100;
         boolean terrainAndShellBuilt = false;
 
         final Map<BlockPos, BlockState> savedOriginalBlocks = new LinkedHashMap<>();
@@ -62,12 +89,14 @@ public final class DomainExpansionManager {
         final Set<UUID> capturedEntities = new HashSet<>();
         final Map<UUID, Boolean> originalMobNoAi = new HashMap<>();
         final Set<UUID> suspendedProjectiles = new HashSet<>();
+        final Set<UUID> preExistingItemIds = new HashSet<>();
 
-        DomainInstance(UUID ownerId, ServerLevel level, BlockPos centerPos, UUID entityUuid) {
+        DomainInstance(UUID ownerId, ServerLevel level, BlockPos centerPos, Vec3 startPos, UUID entityUuid) {
             this.ownerId = ownerId;
             this.level = level;
             this.centerPos = centerPos;
             this.centerVec = Vec3.atCenterOf(centerPos);
+            this.startPos = startPos;
             this.entityUuid = entityUuid;
         }
     }
@@ -95,6 +124,7 @@ public final class DomainExpansionManager {
         ServerLevel level = player.level();
         BlockPos center = player.blockPosition();
         Vec3 centerVec = Vec3.atCenterOf(center);
+        Vec3 startPos = player.position();
 
         for (DomainInstance other : ACTIVE_DOMAINS.values()) {
             if (other.level == level) {
@@ -113,7 +143,7 @@ public final class DomainExpansionManager {
             return false;
         }
 
-        DomainInstance instance = new DomainInstance(ownerId, level, center, domainEntity.getUUID());
+        DomainInstance instance = new DomainInstance(ownerId, level, center, startPos, domainEntity.getUUID());
         precomputeShellPositions(instance);
         ACTIVE_DOMAINS.put(ownerId, instance);
 
@@ -206,7 +236,16 @@ public final class DomainExpansionManager {
             if (t <= HAND_SIGN_END) {
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_HAND_SIGN, t);
             } else if (t <= WARP_TRANSITION_END) {
+                // La bulle invisible (BARRIER) et l'espace interieur vide sont deja crees des le debut de la transition
+                if (!instance.terrainAndShellBuilt) {
+                    flattenInteriorAndSealShell(instance);
+                    stabilizeEntitiesInsideBubble(instance);
+                    instance.terrainAndShellBuilt = true;
+                }
+                discardDomainGeneratedItems(instance);
+                wrapOwnerForInfiniteWalk(instance, owner, t);
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_WARP_TRANSITION, t - HAND_SIGN_END);
+                owner.resetFallDistance();
                 if (t == HAND_SIGN_END + 1) {
                     broadcastState(instance, owner, false, false, DomainExpansionEntity.PHASE_WARP_TRANSITION, List.of());
                     playAtCenter(instance, ModSounds.DOMAIN_WARP, 3.0f);
@@ -215,8 +254,11 @@ public final class DomainExpansionManager {
                 // Transition directe WARP -> ACTIVE (aucun Impact Frame ni flash blanc)
                 if (!instance.terrainAndShellBuilt) {
                     flattenInteriorAndSealShell(instance);
+                    stabilizeEntitiesInsideBubble(instance);
                     instance.terrainAndShellBuilt = true;
                 }
+                discardDomainGeneratedItems(instance);
+                wrapOwnerForInfiniteWalk(instance, owner, t);
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_ACTIVE, t - WARP_TRANSITION_END);
                 owner.resetFallDistance();
                 if ((t - WARP_TRANSITION_END) % 70 == 1) {
@@ -226,38 +268,84 @@ public final class DomainExpansionManager {
                     broadcastState(instance, owner, false, true, DomainExpansionEntity.PHASE_ACTIVE, collectCapturedIds(instance));
                 }
             } else {
-                // Fermeture immediate sans phase de Fracture
+                // Fermeture immediate sans phase de Fracture + retour a la position de depart
                 cleanupInstance(instance, owner);
                 it.remove();
             }
         }
     }
 
+    private static void wrapOwnerForInfiniteWalk(DomainInstance instance, ServerPlayer owner, int tick) {
+        if (tick - instance.lastWrapTick < 2) {
+            return;
+        }
+        double dx = owner.getX() - instance.centerVec.x;
+        double dy = owner.getY() - instance.centerVec.y;
+        double dz = owner.getZ() - instance.centerVec.z;
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+
+        double shiftX = 0.0;
+        double shiftY = 0.0;
+        double shiftZ = 0.0;
+
+        if (horiz > INFINITE_WALK_TRIGGER_RADIUS && horiz > 1.0e-4) {
+            double wrapSpan = horiz + INFINITE_WALK_TARGET_RADIUS;
+            double scale = -wrapSpan / horiz;
+            shiftX = dx * scale;
+            shiftZ = dz * scale;
+        }
+        if (dy > INFINITE_WALK_TRIGGER_RADIUS) {
+            shiftY = -INFINITE_WALK_TRIGGER_RADIUS;
+        } else if (dy < -1.5) {
+            shiftY = -dy;
+        }
+
+        if (shiftX != 0.0 || shiftY != 0.0 || shiftZ != 0.0) {
+            instance.lastWrapTick = tick;
+            owner.resetFallDistance();
+            owner.teleportTo(
+                instance.level,
+                shiftX,
+                shiftY,
+                shiftZ,
+                INFINITE_WRAP_RELATIVES,
+                0.0f,
+                0.0f,
+                false
+            );
+        }
+    }
+
     private static void flattenInteriorAndSealShell(DomainInstance instance) {
         int r = DOMAIN_RADIUS;
         int cx = instance.centerPos.getX();
-        int floorY = instance.centerPos.getY() - 1;
+        int cy = instance.centerPos.getY();
+        int floorY = cy - 1;
         int cz = instance.centerPos.getZ();
-        int maxY = Math.min(instance.level.getMaxY() - 1, instance.centerPos.getY() + r);
+        int minY = Math.max(instance.level.getMinY(), cy - r - 1);
+        int maxY = Math.min(instance.level.getMaxY() - 1, cy + r + 1);
 
-        BlockState obsidian = Blocks.OBSIDIAN.defaultBlockState();
+        AABB dropBox = new AABB(instance.centerVec, instance.centerVec).inflate(DOMAIN_RADIUS + 5.0);
+        instance.preExistingItemIds.clear();
+        for (ItemEntity item : instance.level.getEntitiesOfClass(ItemEntity.class, dropBox)) {
+            instance.preExistingItemIds.add(item.getUUID());
+        }
+
+        BlockState barrier = Blocks.BARRIER.defaultBlockState();
         BlockState air = Blocks.AIR.defaultBlockState();
 
+        // 1. Vider integralement l'interieur de la sphere (au-dessus ET sous le sol invisible)
+        // SILENT_SET_BLOCK_FLAGS (50) supprime les mises a jour de forme et les drops de plantes.
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 if (dx * dx + dz * dz > r * r) {
                     continue;
                 }
-                if (floorY >= instance.level.getMinY()) {
-                    BlockPos floorPos = new BlockPos(cx + dx, floorY, cz + dz);
-                    BlockState curFloor = instance.level.getBlockState(floorPos);
-                    if (!isProtectedBlock(curFloor) && !curFloor.equals(obsidian)) {
-                        instance.savedOriginalBlocks.putIfAbsent(floorPos, curFloor);
-                        instance.level.setBlock(floorPos, obsidian, 2);
+                for (int y = maxY; y >= minY; y--) {
+                    if (y == floorY) {
+                        continue;
                     }
-                }
-                for (int y = floorY + 1; y <= maxY; y++) {
-                    int dy = y - instance.centerPos.getY();
+                    int dy = y - cy;
                     double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
                     if (dist >= r - 1.15) {
                         continue;
@@ -266,26 +354,117 @@ public final class DomainExpansionManager {
                     BlockState cur = instance.level.getBlockState(p);
                     if (!cur.isAir() && !isProtectedBlock(cur)) {
                         instance.savedOriginalBlocks.putIfAbsent(p, cur);
-                        instance.level.setBlock(p, air, 2);
+                        instance.level.setBlock(p, air, SILENT_SET_BLOCK_FLAGS);
                     }
                 }
             }
         }
 
+        // 2. Sol plat invisible en BARRIER (aucun bloc visible sous les pieds, effet espace pur a 360)
+        if (floorY >= instance.level.getMinY() && floorY < instance.level.getMaxY()) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (dx * dx + dz * dz > r * r) {
+                        continue;
+                    }
+                    BlockPos floorPos = new BlockPos(cx + dx, floorY, cz + dz);
+                    clearFragilePlantAbove(instance, floorPos, air);
+                    BlockState curFloor = instance.level.getBlockState(floorPos);
+                    if (!isProtectedBlock(curFloor) && !curFloor.equals(barrier)) {
+                        instance.savedOriginalBlocks.putIfAbsent(floorPos, curFloor);
+                        instance.level.setBlock(floorPos, barrier, SILENT_SET_BLOCK_FLAGS);
+                    }
+                }
+            }
+        }
+
+        // 3. Coque spherique invisible en BARRIER (de haut en bas + suppression des plantes au-dessus de la bordure)
         for (BlockPos pos : instance.shellOrder) {
+            clearFragilePlantAbove(instance, pos, air);
             BlockState current = instance.level.getBlockState(pos);
-            if (isProtectedBlock(current) || current.equals(obsidian)) {
+            if (isProtectedBlock(current) || current.equals(barrier)) {
                 continue;
             }
             instance.savedOriginalBlocks.putIfAbsent(pos, current);
-            instance.level.setBlock(pos, obsidian, 2);
+            instance.level.setBlock(pos, barrier, SILENT_SET_BLOCK_FLAGS);
+        }
+
+        // 4. Filet de securite : supprimer tout item de plante/bloc eventuellement droppe pendant la creation
+        discardDomainGeneratedItems(instance);
+    }
+
+    private static void clearFragilePlantAbove(DomainInstance instance, BlockPos basePos, BlockState air) {
+        BlockPos above = basePos.above();
+        if (above.getY() >= instance.level.getMaxY()) {
+            return;
+        }
+        BlockState aboveState = instance.level.getBlockState(above);
+        if (!aboveState.isAir()
+                && !isProtectedBlock(aboveState)
+                && aboveState.getCollisionShape(instance.level, above).isEmpty()) {
+            instance.savedOriginalBlocks.putIfAbsent(above, aboveState);
+            instance.level.setBlock(above, air, SILENT_SET_BLOCK_FLAGS);
+        }
+    }
+
+    private static void discardDomainGeneratedItems(DomainInstance instance) {
+        AABB dropBox = new AABB(instance.centerVec, instance.centerVec).inflate(DOMAIN_RADIUS + 5.0);
+        for (ItemEntity item : instance.level.getEntitiesOfClass(ItemEntity.class, dropBox)) {
+            if (!instance.preExistingItemIds.contains(item.getUUID())) {
+                item.discard();
+            }
+        }
+    }
+
+    private static void stabilizeEntitiesInsideBubble(DomainInstance instance) {
+        double targetY = instance.centerPos.getY();
+        double maxInsideHoriz = DOMAIN_RADIUS - 2.2;
+        AABB box = new AABB(instance.centerVec, instance.centerVec).inflate(DOMAIN_RADIUS + 1.5);
+        Entity visual = findEntity(instance);
+        List<Entity> nearby = instance.level.getEntities(visual, box, e ->
+            e.isAlive() && !e.isSpectator() && !(e instanceof DomainExpansionEntity)
+        );
+        for (Entity e : nearby) {
+            double dx = e.getX() - instance.centerVec.x;
+            double dz = e.getZ() - instance.centerVec.z;
+            double horiz = Math.sqrt(dx * dx + dz * dz);
+            double dist3d = e.position().distanceTo(instance.centerVec);
+            if (dist3d > DOMAIN_RADIUS + 1.2) {
+                continue;
+            }
+            double nextX = e.getX();
+            double nextY = e.getY();
+            double nextZ = e.getZ();
+            if (horiz <= DOMAIN_RADIUS - 0.5) {
+                if (horiz > maxInsideHoriz && horiz > 1.0e-4) {
+                    double scale = maxInsideHoriz / horiz;
+                    nextX = instance.centerVec.x + dx * scale;
+                    nextZ = instance.centerVec.z + dz * scale;
+                }
+                if (nextY < targetY) {
+                    nextY = targetY;
+                }
+            } else if (horiz > 1.0e-4) {
+                double pushOut = (DOMAIN_RADIUS + 1.2) / horiz;
+                nextX = instance.centerVec.x + dx * pushOut;
+                nextZ = instance.centerVec.z + dz * pushOut;
+            }
+            if (nextX != e.getX() || nextY != e.getY() || nextZ != e.getZ()) {
+                e.resetFallDistance();
+                e.setDeltaMovement(e.getDeltaMovement().x, Math.max(0.0, e.getDeltaMovement().y), e.getDeltaMovement().z);
+                if (e instanceof ServerPlayer sp) {
+                    sp.teleportTo(nextX, nextY, nextZ);
+                } else {
+                    e.setPos(nextX, nextY, nextZ);
+                }
+            }
         }
     }
 
     private static void precomputeShellPositions(DomainInstance instance) {
         int r = DOMAIN_RADIUS;
         int bound = r + 1;
-        for (int y = -bound; y <= bound; y++) {
+        for (int y = bound; y >= -bound; y--) {
             for (int x = -bound; x <= bound; x++) {
                 for (int z = -bound; z <= bound; z++) {
                     double dist = Math.sqrt(x * x + y * y + z * z);
@@ -366,14 +545,35 @@ public final class DomainExpansionManager {
     private static void cleanupInstance(DomainInstance instance, ServerPlayer owner) {
         try {
             releaseAllStasis(instance);
-            for (Map.Entry<BlockPos, BlockState> entry : instance.savedOriginalBlocks.entrySet()) {
-                instance.level.setBlock(entry.getKey(), entry.getValue(), 3);
+            List<Map.Entry<BlockPos, BlockState>> restoreOrder = new ArrayList<>(instance.savedOriginalBlocks.entrySet());
+            restoreOrder.sort(Comparator.comparingInt(e -> e.getKey().getY()));
+            for (Map.Entry<BlockPos, BlockState> entry : restoreOrder) {
+                instance.level.setBlock(entry.getKey(), entry.getValue(), SILENT_SET_BLOCK_FLAGS);
             }
             instance.savedOriginalBlocks.clear();
+            discardDomainGeneratedItems(instance);
+            instance.preExistingItemIds.clear();
 
             DomainExpansionEntity visual = findEntity(instance);
             if (visual != null && !visual.isRemoved()) {
                 visual.discard();
+            }
+
+            if (owner != null && owner.isAlive() && !owner.isSpectator() && owner.level() == instance.level) {
+                owner.stopRiding();
+                owner.setDeltaMovement(Vec3.ZERO);
+                owner.resetFallDistance();
+                owner.teleportTo(
+                    instance.level,
+                    instance.startPos.x,
+                    instance.startPos.y,
+                    instance.startPos.z,
+                    RETURN_KEEP_ROTATION,
+                    0.0f,
+                    0.0f,
+                    false
+                );
+                owner.connection.send(new ClientboundSetEntityMotionPacket(owner));
             }
         } finally {
             if (owner != null) {
