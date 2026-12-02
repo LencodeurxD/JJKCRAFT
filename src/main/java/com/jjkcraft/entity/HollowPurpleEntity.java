@@ -475,7 +475,7 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 		Entity owner = ownerUuid != null ? level.getEntity(ownerUuid) : null;
 		DamageSource ds = level.damageSources().indirectMagic(this, owner);
 		for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(ownerUuid != null && ownerUuid.equals(e.getUUID())))) {
-			victim.hurtServer(level, ds, 42.0f);
+			victim.hurtServer(level, ds, 1000.0f);
 		}
 	}
 

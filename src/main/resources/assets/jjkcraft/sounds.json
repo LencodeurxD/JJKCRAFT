@@ -94,6 +94,14 @@
       "jjkcraft:domain_ambient"
     ]
   },
+  "domain_music": {
+    "sounds": [
+      {
+        "name": "jjkcraft:domain_music",
+        "stream": true
+      }
+    ]
+  },
   "domain_collapse": {
     "sounds": [
       "jjkcraft:domain_collapse"

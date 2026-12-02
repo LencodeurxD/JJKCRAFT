@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Relative;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -39,22 +40,29 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Sort 7 - Extension du Territoire : Sphere de l'Espace Infini (Muryokusho).
  * Sequence epuree :
- * 1. HAND_SIGN (0..60 ticks = 3.0s)
- * 2. WARP_TRANSITION (60..160 ticks = 5.0s) : bulle invisible (BARRIER) deja creee + marche infinie + faisceaux 3D
- * 3. ACTIVE (160..400 ticks = 12.0s) : espace 360 infini sans limite ni drops, puis retour a startPos a la fin
+ * 1. HAND_SIGN (0..40 ticks = 2.0s)
+ * 2. WARP_TRANSITION (40..180 ticks = 7.0s) : bulle invisible (BARRIER) deja creee + marche infinie + faisceaux 3D
+ * 3. ACTIVE (180..680 ticks = 25.0s, musique du domaine) : espace 360 infini sans limite ni drops, puis retour a startPos a la fin
  */
 public final class DomainExpansionManager {
     public static final int DOMAIN_RADIUS = 20;
-    public static final int HAND_SIGN_END = 60;
-    public static final int WARP_TRANSITION_END = 160;
-    public static final int ACTIVE_END = 400;
+    public static final int HAND_SIGN_END = 40;
+    public static final int WARP_TRANSITION_END = 180;
+    public static final int ACTIVE_END = 680;
 
     // UPDATE_CLIENTS (2) | UPDATE_KNOWN_SHAPE (16) | UPDATE_SUPPRESS_DROPS (32) = 50
     // Empeche les plantes/fleurs/herbes hautes de casser et de dropper des items au sol.
     private static final int SILENT_SET_BLOCK_FLAGS = 2 | 16 | 32;
 
-    private static final double INFINITE_WALK_TRIGGER_RADIUS = 11.0;
-    private static final double INFINITE_WALK_TARGET_RADIUS = 9.0;
+    // Marche infinie : quand le joueur s'eloigne de 14 blocs, il est ramene au centre ET toute la scene
+    // (creatures figees) est decalee du meme vecteur. Les distances relatives ne changent jamais :
+    // ce qu'on laisse derriere soi ne reapparait pas, ce qui est devant reste devant.
+    private static final double INFINITE_WALK_TRIGGER_RADIUS = 14.0;
+    private static final double INFINITE_WALK_TARGET_RADIUS = 0.0;
+    // Une creature decalee a plus de 17 blocs du centre est "rangee" hors de vue (au-dessus du domaine).
+    private static final double VISIBLE_RADIUS = 17.0;
+    private static final double PARK_HEIGHT = 40.0;
+    private static final int BLINK_TICKS = 3;
     private static final Set<Relative> INFINITE_WRAP_RELATIVES = EnumSet.of(
         Relative.X,
         Relative.Y,
@@ -87,6 +95,14 @@ public final class DomainExpansionManager {
         final Map<BlockPos, BlockState> savedOriginalBlocks = new LinkedHashMap<>();
         final List<BlockPos> shellOrder = new ArrayList<>();
         final Set<UUID> capturedEntities = new HashSet<>();
+        // Position d'origine de chaque creature figee (pour la remettre a sa place a la fin)
+        final Map<UUID, Vec3> originPos = new HashMap<>();
+        // Position dans l'espace "infini" (independante des decalages) de chaque creature figee
+        final Map<UUID, Vec3> virtualPos = new HashMap<>();
+        final Set<UUID> forcedInvulnerable = new HashSet<>();
+        final Map<UUID, Integer> blinkRestoreAt = new HashMap<>();
+        double shiftX = 0.0;
+        double shiftZ = 0.0;
         final Map<UUID, Boolean> originalMobNoAi = new HashMap<>();
         final Set<UUID> suspendedProjectiles = new HashSet<>();
         final Set<UUID> preExistingItemIds = new HashSet<>();
@@ -162,35 +178,33 @@ public final class DomainExpansionManager {
             return;
         }
         for (DomainInstance instance : ACTIVE_DOMAINS.values()) {
-            if (instance.ageTicks < WARP_TRANSITION_END || instance.ageTicks >= ACTIVE_END) {
+            if (!instance.terrainAndShellBuilt || instance.ageTicks >= ACTIVE_END) {
                 continue;
             }
             ServerPlayer owner = server.getPlayerList().getPlayer(instance.ownerId);
             if (owner == null) {
                 continue;
             }
-            AABB box = new AABB(instance.centerVec, instance.centerVec).inflate(DOMAIN_RADIUS);
-            List<Entity> nearby = instance.level.getEntities(owner, box, e -> canFreeze(e, owner, instance));
-            for (Entity target : nearby) {
-                if (target.position().distanceTo(instance.centerVec) > DOMAIN_RADIUS - 1.5) {
+            for (UUID id : instance.capturedEntities) {
+                Entity target = instance.level.getEntity(id);
+                if (target == null || target.isRemoved() || !target.isAlive()) {
                     continue;
                 }
                 if (isTouchingOwner(target, owner)) {
                     releaseEntityStasis(instance, target);
                     continue;
                 }
-                instance.capturedEntities.add(target.getUUID());
-                if (target instanceof Mob mob && !instance.originalMobNoAi.containsKey(mob.getUUID())) {
-                    instance.originalMobNoAi.put(mob.getUUID(), mob.isNoAi());
+                if (target instanceof Mob mob && !instance.originalMobNoAi.containsKey(id)) {
+                    instance.originalMobNoAi.put(id, mob.isNoAi());
                     mob.setNoAi(true);
                 }
                 if (target instanceof Projectile && !target.isNoGravity()) {
                     target.setNoGravity(true);
-                    instance.suspendedProjectiles.add(target.getUUID());
+                    instance.suspendedProjectiles.add(id);
                 }
                 STASIS_TRACKED.put(
-                    target.getUUID(),
-                    new StasisTarget(target, target.position(), target.getYRot(), target.getXRot())
+                    id,
+                    new StasisTarget(target, computeLock(instance, target), target.getYRot(), target.getXRot())
                 );
             }
         }
@@ -231,6 +245,7 @@ public final class DomainExpansionManager {
 
             instance.ageTicks++;
             int t = instance.ageTicks;
+            restoreBlinks(instance, t);
             DomainExpansionEntity visual = findEntity(instance);
 
             if (t <= HAND_SIGN_END) {
@@ -240,6 +255,7 @@ public final class DomainExpansionManager {
                 if (!instance.terrainAndShellBuilt) {
                     flattenInteriorAndSealShell(instance);
                     stabilizeEntitiesInsideBubble(instance);
+                    captureVictims(instance, owner);
                     instance.terrainAndShellBuilt = true;
                 }
                 discardDomainGeneratedItems(instance);
@@ -255,14 +271,17 @@ public final class DomainExpansionManager {
                 if (!instance.terrainAndShellBuilt) {
                     flattenInteriorAndSealShell(instance);
                     stabilizeEntitiesInsideBubble(instance);
+                    captureVictims(instance, owner);
                     instance.terrainAndShellBuilt = true;
                 }
                 discardDomainGeneratedItems(instance);
                 wrapOwnerForInfiniteWalk(instance, owner, t);
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_ACTIVE, t - WARP_TRANSITION_END);
                 owner.resetFallDistance();
-                if ((t - WARP_TRANSITION_END) % 70 == 1) {
-                    playAtCenter(instance, ModSounds.DOMAIN_AMBIENT, 2.2f);
+                if (t == WARP_TRANSITION_END + 1) {
+                    // Musique du domaine : 25 s, exactement la duree de la phase ACTIVE
+                    instance.level.playSound(null, instance.centerVec.x, instance.centerVec.y, instance.centerVec.z,
+                        ModSounds.DOMAIN_MUSIC, SoundSource.RECORDS, 4.0f, 1.0f);
                 }
                 if (t % 5 == 0 || t == WARP_TRANSITION_END + 1) {
                     broadcastState(instance, owner, false, true, DomainExpansionEntity.PHASE_ACTIVE, collectCapturedIds(instance));
@@ -313,6 +332,11 @@ public final class DomainExpansionManager {
                 0.0f,
                 false
             );
+            if (shiftX != 0.0 || shiftZ != 0.0) {
+                instance.shiftX += shiftX;
+                instance.shiftZ += shiftZ;
+                shiftVictims(instance);
+            }
         }
     }
 
@@ -514,7 +538,9 @@ public final class DomainExpansionManager {
 
     private static void releaseEntityStasis(DomainInstance instance, Entity target) {
         UUID id = target.getUUID();
-        instance.capturedEntities.remove(id);
+        // La creature reste "capturee" : elle sera refigee (a sa position actuelle) des qu'elle ne touche plus le proprietaire.
+        instance.virtualPos.remove(id);
+        restoreVulnerable(instance, target);
         Boolean wasNoAi = instance.originalMobNoAi.remove(id);
         if (wasNoAi != null && target instanceof Mob mob && !mob.isRemoved()) {
             mob.setNoAi(wasNoAi);
@@ -539,7 +565,117 @@ public final class DomainExpansionManager {
             }
         }
         instance.suspendedProjectiles.clear();
+        for (UUID id : List.copyOf(instance.forcedInvulnerable)) {
+            Entity entity = instance.level.getEntity(id);
+            if (entity != null) {
+                restoreVulnerable(instance, entity);
+            }
+        }
+        instance.forcedInvulnerable.clear();
+        for (UUID id : instance.blinkRestoreAt.keySet()) {
+            Entity entity = instance.level.getEntity(id);
+            if (entity != null && !entity.isRemoved()) {
+                entity.setInvisible(false);
+            }
+        }
+        instance.blinkRestoreAt.clear();
+        // Chaque creature decalee retrouve sa position d'origine (les joueurs n'ont jamais ete deplaces)
+        for (UUID id : instance.capturedEntities) {
+            Entity entity = instance.level.getEntity(id);
+            Vec3 origin = instance.originPos.get(id);
+            if (entity == null || entity.isRemoved() || origin == null || entity instanceof ServerPlayer) {
+                continue;
+            }
+            entity.setPos(origin.x, origin.y, origin.z);
+            entity.setDeltaMovement(Vec3.ZERO);
+            entity.resetFallDistance();
+        }
+        instance.originPos.clear();
+        instance.virtualPos.clear();
         instance.capturedEntities.clear();
+    }
+
+    /** Fige les creatures presentes dans le domaine et memorise leur position d'origine. */
+    private static void captureVictims(DomainInstance instance, ServerPlayer owner) {
+        AABB box = new AABB(instance.centerVec, instance.centerVec).inflate(DOMAIN_RADIUS);
+        List<Entity> nearby = instance.level.getEntities(owner, box, e -> canFreeze(e, owner, instance));
+        for (Entity target : nearby) {
+            if (target.position().distanceTo(instance.centerVec) > DOMAIN_RADIUS - 1.5) {
+                continue;
+            }
+            instance.capturedEntities.add(target.getUUID());
+            instance.originPos.put(target.getUUID(), target.position());
+        }
+    }
+
+    /**
+     * Position imposee a une creature figee : sa position dans l'espace infini decalee de tout ce que le
+     * proprietaire a parcouru. Trop loin du joueur, elle est rangee hors de vue (et rendue invulnerable).
+     */
+    private static Vec3 computeLock(DomainInstance inst, Entity e) {
+        if (e instanceof ServerPlayer) {
+            return e.position();
+        }
+        UUID id = e.getUUID();
+        Vec3 vp = inst.virtualPos.get(id);
+        if (vp == null) {
+            vp = new Vec3(e.getX() - inst.shiftX, e.getY(), e.getZ() - inst.shiftZ);
+            inst.virtualPos.put(id, vp);
+        }
+        Vec3 desired = new Vec3(vp.x + inst.shiftX, vp.y, vp.z + inst.shiftZ);
+        if (desired.distanceTo(inst.centerVec) <= VISIBLE_RADIUS) {
+            restoreVulnerable(inst, e);
+            return desired;
+        }
+        if (!e.isPermanentlyInvulnerable()) {
+            e.setPermanentlyInvulnerable(true);
+            inst.forcedInvulnerable.add(id);
+        }
+        double parkY = Math.min(inst.level.getMaxY() - 2, inst.centerVec.y + PARK_HEIGHT);
+        return new Vec3(inst.centerVec.x, parkY, inst.centerVec.z);
+    }
+
+    private static void restoreVulnerable(DomainInstance inst, Entity e) {
+        if (inst.forcedInvulnerable.remove(e.getUUID()) && !e.isRemoved()) {
+            e.setPermanentlyInvulnerable(false);
+        }
+    }
+
+    /** Apres un decalage du proprietaire : deplace tout de suite les creatures figees du meme vecteur. */
+    private static void shiftVictims(DomainInstance inst) {
+        for (UUID id : inst.capturedEntities) {
+            if (!inst.virtualPos.containsKey(id)) {
+                continue;
+            }
+            Entity e = inst.level.getEntity(id);
+            if (e == null || e.isRemoved() || !e.isAlive() || e instanceof ServerPlayer) {
+                continue;
+            }
+            Vec3 lock = computeLock(inst, e);
+            // Le client lisse les deplacements sur ~3 ticks : on masque la creature le temps du saut
+            if (e instanceof LivingEntity && !e.isInvisible()) {
+                e.setInvisible(true);
+                inst.blinkRestoreAt.put(id, inst.ageTicks + BLINK_TICKS);
+            }
+            e.setPos(lock.x, lock.y, lock.z);
+        }
+    }
+
+    private static void restoreBlinks(DomainInstance inst, int tick) {
+        if (inst.blinkRestoreAt.isEmpty()) {
+            return;
+        }
+        Iterator<Map.Entry<UUID, Integer>> it = inst.blinkRestoreAt.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, Integer> entry = it.next();
+            if (tick >= entry.getValue()) {
+                Entity e = inst.level.getEntity(entry.getKey());
+                if (e != null && !e.isRemoved()) {
+                    e.setInvisible(false);
+                }
+                it.remove();
+            }
+        }
     }
 
     private static void cleanupInstance(DomainInstance instance, ServerPlayer owner) {

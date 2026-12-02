@@ -100,6 +100,13 @@ public final class DomainClientState {
 
     public static void updateVoidDomainView(boolean inside, double cx, double cy, double cz, double radius) {
         if (inside) {
+            if (!viewerInsideVoidDomain) {
+                // Efface les particules deja en vol (feuilles qui tombent, etc.) a l'entree du domaine.
+                Minecraft mc = Minecraft.getInstance();
+                if (mc != null && mc.particleEngine != null) {
+                    mc.particleEngine.clearParticles();
+                }
+            }
             viewerInsideVoidDomain = true;
             voidDomainCenterX = cx;
             voidDomainCenterY = cy;

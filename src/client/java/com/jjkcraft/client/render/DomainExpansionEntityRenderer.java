@@ -2,6 +2,7 @@ package com.jjkcraft.client.render;
 
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.entity.DomainExpansionEntity;
+import com.jjkcraft.spell.DomainExpansionManager;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -96,13 +97,12 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         Matrix4f camMat = new Matrix4f().rotate(cameraState.orientation);
 
         if (state.phase == DomainExpansionEntity.PHASE_HAND_SIGN) {
-            float p = Mth.clamp(state.phaseTicks / 60.0f, 0.0f, 1.0f);
-            renderHandSignRing(poseStack, collector, 1.35f + p * 2.4f, Math.round(190 * p));
+            // Aucun effet au sol pendant le signe de main (le rond bleu a ete retire).
             return;
         }
 
         if (state.phase == DomainExpansionEntity.PHASE_WARP_TRANSITION) {
-            float p = Mth.clamp(state.phaseTicks / 100.0f, 0.0f, 1.0f);
+            float p = Mth.clamp(state.phaseTicks / (float) (DomainExpansionManager.WARP_TRANSITION_END - DomainExpansionManager.HAND_SIGN_END), 0.0f, 1.0f);
             poseStack.pushPose();
             if (state.viewerInside) {
                 poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
@@ -124,26 +124,6 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
             }
             poseStack.popPose();
         }
-    }
-
-    private static void renderHandSignRing(
-        PoseStack poseStack,
-        SubmitNodeCollector collector,
-        float halfSize,
-        int alpha
-    ) {
-        if (alpha <= 4) {
-            return;
-        }
-        poseStack.pushPose();
-        poseStack.translate(0.0f, 0.06f, 0.0f);
-        collector.order(1).submitCustomGeometry(poseStack, JjkcraftDomainPipelines.DOMAIN_BLACK_HOLE_TYPE, (pose, c) -> {
-            c.addVertex(pose, -halfSize, 0.0f, -halfSize).setUv(0.0f, 0.0f).setColor(110, 215, 255, alpha);
-            c.addVertex(pose, -halfSize, 0.0f, halfSize).setUv(0.0f, 1.0f).setColor(110, 215, 255, alpha);
-            c.addVertex(pose, halfSize, 0.0f, halfSize).setUv(1.0f, 1.0f).setColor(110, 215, 255, alpha);
-            c.addVertex(pose, halfSize, 0.0f, -halfSize).setUv(1.0f, 0.0f).setColor(110, 215, 255, alpha);
-        });
-        poseStack.popPose();
     }
 
     private static void renderWarpField3D(

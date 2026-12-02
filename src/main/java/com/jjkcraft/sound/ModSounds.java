@@ -28,6 +28,7 @@ public final class ModSounds {
 	public static final SoundEvent DOMAIN_WARP = register("domain_warp");
 	public static final SoundEvent DOMAIN_IMPACT = register("domain_impact");
 	public static final SoundEvent DOMAIN_AMBIENT = register("domain_ambient");
+	public static final SoundEvent DOMAIN_MUSIC = register("domain_music");
 	public static final SoundEvent DOMAIN_COLLAPSE = register("domain_collapse");
 	public static final SoundEvent SUKUNA_DOMAIN = register("sukuna_domain");
 
