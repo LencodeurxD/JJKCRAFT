@@ -44,13 +44,8 @@ public final class DomainWorldTour {
 	private static final double MAX_DIST_CAP = 144.0;
 	/** Nombre de biomes recents evites pour varier les decors. */
 	private static final int RECENT_BIOMES = 4;
-	/** Panoramique tres lent : le monde d'ailleurs est vivant, pas une image figee. */
-	private static final float PAN_DEG_PER_TICK = 0.45f;
 
 	private static final Deque<Holder<Biome>> RECENT = new ArrayDeque<>();
-	/** Montee lente (blocs par tick) de la vue en cours : un peu de parallaxe pour que le monde vive. */
-	private static double climbPerTick = 0.0;
-
 	private static Entity marker = null;
 	private static ClientLevel markerLevel = null;
 	private static boolean active = false;
@@ -111,7 +106,7 @@ public final class DomainWorldTour {
 		}
 	}
 
-	/** A appeler a chaque tick client : garde-fous + panoramique lent. */
+	/** A appeler a chaque tick client : garde-fous (la camera reste fixe, sans mouvement). */
 	public static void tick() {
 		if (!active) {
 			return;
@@ -126,12 +121,6 @@ public final class DomainWorldTour {
 			if (mc.getCameraEntity() != marker) {
 				mc.setCameraEntity(marker);
 			}
-			// ancienne = nouvelle, puis on tourne un peu : l'interpolation entre deux ticks reste douce
-			syncOldPosAndRot(marker, marker.getX(), marker.getY(), marker.getZ(), marker.getYRot(), marker.getXRot());
-			marker.setYRot(marker.getYRot() + PAN_DEG_PER_TICK);
-			if (climbPerTick > 0.0) {
-				marker.setPos(marker.getX(), marker.getY() + climbPerTick, marker.getZ());
-			}
 		} catch (Throwable t) {
 			failed = true;
 			LOGGER.warn("Monde d'ailleurs interrompu", t);
@@ -145,7 +134,6 @@ public final class DomainWorldTour {
 		active = false;
 		marker = null;
 		markerLevel = null;
-		climbPerTick = 0.0;
 		RECENT.clear();
 		Minecraft mc = Minecraft.getInstance();
 		if (wasActive && mc != null && mc.player != null) {
@@ -244,7 +232,7 @@ public final class DomainWorldTour {
 			} else {
 				pitch = -8.0f + RNG.nextFloat() * 16.0f;
 			}
-			double[] spot = {x, y, z, yaw, pitch, panorama ? 0.10 + RNG.nextDouble() * 0.08 : (sky ? 0.05 : 0.0)};
+			double[] spot = {x, y, z, yaw, pitch};
 			Holder<Biome> biome = level.getBiome(BlockPos.containing(x, Math.min(y, level.getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(x), Mth.floor(z))), z));
 			if (RECENT.contains(biome)) {
 				// meme decor qu'un des derniers : on le garde en secours et on cherche autre chose
@@ -270,7 +258,6 @@ public final class DomainWorldTour {
 				RECENT.removeFirst();
 			}
 		}
-		climbPerTick = best[5];
 		moveMarker(best[0], best[1], best[2], (float) best[3], (float) best[4]);
 		return true;
 	}

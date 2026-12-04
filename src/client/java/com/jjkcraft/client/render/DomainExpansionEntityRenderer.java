@@ -88,7 +88,8 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
             state.camRelY = (float) (eye.y - entPos.y);
             state.camRelZ = (float) (eye.z - entPos.z);
             // Double exposition : la camera est ailleurs (cote client seulement), la transition se pose par-dessus
-            state.ghostView = state.phase == DomainExpansionEntity.PHASE_WARP_TRANSITION && DomainWorldTour.isActive();
+            // (quelle que soit la phase : la camera distante ne doit JAMAIS voir le domaine de l'exterieur)
+            state.ghostView = DomainWorldTour.isActive();
             state.ghostOpacity = state.ghostView ? DomainWorldTour.ghostOpacity(partialTick) : 0.0f;
             state.viewerInside = state.ghostView || eye.distanceTo(entPos) <= (state.radius + 1.5);
             state.firstPerson = state.ghostView || mc.options.getCameraType().isFirstPerson();
@@ -130,6 +131,13 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         CameraRenderState cameraState
     ) {
         super.submit(state, poseStack, collector, cameraState);
+        // Monde d'ailleurs : la camera est hors du domaine, qui ne doit pas apparaitre de l'exterieur.
+        // Seules la transition (camera-centree) et l'encre noire du debut sont dessinees.
+        if (state.ghostView
+                && state.phase != DomainExpansionEntity.PHASE_HAND_SIGN
+                && state.phase != DomainExpansionEntity.PHASE_WARP_TRANSITION) {
+            return;
+        }
         float r = state.radius;
         Matrix4f camMat = new Matrix4f().rotate(cameraState.orientation);
 
@@ -147,6 +155,11 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         } else if (state.phase == DomainExpansionEntity.PHASE_COLLAPSING) {
             // Disparition = naissance a l'envers : l'encre se retire et laisse revoir le monde
             inkCoverage = 1.0f - smooth01(state.phaseTicks / COLLAPSE_INK_TICKS);
+        }
+        if (state.ghostView && state.phase == DomainExpansionEntity.PHASE_HAND_SIGN) {
+            // la camera est deja ailleurs mais la transition n'a pas commence : tout reste noir
+            inkCoverage = 1.0f;
+            inkAlpha = 1.0f;
         }
         // L'encre laisse voir le monde d'ailleurs a mesure qu'il apparait
         inkAlpha *= (1.0f - state.ghostOpacity);
