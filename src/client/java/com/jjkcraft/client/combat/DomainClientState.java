@@ -1,16 +1,23 @@
 package com.jjkcraft.client.combat;
 
+import com.jjkcraft.client.audio.DomainVoidSound;
 import com.jjkcraft.entity.DomainExpansionEntity;
 import com.jjkcraft.network.DomainStatePayload;
+import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.MalevolentShrineManager;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,11 +44,21 @@ public final class DomainClientState {
     private static float paralysisPitch = 0.0f;
 
     private static boolean viewerInsideVoidDomain = false;
+    private static boolean playerInsideVoidDomain = false;
+    private static int insideDomainEntityId = -1;
+    private static int insideDomainPhase = -1;
     private static double voidDomainCenterX = 0.0;
     private static double voidDomainCenterY = 0.0;
     private static double voidDomainCenterZ = 0.0;
     private static double voidDomainRadius = 20.0;
     private static boolean voidDomainCenterKnown = false;
+
+    private static final List<DomainVoidSound> ACTIVE_VOID_SOUNDS = new ArrayList<>();
+    private static final Set<Integer> HAND_SIGN_PLAYED_IDS = new HashSet<>();
+    private static final Set<Integer> WARP_PLAYED_IDS = new HashSet<>();
+    private static final Set<Integer> MEMORY_STARTED_IDS = new HashSet<>();
+    private static final Set<Integer> MUSIC_EXITED_IDS = new HashSet<>();
+    private static final Set<Integer> MUSIC_FINISHED_IDS = new HashSet<>();
 
     private static final Map<Integer, RemoteSign> REMOTE_SIGNS = new HashMap<>();
     private static final Set<Integer> CAPTURED_ENTITY_IDS = new HashSet<>();
@@ -60,6 +77,10 @@ public final class DomainClientState {
         int localId = mc.player != null ? mc.player.getId() : -1;
         boolean isSukuna = payload.phase() >= MalevolentShrineManager.PHASE_SUKUNA_HAND_SIGN;
         boolean wasLocalActive = localDomainActive;
+
+        if (!isSukuna) {
+            syncVoidDomainView(mc);
+        }
 
         if (isSukuna) {
             if (payload.domainActive()) {
@@ -97,7 +118,9 @@ public final class DomainClientState {
         if (isSukuna && payload.phase() == MalevolentShrineManager.PHASE_SUKUNA_IMPACT && payload.domainActive()) {
             titleTicks = 0;
         } else if (!isSukuna && !wasLocalActive && payload.phase() == DomainExpansionEntity.PHASE_ACTIVE && payload.domainActive()) {
-            titleTicks = 0;
+            if (playerInsideVoidDomain) {
+                titleTicks = 0;
+            }
         }
 
         CAPTURED_ENTITY_IDS.clear();
@@ -113,18 +136,20 @@ public final class DomainClientState {
                 && ids != null
                 && ids.contains(localId);
             localGojoVictim = nowVictim;
-            if (nowVictim && !wasVictim && payload.phase() == DomainExpansionEntity.PHASE_WARP_TRANSITION) {
+            if (nowVictim && !wasVictim && payload.phase() == DomainExpansionEntity.PHASE_WARP_TRANSITION
+                    && playerInsideVoidDomain && !DomainMemoryHud.isActive()
+                    && (insideDomainEntityId < 0 || MEMORY_STARTED_IDS.add(insideDomainEntityId))) {
                 // Debut de la transition : le defilement des souvenirs commence
                 DomainMemoryHud.start();
-            } else if (!nowVictim) {
+            } else if (!nowVictim || !playerInsideVoidDomain) {
                 DomainMemoryHud.stop();
                 paralysisLockSet = false;
             }
         }
     }
 
-    /** Vrai si le joueur local est un ennemi fige dans le Vide Illimite de Gojo. */
-    public static boolean isLocalParalyzed() { return localGojoVictim; }
+    /** Vrai si le joueur local est un ennemi fige a l'interieur du Vide Illimite de Gojo. */
+    public static boolean isLocalParalyzed() { return localGojoVictim && playerInsideVoidDomain; }
     public static boolean isLocalGojoVictim() { return localGojoVictim; }
 
     /**
@@ -186,28 +211,194 @@ public final class DomainClientState {
 
     public static void syncVoidDomainView(Minecraft mc) {
         if (mc == null || mc.level == null || mc.player == null) {
+            if (insideDomainEntityId >= 0 && insideDomainPhase == DomainExpansionEntity.PHASE_ACTIVE && hasActiveSound(insideDomainEntityId, DomainExpansionEntity.PHASE_ACTIVE)) {
+                MUSIC_EXITED_IDS.add(insideDomainEntityId);
+            }
+            playerInsideVoidDomain = false;
+            insideDomainEntityId = -1;
+            insideDomainPhase = -1;
             clearVoidDomainView();
+            stopAllVoidSounds(mc);
+            DomainMemoryHud.stop();
+            paralysisLockSet = false;
             return;
         }
+
+        pruneFinishedVoidSounds(mc);
+
         Vec3 eye = mc.player.getEyePosition();
         List<DomainExpansionEntity> domains = mc.level.getEntitiesOfClass(
             DomainExpansionEntity.class,
             mc.player.getBoundingBox().inflate(48.0)
         );
+        DomainExpansionEntity insideDomain = null;
+        double insideDist = Double.MAX_VALUE;
         for (DomainExpansionEntity domain : domains) {
             int phase = domain.getPhase();
-            if (phase != DomainExpansionEntity.PHASE_WARP_TRANSITION
+            if (phase != DomainExpansionEntity.PHASE_HAND_SIGN
+                    && phase != DomainExpansionEntity.PHASE_WARP_TRANSITION
                     && phase != DomainExpansionEntity.PHASE_ACTIVE) {
                 continue;
             }
             double r = domain.getDomainRadius();
             Vec3 center = domain.position();
-            if (eye.distanceTo(center) <= r + 1.5) {
-                updateVoidDomainView(true, center.x, center.y, center.z, r);
-                return;
+            double dist = eye.distanceTo(center);
+            if (dist <= r - 0.5) {
+                insideDomain = domain;
+                insideDist = dist;
+                break;
             }
         }
-        clearVoidDomainView();
+
+        if (insideDomain == null) {
+            if (insideDomainEntityId >= 0 && insideDomainPhase == DomainExpansionEntity.PHASE_ACTIVE
+                    && hasActiveSound(insideDomainEntityId, DomainExpansionEntity.PHASE_ACTIVE)) {
+                MUSIC_EXITED_IDS.add(insideDomainEntityId);
+            }
+            playerInsideVoidDomain = false;
+            insideDomainEntityId = -1;
+            insideDomainPhase = -1;
+            clearVoidDomainView();
+            stopAllVoidSounds(mc);
+            DomainMemoryHud.stop();
+            paralysisLockSet = false;
+            if (!localSukunaDomain) {
+                titleTicks = -1;
+            }
+            if (domains.isEmpty()) {
+                HAND_SIGN_PLAYED_IDS.clear();
+                WARP_PLAYED_IDS.clear();
+                MEMORY_STARTED_IDS.clear();
+                MUSIC_EXITED_IDS.clear();
+                MUSIC_FINISHED_IDS.clear();
+            }
+            return;
+        }
+
+        int entityId = insideDomain.getId();
+        int phase = insideDomain.getPhase();
+        double radius = insideDomain.getDomainRadius();
+        Vec3 center = insideDomain.position();
+
+        if (insideDomainEntityId >= 0 && insideDomainEntityId != entityId) {
+            stopAllVoidSounds(mc);
+        }
+
+        playerInsideVoidDomain = true;
+        insideDomainEntityId = entityId;
+        insideDomainPhase = phase;
+
+        if (phase == DomainExpansionEntity.PHASE_WARP_TRANSITION || phase == DomainExpansionEntity.PHASE_ACTIVE) {
+            updateVoidDomainView(true, center.x, center.y, center.z, radius);
+        } else {
+            clearVoidDomainView();
+        }
+
+        if (phase == DomainExpansionEntity.PHASE_WARP_TRANSITION
+                && localGojoVictim
+                && !DomainMemoryHud.isActive()
+                && MEMORY_STARTED_IDS.add(entityId)) {
+            DomainMemoryHud.start();
+        }
+
+        syncVoidDomainAudio(mc, insideDomain, insideDist, radius);
+    }
+
+    private static void syncVoidDomainAudio(Minecraft mc, DomainExpansionEntity domain, double dist, double radius) {
+        SoundManager soundManager = mc.getSoundManager();
+        if (soundManager == null) {
+            return;
+        }
+        int entityId = domain.getId();
+        int phase = domain.getPhase();
+
+        if (phase == DomainExpansionEntity.PHASE_HAND_SIGN) {
+            if (domain.getOwnerEntityId() >= 0 && HAND_SIGN_PLAYED_IDS.add(entityId)) {
+                startVoidSound(soundManager, entityId, phase, ModSounds.DOMAIN_HAND_SIGN, SoundSource.PLAYERS, 1.0f);
+            }
+        } else if (phase == DomainExpansionEntity.PHASE_WARP_TRANSITION) {
+            if (WARP_PLAYED_IDS.add(entityId)) {
+                startVoidSound(soundManager, entityId, phase, ModSounds.DOMAIN_WARP, SoundSource.PLAYERS, 1.0f);
+            }
+        } else if (phase == DomainExpansionEntity.PHASE_ACTIVE) {
+            if (!MUSIC_FINISHED_IDS.contains(entityId) && !hasActiveSound(entityId, DomainExpansionEntity.PHASE_ACTIVE)) {
+                if (!MUSIC_EXITED_IDS.contains(entityId) || dist <= radius - 1.0) {
+                    MUSIC_EXITED_IDS.remove(entityId);
+                    startVoidSound(soundManager, entityId, phase, ModSounds.DOMAIN_MUSIC, SoundSource.RECORDS, 1.0f);
+                }
+            }
+        }
+    }
+
+    private static void startVoidSound(
+        SoundManager soundManager,
+        int entityId,
+        int phase,
+        SoundEvent event,
+        SoundSource source,
+        float volume
+    ) {
+        DomainVoidSound sound = new DomainVoidSound(entityId, phase, event, source, volume);
+        ACTIVE_VOID_SOUNDS.add(sound);
+        soundManager.play(sound);
+    }
+
+    private static boolean hasActiveSound(int entityId, int phase) {
+        for (DomainVoidSound sound : ACTIVE_VOID_SOUNDS) {
+            if (sound.getDomainEntityId() == entityId && sound.getExpectedPhase() == phase && !sound.isStopped()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void pruneFinishedVoidSounds(Minecraft mc) {
+        SoundManager soundManager = mc != null ? mc.getSoundManager() : null;
+        Iterator<DomainVoidSound> it = ACTIVE_VOID_SOUNDS.iterator();
+        while (it.hasNext()) {
+            DomainVoidSound sound = it.next();
+            boolean stopped = sound.isStopped() || (soundManager != null && !soundManager.isActive(sound));
+            if (stopped) {
+                if (sound.getExpectedPhase() == DomainExpansionEntity.PHASE_ACTIVE
+                        && playerInsideVoidDomain
+                        && insideDomainEntityId == sound.getDomainEntityId()
+                        && insideDomainPhase == DomainExpansionEntity.PHASE_ACTIVE) {
+                    MUSIC_FINISHED_IDS.add(sound.getDomainEntityId());
+                }
+                it.remove();
+            }
+        }
+    }
+
+    private static void stopAllVoidSounds(Minecraft mc) {
+        if (ACTIVE_VOID_SOUNDS.isEmpty()) {
+            return;
+        }
+        SoundManager soundManager = mc != null ? mc.getSoundManager() : null;
+        for (DomainVoidSound sound : ACTIVE_VOID_SOUNDS) {
+            sound.requestStop();
+            if (soundManager != null) {
+                soundManager.stop(sound);
+            }
+        }
+        ACTIVE_VOID_SOUNDS.clear();
+    }
+
+    public static boolean shouldKeepVoidSoundPlaying(int entityId, int expectedPhase) {
+        if (!playerInsideVoidDomain || insideDomainEntityId != entityId) {
+            return false;
+        }
+        if (expectedPhase == DomainExpansionEntity.PHASE_ACTIVE) {
+            return insideDomainPhase == DomainExpansionEntity.PHASE_ACTIVE;
+        }
+        return insideDomainPhase == DomainExpansionEntity.PHASE_HAND_SIGN
+            || insideDomainPhase == DomainExpansionEntity.PHASE_WARP_TRANSITION
+            || insideDomainPhase == DomainExpansionEntity.PHASE_ACTIVE;
+    }
+
+    /** Vrai si le joueur (physiquement) est a l'interieur du dome de Gojo (y compris pendant les souvenirs). */
+    public static boolean isPlayerInsideVoidDomain() {
+        return playerInsideVoidDomain;
     }
 
     /**
@@ -251,7 +442,7 @@ public final class DomainClientState {
 
     public static void tick() {
         DomainMemoryHud.tick();
-        if (!localGojoVictim) {
+        if (!isLocalParalyzed()) {
             paralysisLockSet = false;
         }
         if (anySukunaDomainActive && sukunaDomainStartMs > 0L
@@ -341,7 +532,16 @@ public final class DomainClientState {
         titleTicks = -1;
         localGojoVictim = false;
         paralysisLockSet = false;
+        stopAllVoidSounds(Minecraft.getInstance());
         DomainMemoryHud.reset();
+        playerInsideVoidDomain = false;
+        insideDomainEntityId = -1;
+        insideDomainPhase = -1;
+        HAND_SIGN_PLAYED_IDS.clear();
+        WARP_PLAYED_IDS.clear();
+        MEMORY_STARTED_IDS.clear();
+        MUSIC_EXITED_IDS.clear();
+        MUSIC_FINISHED_IDS.clear();
         voidDomainCenterKnown = false;
         clearVoidDomainView();
         REMOTE_SIGNS.clear();

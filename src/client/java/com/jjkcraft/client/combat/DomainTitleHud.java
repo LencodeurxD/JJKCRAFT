@@ -63,6 +63,9 @@ public final class DomainTitleHud {
 			graphics.text(mc.font, sub, cx - sw / 2, cy + 12, (alpha << 24) | 0xFCA5A5, true);
 			return;
 		}
+		if (!DomainClientState.isPlayerInsideVoidDomain()) {
+			return;
+		}
 
 		int idx = Math.max(0, Math.min(3, Math.round(level * 4.0f) - 1));
 		float zoom = t < FADE_IN ? 1.0f + 0.25f * (1.0f - t / FADE_IN) : 1.0f;

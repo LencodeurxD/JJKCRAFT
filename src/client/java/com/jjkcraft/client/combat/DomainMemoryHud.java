@@ -36,6 +36,7 @@ public final class DomainMemoryHud {
 	private static final float GHOST_MAX = 0.9f;
 
 	private static final RandomSource RNG = RandomSource.create();
+	private static final List<DomainMemorySound> ACTIVE_SOUNDS = new ArrayList<>();
 	private static List<SoundEvent> soundPool = null;
 
 	private static int ticks = -1;
@@ -62,6 +63,14 @@ public final class DomainMemoryHud {
 		accumulator = 0.0f;
 		hopAccumulator = 0.0f;
 		DomainWorldTour.end();
+		Minecraft mc = Minecraft.getInstance();
+		for (DomainMemorySound sound : ACTIVE_SOUNDS) {
+			sound.requestStop();
+			if (mc != null && mc.getSoundManager() != null) {
+				mc.getSoundManager().stop(sound);
+			}
+		}
+		ACTIVE_SOUNDS.clear();
 	}
 
 	public static void reset() {
@@ -103,10 +112,14 @@ public final class DomainMemoryHud {
 	}
 
 	private static void playRandomSound(float p) {
+		if (!DomainClientState.isPlayerInsideVoidDomain()) {
+			return;
+		}
 		Minecraft mc = Minecraft.getInstance();
 		if (mc == null || mc.getSoundManager() == null) {
 			return;
 		}
+		ACTIVE_SOUNDS.removeIf(s -> s.isStopped() || !mc.getSoundManager().isActive(s));
 		List<SoundEvent> pool = soundPool();
 		if (pool.isEmpty()) {
 			return;
@@ -114,7 +127,9 @@ public final class DomainMemoryHud {
 		SoundEvent event = pool.get(RNG.nextInt(pool.size()));
 		float volume = 0.45f + 0.35f * p;
 		float pitch = 0.6f + RNG.nextFloat() * 1.0f;
-		mc.getSoundManager().play(new DomainMemorySound(event, volume, pitch));
+		DomainMemorySound sound = new DomainMemorySound(event, volume, pitch);
+		ACTIVE_SOUNDS.add(sound);
+		mc.getSoundManager().play(sound);
 	}
 
 	private static List<SoundEvent> soundPool() {

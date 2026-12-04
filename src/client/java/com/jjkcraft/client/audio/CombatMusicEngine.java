@@ -177,9 +177,9 @@ public final class CombatMusicEngine {
 			clearCombatState();
 		}
 
-		boolean inDomain = DomainClientState.isLocalDomainActive()
+		boolean inDomain = (DomainClientState.isLocalSukunaDomain() && DomainClientState.isLocalDomainActive())
 			|| DomainClientState.isAnySukunaDomainActive()
-			|| DomainClientState.isWarpTransitionActive();
+			|| DomainClientState.isPlayerInsideVoidDomain();
 
 		boolean inSurvival = !player.isCreative() && !player.isSpectator();
 

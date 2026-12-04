@@ -4,7 +4,6 @@ import com.jjkcraft.entity.DomainExpansionEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.SpellOrb;
 import com.jjkcraft.network.DomainStatePayload;
-import com.jjkcraft.sound.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -12,7 +11,6 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -241,7 +239,6 @@ public final class DomainExpansionManager {
         cooldowns[CombatSpell.DOMAIN_EXPANSION.slotIndex()] = nowTick + CombatSpell.DOMAIN_EXPANSION.cooldownTicks(true);
 
         broadcastState(instance, player, true, false, DomainExpansionEntity.PHASE_HAND_SIGN, List.of());
-        level.playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.DOMAIN_HAND_SIGN, SoundSource.PLAYERS, 2.5f, 1.0f);
         return true;
     }
 
@@ -357,7 +354,6 @@ public final class DomainExpansionManager {
                 if (t == HAND_SIGN_END + 1) {
                     // Les victimes sont envoyees tout de suite : leur client lance les souvenirs et la paralysie
                     broadcastState(instance, owner, false, false, DomainExpansionEntity.PHASE_WARP_TRANSITION, collectCapturedIds(instance));
-                    playAtCenter(instance, ModSounds.DOMAIN_WARP, 3.0f);
                 }
             } else if (t <= ACTIVE_END) {
                 // Transition directe WARP -> ACTIVE (aucun Impact Frame ni flash blanc)
@@ -371,11 +367,6 @@ public final class DomainExpansionManager {
                 wrapOwnerForInfiniteWalk(instance, owner, t);
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_ACTIVE, t - WARP_TRANSITION_END);
                 if (owner != null) owner.resetFallDistance();
-                if (t == WARP_TRANSITION_END + 1) {
-                    // Musique du domaine : 25 s, exactement la duree de la phase ACTIVE
-                    instance.level.playSound(null, instance.centerVec.x, instance.centerVec.y, instance.centerVec.z,
-                        ModSounds.DOMAIN_MUSIC, SoundSource.RECORDS, 4.0f, 1.0f);
-                }
                 if (t % 5 == 0 || t == WARP_TRANSITION_END + 1) {
                     broadcastState(instance, owner, false, true, DomainExpansionEntity.PHASE_ACTIVE, collectCapturedIds(instance));
                 }
@@ -692,10 +683,6 @@ public final class DomainExpansionManager {
                 }
             }
         }
-    }
-
-    private static void playAtCenter(DomainInstance instance, net.minecraft.sounds.SoundEvent sound, float volume) {
-        instance.level.playSound(null, instance.centerVec.x, instance.centerVec.y, instance.centerVec.z, sound, SoundSource.PLAYERS, volume, 1.0f);
     }
 
     private static boolean isProtectedBlock(BlockState state) {

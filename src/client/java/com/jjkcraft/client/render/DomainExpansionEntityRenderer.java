@@ -91,7 +91,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
             // (quelle que soit la phase : la camera distante ne doit JAMAIS voir le domaine de l'exterieur)
             state.ghostView = DomainWorldTour.isActive();
             state.ghostOpacity = state.ghostView ? DomainWorldTour.ghostOpacity(partialTick) : 0.0f;
-            state.viewerInside = state.ghostView || eye.distanceTo(entPos) <= (state.radius + 1.5);
+            state.viewerInside = state.ghostView || eye.distanceTo(entPos) <= (state.radius - 0.5);
             state.firstPerson = state.ghostView || mc.options.getCameraType().isFirstPerson();
             if (state.viewerInside) {
                 state.skyOffsetX = (float) (eye.x - entPos.x);
@@ -161,9 +161,21 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
             inkCoverage = 1.0f;
             inkAlpha = 1.0f;
         }
+        // Vu de l'exterieur : uniquement une bulle d'encre noire opaque (aucun effet interieur visible).
+        if (!state.viewerInside) {
+            if (state.phase == DomainExpansionEntity.PHASE_WARP_TRANSITION
+                    || state.phase == DomainExpansionEntity.PHASE_ACTIVE) {
+                inkCoverage = 1.0f;
+                inkAlpha = 1.0f;
+            }
+            renderInkDome(poseStack, collector, r - 0.90f, inkCoverage, inkAlpha,
+                false, state.camRelX, state.camRelY, state.camRelZ, true);
+            return;
+        }
+
         // L'encre laisse voir le monde d'ailleurs a mesure qu'il apparait
         inkAlpha *= (1.0f - state.ghostOpacity);
-        if (state.viewerInside && state.firstPerson) {
+        if (state.firstPerson) {
             // Vu de l'interieur : l'encre est collee a la camera, donc rien du monde (blocs en train de disparaitre,
             // blocs restaures a la fin) ne peut s'afficher devant elle.
             poseStack.pushPose();
@@ -173,7 +185,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
             poseStack.popPose();
         } else {
             renderInkDome(poseStack, collector, r - 0.90f, inkCoverage, inkAlpha,
-                state.viewerInside, state.camRelX, state.camRelY, state.camRelZ, true);
+                true, state.camRelX, state.camRelY, state.camRelZ, true);
         }
 
         if (state.phase == DomainExpansionEntity.PHASE_HAND_SIGN) {
@@ -183,10 +195,8 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         if (state.phase == DomainExpansionEntity.PHASE_WARP_TRANSITION) {
             float p = Mth.clamp(state.phaseTicks / (float) (DomainExpansionManager.WARP_TRANSITION_END - DomainExpansionManager.HAND_SIGN_END), 0.0f, 1.0f);
             poseStack.pushPose();
-            if (state.viewerInside) {
-                poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
-            }
-            float domeRadius = state.ghostView ? GHOST_DOME_RADIUS : (state.viewerInside ? SKYBOX_RADIUS : (r - 0.95f));
+            poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
+            float domeRadius = state.ghostView ? GHOST_DOME_RADIUS : SKYBOX_RADIUS;
             renderWarpField3D(poseStack, collector, domeRadius, r, state.facingYaw, p, state.ghostOpacity);
             poseStack.popPose();
             return;
@@ -196,13 +206,9 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
             // Le monde du vide se leve doucement depuis le noir (pas de flash blanc)
             int worldLight = Math.round(255.0f * (0.04f + 0.96f * smooth01(state.phaseTicks / WORLD_FADE_IN_TICKS)));
             poseStack.pushPose();
-            if (state.viewerInside) {
-                poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
-                renderVoidSkyDome(poseStack, collector, SKYBOX_RADIUS, state.facingYaw, worldLight, worldLight, worldLight, 255);
-                renderBlackHoleSingularity(poseStack, collector, camMat, SKYBOX_RADIUS, state.facingYaw, state.ageTicks / 20.0f);
-            } else {
-                renderVoidSkyDome(poseStack, collector, r - 0.95f, state.facingYaw, worldLight, worldLight, worldLight, 255);
-            }
+            poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
+            renderVoidSkyDome(poseStack, collector, SKYBOX_RADIUS, state.facingYaw, worldLight, worldLight, worldLight, 255);
+            renderBlackHoleSingularity(poseStack, collector, camMat, SKYBOX_RADIUS, state.facingYaw, state.ageTicks / 20.0f);
             poseStack.popPose();
         }
     }

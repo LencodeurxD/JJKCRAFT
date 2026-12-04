@@ -45,6 +45,9 @@ public final class DomainVictimOverlayHud {
 
 		// Vide Illimite de Gojo : tout est paisible (le chaos est dans les souvenirs, pas ici)
 		if (DomainClientState.isLocalGojoVictim()) {
+			if (!DomainClientState.isPlayerInsideVoidDomain()) {
+				return;
+			}
 			if (!DomainMemoryHud.isActive()) {
 				renderCalm(graphics, w, h, sec);
 			}
