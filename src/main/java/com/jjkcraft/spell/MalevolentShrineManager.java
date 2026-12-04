@@ -108,6 +108,8 @@ public final class MalevolentShrineManager {
 
 	private static final class ShrineInstance {
 		final UUID ownerId;
+		// Domaine lance par la commande de test : aucun joueur proprietaire
+		boolean ownerless = false;
 		final ServerLevel level;
 		final Vec3 casterOrigin;
 		final float facingYaw;
@@ -135,6 +137,44 @@ public final class MalevolentShrineManager {
 
 	public static boolean isOwnerInActiveDomain(UUID playerId) {
 		return ACTIVE_DOMAINS.containsKey(playerId);
+	}
+
+	/**
+	 * Commande de test : declenche l'Autel Demoniaque sans lanceur. Le joueur dans la zone est donc une victime
+	 * (il subit aussi les degats du domaine : passe en creatif pour juste regarder).
+	 */
+	public static boolean activateOwnerless(ServerLevel level, Vec3 at, float yaw) {
+		float yawRad = yaw * ((float) Math.PI / 180.0f);
+		Vec3 forward = new Vec3(-Mth.sin(yawRad), 0.0, Mth.cos(yawRad)).normalize();
+		Vec3 behindPos = at.subtract(forward.scale(11.0));
+		BlockPos shrinePos = BlockPos.containing(behindPos.x, at.y, behindPos.z);
+		for (ShrineInstance other : ACTIVE_DOMAINS.values()) {
+			if (other.level == level && other.ownerless) {
+				return false;
+			}
+		}
+		UUID fakeOwner = UUID.randomUUID();
+		ShrineInstance instance = new ShrineInstance(fakeOwner, level, at, yaw, shrinePos, System.nanoTime());
+		instance.ownerless = true;
+		ACTIVE_DOMAINS.put(fakeOwner, instance);
+		broadcastState(instance, null, true, false, PHASE_SUKUNA_HAND_SIGN);
+		level.playSound(null, at.x, at.y, at.z, ModSounds.SUKUNA_DOMAIN, SoundSource.RECORDS, 4.0f, 1.0f);
+		return true;
+	}
+
+	/** Arrete les domaines de Sukuna lances par la commande de test. Renvoie le nombre arrete. */
+	public static int stopOwnerless() {
+		int count = 0;
+		Iterator<Map.Entry<UUID, ShrineInstance>> it = ACTIVE_DOMAINS.entrySet().iterator();
+		while (it.hasNext()) {
+			ShrineInstance instance = it.next().getValue();
+			if (instance.ownerless) {
+				cleanup(instance, null);
+				it.remove();
+				count++;
+			}
+		}
+		return count;
 	}
 
 	public static boolean tryActivate(ServerPlayer player, Map<UUID, long[]> cooldownMap) {
@@ -171,8 +211,8 @@ public final class MalevolentShrineManager {
 		Iterator<Map.Entry<UUID, ShrineInstance>> it = ACTIVE_DOMAINS.entrySet().iterator();
 		while (it.hasNext()) {
 			ShrineInstance instance = it.next().getValue();
-			ServerPlayer owner = server.getPlayerList().getPlayer(instance.ownerId);
-			if (owner == null || owner.level() != instance.level || !owner.isAlive()) {
+			ServerPlayer owner = instance.ownerless ? null : server.getPlayerList().getPlayer(instance.ownerId);
+			if (!instance.ownerless && (owner == null || owner.level() != instance.level || !owner.isAlive())) {
 				cleanup(instance, owner);
 				it.remove();
 				continue;
@@ -247,7 +287,11 @@ public final class MalevolentShrineManager {
 		carveShrineFootprint(instance);
 		MalevolentShrineEntity shrine = new MalevolentShrineEntity(ModEntityTypes.MALEVOLENT_SHRINE, instance.level);
 		shrine.setPos(instance.shrineBasePos.getX() + 0.5, instance.shrineBasePos.getY(), instance.shrineBasePos.getZ() + 0.5);
-		shrine.initShrine(owner, instance.facingYaw);
+		if (owner != null) {
+			shrine.initShrine(owner, instance.facingYaw);
+		} else {
+			shrine.initShrineOwnerless(instance.ownerId, instance.facingYaw);
+		}
 		instance.level.addFreshEntity(shrine);
 		instance.shrineEntityId = shrine.getUUID();
 	}
@@ -748,7 +792,7 @@ public final class MalevolentShrineManager {
 				leftSlash.discard();
 			}
 		}
-		if (owner != null) {
+		if (owner != null || instance.ownerless) {
 			broadcastStateToAll(instance, owner, false, false, PHASE_SUKUNA_COLLAPSING);
 		}
 	}
@@ -760,7 +804,7 @@ public final class MalevolentShrineManager {
 		boolean domainActive,
 		int phase
 	) {
-		DomainStatePayload payload = new DomainStatePayload(owner.getId(), handSignActive, domainActive, phase, List.of());
+		DomainStatePayload payload = new DomainStatePayload(owner != null ? owner.getId() : -1, handSignActive, domainActive, phase, List.of());
 		for (ServerPlayer p : instance.level.players()) {
 			if (p == owner || p.position().distanceTo(instance.casterOrigin) <= DOMAIN_RADIUS + 64.0) {
 				ServerPlayNetworking.send(p, payload);
@@ -775,7 +819,7 @@ public final class MalevolentShrineManager {
 		boolean domainActive,
 		int phase
 	) {
-		DomainStatePayload payload = new DomainStatePayload(owner.getId(), handSignActive, domainActive, phase, List.of());
+		DomainStatePayload payload = new DomainStatePayload(owner != null ? owner.getId() : -1, handSignActive, domainActive, phase, List.of());
 		for (ServerPlayer p : instance.level.players()) {
 			ServerPlayNetworking.send(p, payload);
 		}

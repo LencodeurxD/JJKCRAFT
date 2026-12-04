@@ -1,6 +1,7 @@
 package com.jjkcraft.client.render;
 
 import com.jjkcraft.client.combat.DomainClientState;
+import com.jjkcraft.client.combat.DomainWorldTour;
 import com.jjkcraft.entity.DomainExpansionEntity;
 import com.jjkcraft.spell.DomainExpansionManager;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -9,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -23,7 +25,27 @@ import org.joml.Matrix4f;
  */
 public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansionEntity, DomainExpansionRenderState> {
     private static final float SKYBOX_RADIUS = 56.0f;
-    private static final int WARP_BEAM_COUNT = 56;
+    private static final int WARP_BEAM_COUNT = 90;
+
+    // Bulle d'encre (naissance pendant le signe de main, disparition a la fin du domaine)
+    private static final float ACTIVE_TICKS = DomainExpansionManager.ACTIVE_END - DomainExpansionManager.WARP_TRANSITION_END;
+    private static final float INK_BIRTH_TICKS = DomainExpansionManager.HAND_SIGN_END - 4;
+    // L'encre est completement noire quelques ticks AVANT la fin du deblayage des blocs (tout ce qui disparait reste cache)
+    private static final float INK_COVER_TICKS = INK_BIRTH_TICKS - 6.0f;
+    private static final float INK_FADE_TICKS = 28.0f;
+    // L'encre finit de tout recouvrir avec de la marge avant la fin du domaine (le monde est restaure juste apres)
+    private static final float COLLAPSE_INK_LEAD_TICKS = 46.0f;
+    private static final float COLLAPSE_INK_TICKS = 36.0f;
+    // Bulle d'encre collee a la camera (1re personne) : recouvre TOUT, y compris les blocs proches du joueur,
+    // contrairement a la grande coque a ~19 blocs devant laquelle les blocs restants restaient visibles.
+    private static final float COCOON_RADIUS = 0.28f;
+    // Monde d'ailleurs : le fond de la transition est colle a la camera (le shader ne depend que de la direction),
+    // pour que TOUT le terrain d'ailleurs soit derriere lui et se voie a travers sa transparence.
+    private static final float GHOST_DOME_RADIUS = 0.45f;
+    private static final float GROUND_LOCAL_Y = -0.46f;
+    // Inclinaison des faisceaux : meme point de fuite que le fond du tunnel, l'anneau noir et le Trou Noir
+    private static final float BEAM_TILT_RAD = (float) Math.atan2(0.30, 0.95);
+    private static final float WORLD_FADE_IN_TICKS = 60.0f;
     private static final int[][] WARP_COLORS = {
         {147, 51, 234},
         {244, 63, 94},
@@ -58,9 +80,18 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            Vec3 eye = mc.player.getEyePosition(partialTick);
+            // la camera peut etre ailleurs que sur le joueur (visite du monde des faux souvenirs)
+            net.minecraft.world.entity.Entity viewEntity = mc.getCameraEntity() != null ? mc.getCameraEntity() : mc.player;
+            Vec3 eye = viewEntity.getEyePosition(partialTick);
             Vec3 entPos = entity.getPosition(partialTick);
-            state.viewerInside = eye.distanceTo(entPos) <= (state.radius + 1.5);
+            state.camRelX = (float) (eye.x - entPos.x);
+            state.camRelY = (float) (eye.y - entPos.y);
+            state.camRelZ = (float) (eye.z - entPos.z);
+            // Double exposition : la camera est ailleurs (cote client seulement), la transition se pose par-dessus
+            state.ghostView = state.phase == DomainExpansionEntity.PHASE_WARP_TRANSITION && DomainWorldTour.isActive();
+            state.ghostOpacity = state.ghostView ? DomainWorldTour.ghostOpacity(partialTick) : 0.0f;
+            state.viewerInside = state.ghostView || eye.distanceTo(entPos) <= (state.radius + 1.5);
+            state.firstPerson = state.ghostView || mc.options.getCameraType().isFirstPerson();
             if (state.viewerInside) {
                 state.skyOffsetX = (float) (eye.x - entPos.x);
                 state.skyOffsetY = (float) (eye.y - entPos.y);
@@ -78,6 +109,12 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
             }
         } else {
             state.viewerInside = false;
+            state.firstPerson = false;
+            state.ghostView = false;
+            state.ghostOpacity = 0.0f;
+            state.camRelX = 0.0f;
+            state.camRelY = 0.0f;
+            state.camRelZ = 0.0f;
             state.skyOffsetX = 0.0f;
             state.skyOffsetY = 0.0f;
             state.skyOffsetZ = 0.0f;
@@ -96,8 +133,37 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         float r = state.radius;
         Matrix4f camMat = new Matrix4f().rotate(cameraState.orientation);
 
+        // --- Bulle d'encre : nait pendant le signe de main, s'efface au debut de la transition,
+        //     revient recouvrir la bulle juste avant la fin du domaine ---
+        float inkCoverage = 0.0f;
+        float inkAlpha = 1.0f;
         if (state.phase == DomainExpansionEntity.PHASE_HAND_SIGN) {
-            // Aucun effet au sol pendant le signe de main (le rond bleu a ete retire).
+            inkCoverage = smooth01(state.phaseTicks / INK_COVER_TICKS);
+        } else if (state.phase == DomainExpansionEntity.PHASE_WARP_TRANSITION) {
+            inkCoverage = 1.0f;
+            inkAlpha = 1.0f - smooth01(state.phaseTicks / INK_FADE_TICKS);
+        } else if (state.phase == DomainExpansionEntity.PHASE_ACTIVE) {
+            inkCoverage = smooth01((state.phaseTicks - (ACTIVE_TICKS - COLLAPSE_INK_LEAD_TICKS)) / COLLAPSE_INK_TICKS);
+        } else if (state.phase == DomainExpansionEntity.PHASE_COLLAPSING) {
+            // Disparition = naissance a l'envers : l'encre se retire et laisse revoir le monde
+            inkCoverage = 1.0f - smooth01(state.phaseTicks / COLLAPSE_INK_TICKS);
+        }
+        // L'encre laisse voir le monde d'ailleurs a mesure qu'il apparait
+        inkAlpha *= (1.0f - state.ghostOpacity);
+        if (state.viewerInside && state.firstPerson) {
+            // Vu de l'interieur : l'encre est collee a la camera, donc rien du monde (blocs en train de disparaitre,
+            // blocs restaures a la fin) ne peut s'afficher devant elle.
+            poseStack.pushPose();
+            poseStack.translate(state.camRelX, state.camRelY, state.camRelZ);
+            renderInkDome(poseStack, collector, COCOON_RADIUS, inkCoverage, inkAlpha,
+                true, 0.0f, 0.0f, 0.0f, false);
+            poseStack.popPose();
+        } else {
+            renderInkDome(poseStack, collector, r - 0.90f, inkCoverage, inkAlpha,
+                state.viewerInside, state.camRelX, state.camRelY, state.camRelZ, true);
+        }
+
+        if (state.phase == DomainExpansionEntity.PHASE_HAND_SIGN) {
             return;
         }
 
@@ -107,23 +173,121 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
             if (state.viewerInside) {
                 poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
             }
-            float domeRadius = state.viewerInside ? SKYBOX_RADIUS : (r - 0.95f);
-            renderWarpField3D(poseStack, collector, domeRadius, r, state.facingYaw, p);
+            float domeRadius = state.ghostView ? GHOST_DOME_RADIUS : (state.viewerInside ? SKYBOX_RADIUS : (r - 0.95f));
+            renderWarpField3D(poseStack, collector, domeRadius, r, state.facingYaw, p, state.ghostOpacity);
             poseStack.popPose();
             return;
         }
 
         if (state.phase == DomainExpansionEntity.PHASE_ACTIVE) {
+            // Le monde du vide se leve doucement depuis le noir (pas de flash blanc)
+            int worldLight = Math.round(255.0f * (0.04f + 0.96f * smooth01(state.phaseTicks / WORLD_FADE_IN_TICKS)));
             poseStack.pushPose();
             if (state.viewerInside) {
                 poseStack.translate(state.skyOffsetX, state.skyOffsetY, state.skyOffsetZ);
-                renderVoidSkyDome(poseStack, collector, SKYBOX_RADIUS, state.facingYaw, 255, 255, 255, 255);
+                renderVoidSkyDome(poseStack, collector, SKYBOX_RADIUS, state.facingYaw, worldLight, worldLight, worldLight, 255);
                 renderBlackHoleSingularity(poseStack, collector, camMat, SKYBOX_RADIUS, state.facingYaw, state.ageTicks / 20.0f);
             } else {
-                renderVoidSkyDome(poseStack, collector, r - 0.95f, state.facingYaw, 255, 255, 255, 255);
+                renderVoidSkyDome(poseStack, collector, r - 0.95f, state.facingYaw, worldLight, worldLight, worldLight, 255);
             }
             poseStack.popPose();
         }
+    }
+
+    private static float smooth01(float x) {
+        float c = Mth.clamp(x, 0.0f, 1.0f);
+        return c * c * (3.0f - 2.0f * c);
+    }
+
+    /**
+     * Sphere d'encre noire : des taches naissent sur le pourtour, grossissent, se lient puis recouvrent tout.
+     * Vu de l'exterieur, seule la moitie tournee vers la camera est dessinee.
+     */
+    private static void renderInkDome(
+        PoseStack poseStack,
+        SubmitNodeCollector collector,
+        float radius,
+        float coverage,
+        float alpha,
+        boolean viewerInside,
+        float camX,
+        float camY,
+        float camZ,
+        boolean withGround
+    ) {
+        if (coverage <= 0.004f || alpha <= 0.004f) {
+            return;
+        }
+        final int cov = Math.round(Mth.clamp(coverage, 0.0f, 1.0f) * 255.0f);
+        final int a = Math.round(Mth.clamp(alpha, 0.0f, 1.0f) * 255.0f);
+        final float camDist = Mth.sqrt(camX * camX + camY * camY + camZ * camZ);
+        final boolean cullBack = !viewerInside && camDist > 1.0e-3f;
+        final float cdx = cullBack ? camX / camDist : 0.0f;
+        final float cdy = cullBack ? camY / camDist : 0.0f;
+        final float cdz = cullBack ? camZ / camDist : 0.0f;
+        final float minDot = cullBack ? Math.min(0.98f, radius / camDist) - 0.22f : -2.0f;
+
+        collector.order(2).submitCustomGeometry(poseStack, JjkcraftDomainPipelines.DOMAIN_INK_DOME_TYPE, (pose, c) -> {
+            int lonSteps = 48;
+            int latSteps = 24;
+            for (int lat = 0; lat < latSteps; lat++) {
+                float phi0 = (float) (-Math.PI * 0.5 + Math.PI * (lat / (float) latSteps));
+                float phi1 = (float) (-Math.PI * 0.5 + Math.PI * ((lat + 1) / (float) latSteps));
+                float phiM = (phi0 + phi1) * 0.5f;
+                float v0 = lat / (float) latSteps;
+                float v1 = (lat + 1) / (float) latSteps;
+
+                for (int lon = 0; lon < lonSteps; lon++) {
+                    float theta0 = (float) (Math.PI * 2.0 * (lon / (float) lonSteps));
+                    float theta1 = (float) (Math.PI * 2.0 * ((lon + 1) / (float) lonSteps));
+                    float thetaM = (theta0 + theta1) * 0.5f;
+                    if (cullBack) {
+                        float nx = Mth.cos(phiM) * Mth.cos(thetaM);
+                        float ny = Mth.sin(phiM);
+                        float nz = Mth.cos(phiM) * Mth.sin(thetaM);
+                        if (nx * cdx + ny * cdy + nz * cdz < minDot) {
+                            continue;
+                        }
+                    }
+                    float u0 = lon / (float) lonSteps;
+                    float u1 = (lon + 1) / (float) lonSteps;
+
+                    c.addVertex(pose, radius * Mth.cos(phi0) * Mth.cos(theta0), radius * Mth.sin(phi0), radius * Mth.cos(phi0) * Mth.sin(theta0))
+                        .setUv(u0, v0).setColor(cov, 0, 0, a);
+                    c.addVertex(pose, radius * Mth.cos(phi1) * Mth.cos(theta0), radius * Mth.sin(phi1), radius * Mth.cos(phi1) * Mth.sin(theta0))
+                        .setUv(u0, v1).setColor(cov, 0, 0, a);
+                    c.addVertex(pose, radius * Mth.cos(phi1) * Mth.cos(theta1), radius * Mth.sin(phi1), radius * Mth.cos(phi1) * Mth.sin(theta1))
+                        .setUv(u1, v1).setColor(cov, 0, 0, a);
+                    c.addVertex(pose, radius * Mth.cos(phi0) * Mth.cos(theta1), radius * Mth.sin(phi0), radius * Mth.cos(phi0) * Mth.sin(theta1))
+                        .setUv(u1, v0).setColor(cov, 0, 0, a);
+                }
+            }
+
+            if (!cullBack && withGround) {
+                // Sol : l'encre recouvre aussi le sol (l'hemisphere du bas est projete a plat sur le sol)
+                int rings = 16;
+                int sectors = 48;
+                float discR = radius * 0.999f;
+                for (int k = 0; k < rings; k++) {
+                    float psi0 = (float) (Math.PI * 0.5 * (1.0 - k / (float) rings));
+                    float psi1 = (float) (Math.PI * 0.5 * (1.0 - (k + 1) / (float) rings));
+                    float rho0 = Mth.cos(psi0) * discR;
+                    float rho1 = Mth.cos(psi1) * discR;
+                    float dv0 = 0.5f - psi0 / (float) Math.PI;
+                    float dv1 = 0.5f - psi1 / (float) Math.PI;
+                    for (int s = 0; s < sectors; s++) {
+                        float th0 = (float) (Math.PI * 2.0 * (s / (float) sectors));
+                        float th1 = (float) (Math.PI * 2.0 * ((s + 1) / (float) sectors));
+                        float du0 = s / (float) sectors;
+                        float du1 = (s + 1) / (float) sectors;
+                        c.addVertex(pose, rho0 * Mth.cos(th0), GROUND_LOCAL_Y, rho0 * Mth.sin(th0)).setUv(du0, dv0).setColor(cov, 0, 0, a);
+                        c.addVertex(pose, rho1 * Mth.cos(th0), GROUND_LOCAL_Y, rho1 * Mth.sin(th0)).setUv(du0, dv1).setColor(cov, 0, 0, a);
+                        c.addVertex(pose, rho1 * Mth.cos(th1), GROUND_LOCAL_Y, rho1 * Mth.sin(th1)).setUv(du1, dv1).setColor(cov, 0, 0, a);
+                        c.addVertex(pose, rho0 * Mth.cos(th1), GROUND_LOCAL_Y, rho0 * Mth.sin(th1)).setUv(du1, dv0).setColor(cov, 0, 0, a);
+                    }
+                }
+            }
+        });
     }
 
     private static void renderWarpField3D(
@@ -132,13 +296,20 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         float domeRadius,
         float beamRadius,
         float facingYawDeg,
-        float progress
+        float progress,
+        float ghostOpacity
     ) {
-        float envelope = Mth.sin(Math.min(1.0f, progress * 1.15f) * Mth.PI * 0.5f);
-        int beamEnvelopeAlpha = Math.round(245 * envelope);
+        float envelope = Mth.sin(Math.min(1.0f, progress * 1.15f) * Mth.PI * 0.5f) * (1.0f - smooth01((progress - 0.86f) / 0.14f));
+        int beamEnvelopeAlpha = Math.round(245 * envelope * (1.0f - 0.55f * ghostOpacity));
 
-        // Sphere de vide noir profond centree sur le joueur (impossible de voir a travers)
-        renderVoidSkyDome(poseStack, collector, domeRadius, facingYawDeg, 6, 3, 14, 255);
+        // Fond du tunnel (traits violets/roses + anneau noir), centre sur le joueur (impossible de voir a travers)
+        // La direction du tunnel (vers l'avant au lancement) est transmise au shader dans le vert et le bleu
+        float yawRad = facingYawDeg * ((float) Math.PI / 180.0f);
+        int fwdX = Math.round((-Mth.sin(yawRad) * 0.5f + 0.5f) * 255.0f);
+        int fwdZ = Math.round((Mth.cos(yawRad) * 0.5f + 0.5f) * 255.0f);
+        renderSkySphere(poseStack, collector, domeRadius, facingYawDeg,
+            JjkcraftDomainPipelines.DOMAIN_WARP_BACKDROP_TYPE, Math.round(progress * 255.0f), fwdX, fwdZ,
+            Math.round(255.0f * (1.0f - ghostOpacity)));
 
         if (beamEnvelopeAlpha <= 4) {
             return;
@@ -146,7 +317,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
 
         // Tous les faisceaux 3D filent rapidement dans la meme direction rectiligne (+Z dans l'espace oriente)
         poseStack.pushPose();
-        poseStack.mulPose(new Matrix4f().rotateY(-facingYawDeg * ((float) Math.PI / 180.0f)));
+        poseStack.mulPose(new Matrix4f().rotateY(-facingYawDeg * ((float) Math.PI / 180.0f)).rotateX(-BEAM_TILT_RAD));
         collector.order(1).submitCustomGeometry(poseStack, JjkcraftDomainPipelines.DOMAIN_WARP_3D_BEAM_TYPE, (pose, c) -> {
             float maxRadial = beamRadius * 0.78f;
             float sphereBound = beamRadius * 0.86f;
@@ -226,9 +397,23 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
         int bCol,
         int alpha
     ) {
+        renderSkySphere(poseStack, collector, radius, facingYawDeg, JjkcraftDomainPipelines.DOMAIN_VOID_SKY_TYPE, rCol, gCol, bCol, alpha);
+    }
+
+    private static void renderSkySphere(
+        PoseStack poseStack,
+        SubmitNodeCollector collector,
+        float radius,
+        float facingYawDeg,
+        RenderType renderType,
+        int rCol,
+        int gCol,
+        int bCol,
+        int alpha
+    ) {
         poseStack.pushPose();
         poseStack.mulPose(new Matrix4f().rotateY(-facingYawDeg * ((float) Math.PI / 180.0f)));
-        collector.order(0).submitCustomGeometry(poseStack, JjkcraftDomainPipelines.DOMAIN_VOID_SKY_TYPE, (pose, c) -> {
+        collector.order(0).submitCustomGeometry(poseStack, renderType, (pose, c) -> {
             int lonSteps = 28;
             int latSteps = 16;
             for (int lat = 0; lat < latSteps; lat++) {

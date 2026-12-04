@@ -41,5 +41,9 @@
   "hud.jjkcraft.no_powers_empty": "Aucun pouvoir actif — utilisez /JJK Gojo ou /JJK Sukuna",
   "commands.jjkcraft.jjk.unknown": "Personnage inconnu « %s ». Utilisez Gojo, Sukuna ou Empty.",
   "commands.jjkcraft.jjk.success.single": "%s est maintenant en mode %s",
-  "commands.jjkcraft.jjk.success.multiple": "%s joueurs sont maintenant en mode %s"
+  "commands.jjkcraft.jjk.success.multiple": "%s joueurs sont maintenant en mode %s",
+  "commands.jjkcraft.domain.started": "Vide Illimité déclenché sans lanceur : vous êtes une victime",
+  "commands.jjkcraft.domain.failed": "Impossible de déclencher le domaine (un autre domaine est trop proche)",
+  "commands.jjkcraft.domain.stopped": "%s domaine(s) de test arrêté(s)",
+  "commands.jjkcraft.domain.started_sukuna": "Autel Démoniaque déclenché sans lanceur : vous êtes une victime (il inflige des dégâts, passez en créatif pour observer)"
 }

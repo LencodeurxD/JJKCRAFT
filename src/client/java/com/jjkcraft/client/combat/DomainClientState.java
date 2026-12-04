@@ -5,6 +5,8 @@ import com.jjkcraft.network.DomainStatePayload;
 import com.jjkcraft.spell.MalevolentShrineManager;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
@@ -28,11 +30,18 @@ public final class DomainClientState {
     private static int localWarpTicks = 0;
     private static int titleTicks = -1;
 
+    // Victime (ennemi) prise dans le Vide Illimite de Gojo : paralysee tant que le domaine tient
+    private static boolean localGojoVictim = false;
+    private static boolean paralysisLockSet = false;
+    private static float paralysisYaw = 0.0f;
+    private static float paralysisPitch = 0.0f;
+
     private static boolean viewerInsideVoidDomain = false;
     private static double voidDomainCenterX = 0.0;
     private static double voidDomainCenterY = 0.0;
     private static double voidDomainCenterZ = 0.0;
     private static double voidDomainRadius = 20.0;
+    private static boolean voidDomainCenterKnown = false;
 
     private static final Map<Integer, RemoteSign> REMOTE_SIGNS = new HashMap<>();
     private static final Set<Integer> CAPTURED_ENTITY_IDS = new HashSet<>();
@@ -96,6 +105,59 @@ public final class DomainClientState {
         if (ids != null) {
             CAPTURED_ENTITY_IDS.addAll(ids);
         }
+
+        if (!isSukuna) {
+            boolean wasVictim = localGojoVictim;
+            boolean nowVictim = localId >= 0
+                && payload.casterEntityId() != localId
+                && ids != null
+                && ids.contains(localId);
+            localGojoVictim = nowVictim;
+            if (nowVictim && !wasVictim && payload.phase() == DomainExpansionEntity.PHASE_WARP_TRANSITION) {
+                // Debut de la transition : le defilement des souvenirs commence
+                DomainMemoryHud.start();
+            } else if (!nowVictim) {
+                DomainMemoryHud.stop();
+                paralysisLockSet = false;
+            }
+        }
+    }
+
+    /** Vrai si le joueur local est un ennemi fige dans le Vide Illimite de Gojo. */
+    public static boolean isLocalParalyzed() { return localGojoVictim; }
+    public static boolean isLocalGojoVictim() { return localGojoVictim; }
+
+    /**
+     * Paralysie complete : plus aucune touche de deplacement ni d'action, camera verrouillee.
+     * A appeler a chaque tick client tant que isLocalParalyzed() est vrai.
+     */
+    public static void applyParalysis(Minecraft mc) {
+        LocalPlayer player = mc.player;
+        if (player == null) {
+            return;
+        }
+        Options o = mc.options;
+        o.keyUp.setDown(false);
+        o.keyDown.setDown(false);
+        o.keyLeft.setDown(false);
+        o.keyRight.setDown(false);
+        o.keyJump.setDown(false);
+        o.keySprint.setDown(false);
+        o.keyShift.setDown(false);
+        o.keyAttack.setDown(false);
+        o.keyUse.setDown(false);
+        while (o.keyAttack.consumeClick()) { }
+        while (o.keyUse.consumeClick()) { }
+        for (int i = 0; i < o.keyHotbarSlots.length; i++) {
+            while (o.keyHotbarSlots[i].consumeClick()) { }
+        }
+        if (!paralysisLockSet) {
+            paralysisYaw = player.getYRot();
+            paralysisPitch = player.getXRot();
+            paralysisLockSet = true;
+        }
+        player.setYRot(paralysisYaw);
+        player.setXRot(paralysisPitch);
     }
 
     public static void updateVoidDomainView(boolean inside, double cx, double cy, double cz, double radius) {
@@ -108,6 +170,7 @@ public final class DomainClientState {
                 }
             }
             viewerInsideVoidDomain = true;
+            voidDomainCenterKnown = true;
             voidDomainCenterX = cx;
             voidDomainCenterY = cy;
             voidDomainCenterZ = cz;
@@ -147,8 +210,22 @@ public final class DomainClientState {
         clearVoidDomainView();
     }
 
+    /**
+     * Pendant le monde d'ailleurs (camera locale posee hors du domaine, voir DomainWorldTour), le spectateur est
+     * considere comme EXTERIEUR : le terrain, les mobs et les particules du monde d'ailleurs ne sont pas caches.
+     * Tous les mixins du domaine passent par ici ou par isInsideVoidDomainBounds.
+     */
     public static boolean isViewerInsideVoidDomain() {
-        return viewerInsideVoidDomain;
+        return viewerInsideVoidDomain && !DomainWorldTour.isActive();
+    }
+
+    /** Dernier centre connu du domaine ; null si aucun domaine n'a encore ete vu. */
+    public static Vec3 getVoidDomainCenter() {
+        return voidDomainCenterKnown ? new Vec3(voidDomainCenterX, voidDomainCenterY, voidDomainCenterZ) : null;
+    }
+
+    public static double getVoidDomainRadius() {
+        return voidDomainRadius;
     }
 
     public static boolean isMatchingVoidDomain(double cx, double cy, double cz) {
@@ -162,7 +239,7 @@ public final class DomainClientState {
     }
 
     public static boolean isInsideVoidDomainBounds(double x, double y, double z) {
-        if (!viewerInsideVoidDomain) {
+        if (!viewerInsideVoidDomain || DomainWorldTour.isActive()) {
             return true;
         }
         double dx = x - voidDomainCenterX;
@@ -173,6 +250,10 @@ public final class DomainClientState {
     }
 
     public static void tick() {
+        DomainMemoryHud.tick();
+        if (!localGojoVictim) {
+            paralysisLockSet = false;
+        }
         if (anySukunaDomainActive && sukunaDomainStartMs > 0L
                 && System.currentTimeMillis() - sukunaDomainStartMs > 38_500L) {
             anySukunaDomainActive = false;
@@ -258,6 +339,10 @@ public final class DomainClientState {
         localSignTicks = 0;
         localWarpTicks = 0;
         titleTicks = -1;
+        localGojoVictim = false;
+        paralysisLockSet = false;
+        DomainMemoryHud.reset();
+        voidDomainCenterKnown = false;
         clearVoidDomainView();
         REMOTE_SIGNS.clear();
         CAPTURED_ENTITY_IDS.clear();

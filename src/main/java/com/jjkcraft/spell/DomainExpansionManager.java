@@ -43,12 +43,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * 1. HAND_SIGN (0..40 ticks = 2.0s)
  * 2. WARP_TRANSITION (40..180 ticks = 7.0s) : bulle invisible (BARRIER) deja creee + marche infinie + faisceaux 3D
  * 3. ACTIVE (180..680 ticks = 25.0s, musique du domaine) : espace 360 infini sans limite ni drops, puis retour a startPos a la fin
+ * 4. Apres la fin : l'encre noire se retire (INK_RECEDE_TICKS = 42 ticks, ~2.1s) en laissant revoir le monde
  */
 public final class DomainExpansionManager {
     public static final int DOMAIN_RADIUS = 20;
     public static final int HAND_SIGN_END = 40;
     public static final int WARP_TRANSITION_END = 180;
     public static final int ACTIVE_END = 680;
+    // Formation de la bulle : les blocs interieurs disparaissent du bord vers le centre, au rythme de l'encre
+    public static final int FORMATION_TICKS = HAND_SIGN_END - 4;
 
     // UPDATE_CLIENTS (2) | UPDATE_KNOWN_SHAPE (16) | UPDATE_SUPPRESS_DROPS (32) = 50
     // Empeche les plantes/fleurs/herbes hautes de casser et de dropper des items au sol.
@@ -81,6 +84,20 @@ public final class DomainExpansionManager {
     private static final Map<UUID, DomainInstance> ACTIVE_DOMAINS = new ConcurrentHashMap<>();
     private static final Map<UUID, StasisTarget> STASIS_TRACKED = new HashMap<>();
 
+    // Disparition = naissance a l'envers : apres la fin, la bulle d'encre reste ~2 s pour se retirer
+    public static final int INK_RECEDE_TICKS = 42;
+    private static final Map<UUID, RecedingVisual> RECEDING_VISUALS = new ConcurrentHashMap<>();
+
+    private static final class RecedingVisual {
+        final ServerLevel level;
+        int ticksLeft;
+
+        RecedingVisual(ServerLevel level, int ticksLeft) {
+            this.level = level;
+            this.ticksLeft = ticksLeft;
+        }
+    }
+
     private static final class DomainInstance {
         final UUID ownerId;
         final ServerLevel level;
@@ -88,9 +105,13 @@ public final class DomainExpansionManager {
         final Vec3 centerVec;
         final Vec3 startPos;
         final UUID entityUuid;
+        // Domaine lance par la commande de test : aucun joueur proprietaire
+        final boolean ownerless;
         int ageTicks = 0;
         int lastWrapTick = -100;
         boolean terrainAndShellBuilt = false;
+        boolean itemsSnapshotted = false;
+        double clearedThreshold = DOMAIN_RADIUS + 1.0;
 
         final Map<BlockPos, BlockState> savedOriginalBlocks = new LinkedHashMap<>();
         final List<BlockPos> shellOrder = new ArrayList<>();
@@ -107,7 +128,8 @@ public final class DomainExpansionManager {
         final Set<UUID> suspendedProjectiles = new HashSet<>();
         final Set<UUID> preExistingItemIds = new HashSet<>();
 
-        DomainInstance(UUID ownerId, ServerLevel level, BlockPos centerPos, Vec3 startPos, UUID entityUuid) {
+        DomainInstance(UUID ownerId, ServerLevel level, BlockPos centerPos, Vec3 startPos, UUID entityUuid, boolean ownerless) {
+            this.ownerless = ownerless;
             this.ownerId = ownerId;
             this.level = level;
             this.centerPos = centerPos;
@@ -124,6 +146,57 @@ public final class DomainExpansionManager {
     public static boolean isOwnerInActiveDomain(UUID playerId) {
         DomainInstance instance = ACTIVE_DOMAINS.get(playerId);
         return instance != null && instance.ageTicks >= WARP_TRANSITION_END && instance.ageTicks < ACTIVE_END;
+    }
+
+    /** Vrai si ce joueur est fige comme victime dans un domaine de Gojo encore en cours. */
+    public static boolean isCapturedVictim(UUID playerId) {
+        for (DomainInstance instance : ACTIVE_DOMAINS.values()) {
+            if (instance.ageTicks < ACTIVE_END && instance.capturedEntities.contains(playerId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Commande de test : declenche le Vide Illimite sans lanceur. Le joueur qui se trouve dedans est donc
+     * considere comme un ennemi et subit tout l'effet (souvenirs, ecran blanc, paralysie).
+     */
+    public static boolean activateOwnerless(ServerLevel level, Vec3 at) {
+        BlockPos center = BlockPos.containing(at);
+        Vec3 centerVec = Vec3.atCenterOf(center);
+        for (DomainInstance other : ACTIVE_DOMAINS.values()) {
+            if (other.level == level && other.centerVec.distanceTo(centerVec) < (DOMAIN_RADIUS * 2.0) + 4.0) {
+                return false;
+            }
+        }
+        DomainExpansionEntity domainEntity = new DomainExpansionEntity(ModEntityTypes.DOMAIN_EXPANSION, level);
+        domainEntity.setPos(centerVec.x, centerVec.y, centerVec.z);
+        domainEntity.initDomainOwnerless(DOMAIN_RADIUS, 0.0f);
+        if (!level.addFreshEntity(domainEntity)) {
+            return false;
+        }
+        UUID fakeOwner = UUID.randomUUID();
+        DomainInstance instance = new DomainInstance(fakeOwner, level, center, at, domainEntity.getUUID(), true);
+        precomputeShellPositions(instance);
+        ACTIVE_DOMAINS.put(fakeOwner, instance);
+        broadcastState(instance, null, true, false, DomainExpansionEntity.PHASE_HAND_SIGN, List.of());
+        return true;
+    }
+
+    /** Arrete tous les domaines lances par la commande de test. Renvoie le nombre de domaines arretes. */
+    public static int stopOwnerless() {
+        int count = 0;
+        Iterator<Map.Entry<UUID, DomainInstance>> it = ACTIVE_DOMAINS.entrySet().iterator();
+        while (it.hasNext()) {
+            DomainInstance instance = it.next().getValue();
+            if (instance.ownerless) {
+                cleanupInstance(instance, null);
+                it.remove();
+                count++;
+            }
+        }
+        return count;
     }
 
     public static boolean tryActivate(ServerPlayer player, Map<UUID, long[]> cooldownMap) {
@@ -159,7 +232,7 @@ public final class DomainExpansionManager {
             return false;
         }
 
-        DomainInstance instance = new DomainInstance(ownerId, level, center, startPos, domainEntity.getUUID());
+        DomainInstance instance = new DomainInstance(ownerId, level, center, startPos, domainEntity.getUUID(), false);
         precomputeShellPositions(instance);
         ACTIVE_DOMAINS.put(ownerId, instance);
 
@@ -181,8 +254,8 @@ public final class DomainExpansionManager {
             if (!instance.terrainAndShellBuilt || instance.ageTicks >= ACTIVE_END) {
                 continue;
             }
-            ServerPlayer owner = server.getPlayerList().getPlayer(instance.ownerId);
-            if (owner == null) {
+            ServerPlayer owner = instance.ownerless ? null : server.getPlayerList().getPlayer(instance.ownerId);
+            if (owner == null && !instance.ownerless) {
                 continue;
             }
             for (UUID id : instance.capturedEntities) {
@@ -190,7 +263,7 @@ public final class DomainExpansionManager {
                 if (target == null || target.isRemoved() || !target.isAlive()) {
                     continue;
                 }
-                if (isTouchingOwner(target, owner)) {
+                if (owner != null && isTouchingOwner(target, owner)) {
                     releaseEntityStasis(instance, target);
                     continue;
                 }
@@ -229,6 +302,22 @@ public final class DomainExpansionManager {
         }
         STASIS_TRACKED.clear();
 
+        if (!RECEDING_VISUALS.isEmpty()) {
+            Iterator<Map.Entry<UUID, RecedingVisual>> receding = RECEDING_VISUALS.entrySet().iterator();
+            while (receding.hasNext()) {
+                Map.Entry<UUID, RecedingVisual> re = receding.next();
+                RecedingVisual rv = re.getValue();
+                rv.ticksLeft--;
+                if (rv.ticksLeft <= 0) {
+                    Entity ev = rv.level.getEntity(re.getKey());
+                    if (ev != null && !ev.isRemoved()) {
+                        ev.discard();
+                    }
+                    receding.remove();
+                }
+            }
+        }
+
         if (ACTIVE_DOMAINS.isEmpty()) {
             return;
         }
@@ -236,8 +325,9 @@ public final class DomainExpansionManager {
         while (it.hasNext()) {
             Map.Entry<UUID, DomainInstance> entry = it.next();
             DomainInstance instance = entry.getValue();
-            ServerPlayer owner = server.getPlayerList().getPlayer(instance.ownerId);
-            if (owner == null || !owner.isAlive() || owner.isSpectator() || owner.level() != instance.level) {
+            ServerPlayer owner = instance.ownerless ? null : server.getPlayerList().getPlayer(instance.ownerId);
+            if (!instance.ownerless
+                    && (owner == null || !owner.isAlive() || owner.isSpectator() || owner.level() != instance.level)) {
                 cleanupInstance(instance, null);
                 it.remove();
                 continue;
@@ -250,6 +340,8 @@ public final class DomainExpansionManager {
 
             if (t <= HAND_SIGN_END) {
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_HAND_SIGN, t);
+                // Pendant la formation de la bulle (encre), les blocs interieurs disparaissent progressivement
+                formationStep(instance, owner, t);
             } else if (t <= WARP_TRANSITION_END) {
                 // La bulle invisible (BARRIER) et l'espace interieur vide sont deja crees des le debut de la transition
                 if (!instance.terrainAndShellBuilt) {
@@ -261,9 +353,10 @@ public final class DomainExpansionManager {
                 discardDomainGeneratedItems(instance);
                 wrapOwnerForInfiniteWalk(instance, owner, t);
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_WARP_TRANSITION, t - HAND_SIGN_END);
-                owner.resetFallDistance();
+                if (owner != null) owner.resetFallDistance();
                 if (t == HAND_SIGN_END + 1) {
-                    broadcastState(instance, owner, false, false, DomainExpansionEntity.PHASE_WARP_TRANSITION, List.of());
+                    // Les victimes sont envoyees tout de suite : leur client lance les souvenirs et la paralysie
+                    broadcastState(instance, owner, false, false, DomainExpansionEntity.PHASE_WARP_TRANSITION, collectCapturedIds(instance));
                     playAtCenter(instance, ModSounds.DOMAIN_WARP, 3.0f);
                 }
             } else if (t <= ACTIVE_END) {
@@ -277,7 +370,7 @@ public final class DomainExpansionManager {
                 discardDomainGeneratedItems(instance);
                 wrapOwnerForInfiniteWalk(instance, owner, t);
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_ACTIVE, t - WARP_TRANSITION_END);
-                owner.resetFallDistance();
+                if (owner != null) owner.resetFallDistance();
                 if (t == WARP_TRANSITION_END + 1) {
                     // Musique du domaine : 25 s, exactement la duree de la phase ACTIVE
                     instance.level.playSound(null, instance.centerVec.x, instance.centerVec.y, instance.centerVec.z,
@@ -287,15 +380,15 @@ public final class DomainExpansionManager {
                     broadcastState(instance, owner, false, true, DomainExpansionEntity.PHASE_ACTIVE, collectCapturedIds(instance));
                 }
             } else {
-                // Fermeture immediate sans phase de Fracture + retour a la position de depart
-                cleanupInstance(instance, owner);
+                // Fin du domaine : le monde revient sous l'encre noire, qui se retire ensuite
+                cleanupInstance(instance, owner, true);
                 it.remove();
             }
         }
     }
 
     private static void wrapOwnerForInfiniteWalk(DomainInstance instance, ServerPlayer owner, int tick) {
-        if (tick - instance.lastWrapTick < 2) {
+        if (owner == null || tick - instance.lastWrapTick < 2) {
             return;
         }
         double dx = owner.getX() - instance.centerVec.x;
@@ -340,6 +433,108 @@ public final class DomainExpansionManager {
         }
     }
 
+    private static void snapshotPreExistingItems(DomainInstance instance) {
+        if (instance.itemsSnapshotted) {
+            return;
+        }
+        instance.itemsSnapshotted = true;
+        AABB dropBox = new AABB(instance.centerVec, instance.centerVec).inflate(DOMAIN_RADIUS + 5.0);
+        instance.preExistingItemIds.clear();
+        for (ItemEntity item : instance.level.getEntitiesOfClass(ItemEntity.class, dropBox)) {
+            instance.preExistingItemIds.add(item.getUUID());
+        }
+    }
+
+    /**
+     * Etape de formation (pendant le signe de main) : les blocs interieurs et le sol disparaissent
+     * du bord de la sphere vers le centre, en meme temps que l'encre se forme. A la fin de la formation,
+     * la coque invisible est posee et les creatures sont figees.
+     */
+    private static void formationStep(DomainInstance instance, ServerPlayer owner, int t) {
+        if (instance.terrainAndShellBuilt) {
+            return;
+        }
+        snapshotPreExistingItems(instance);
+
+        if (t >= 2 && t <= FORMATION_TICKS) {
+            double k = Math.min(1.0, Math.max(0.0, (t - 2) / (double) (FORMATION_TICKS - 2)));
+            k = k * k * (3.0 - 2.0 * k);
+            double newThreshold = (DOMAIN_RADIUS - 1.15) * (1.0 - k);
+            if (newThreshold < instance.clearedThreshold) {
+                clearInteriorBand(instance, newThreshold, instance.clearedThreshold);
+                instance.clearedThreshold = newThreshold;
+            }
+        }
+
+        // Personne ne prend de degats de chute pendant que le terrain disparait
+        AABB box = new AABB(instance.centerVec, instance.centerVec).inflate(DOMAIN_RADIUS + 1.5);
+        for (Entity e : instance.level.getEntities((Entity) null, box, ent -> ent.isAlive() && !ent.isSpectator())) {
+            e.resetFallDistance();
+        }
+        discardDomainGeneratedItems(instance);
+
+        if (t >= HAND_SIGN_END) {
+            flattenInteriorAndSealShell(instance);
+            stabilizeEntitiesInsideBubble(instance);
+            captureVictims(instance, owner);
+            instance.terrainAndShellBuilt = true;
+        }
+    }
+
+    /** Vide les blocs situes entre deux distances du centre (et convertit le sol correspondant en BARRIER). */
+    private static void clearInteriorBand(DomainInstance instance, double newThreshold, double oldThreshold) {
+        int r = DOMAIN_RADIUS;
+        int cx = instance.centerPos.getX();
+        int cy = instance.centerPos.getY();
+        int cz = instance.centerPos.getZ();
+        int floorY = cy - 1;
+        int minY = Math.max(instance.level.getMinY(), cy - r - 1);
+        int maxY = Math.min(instance.level.getMaxY() - 1, cy + r + 1);
+        double shellStart = r - 1.15;
+        BlockState barrier = Blocks.BARRIER.defaultBlockState();
+        BlockState air = Blocks.AIR.defaultBlockState();
+
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double h2 = (double) (dx * dx + dz * dz);
+                if (h2 > (double) r * r) {
+                    continue;
+                }
+                double h = Math.sqrt(h2);
+                if (h >= oldThreshold) {
+                    continue;
+                }
+                // Sol plat invisible en BARRIER
+                if (h >= newThreshold && floorY >= instance.level.getMinY() && floorY < instance.level.getMaxY()) {
+                    BlockPos floorPos = new BlockPos(cx + dx, floorY, cz + dz);
+                    clearFragilePlantAbove(instance, floorPos, air);
+                    BlockState curFloor = instance.level.getBlockState(floorPos);
+                    if (!isProtectedBlock(curFloor) && !curFloor.equals(barrier)) {
+                        instance.savedOriginalBlocks.putIfAbsent(floorPos, curFloor);
+                        instance.level.setBlock(floorPos, barrier, SILENT_SET_BLOCK_FLAGS);
+                    }
+                }
+                // Interieur (au-dessus ET sous le sol)
+                for (int y = maxY; y >= minY; y--) {
+                    if (y == floorY) {
+                        continue;
+                    }
+                    int dy = y - cy;
+                    double dist = Math.sqrt(h2 + (double) (dy * dy));
+                    if (dist >= shellStart || dist < newThreshold || dist >= oldThreshold) {
+                        continue;
+                    }
+                    BlockPos p = new BlockPos(cx + dx, y, cz + dz);
+                    BlockState cur = instance.level.getBlockState(p);
+                    if (!cur.isAir() && !isProtectedBlock(cur)) {
+                        instance.savedOriginalBlocks.putIfAbsent(p, cur);
+                        instance.level.setBlock(p, air, SILENT_SET_BLOCK_FLAGS);
+                    }
+                }
+            }
+        }
+    }
+
     private static void flattenInteriorAndSealShell(DomainInstance instance) {
         int r = DOMAIN_RADIUS;
         int cx = instance.centerPos.getX();
@@ -349,11 +544,7 @@ public final class DomainExpansionManager {
         int minY = Math.max(instance.level.getMinY(), cy - r - 1);
         int maxY = Math.min(instance.level.getMaxY() - 1, cy + r + 1);
 
-        AABB dropBox = new AABB(instance.centerVec, instance.centerVec).inflate(DOMAIN_RADIUS + 5.0);
-        instance.preExistingItemIds.clear();
-        for (ItemEntity item : instance.level.getEntitiesOfClass(ItemEntity.class, dropBox)) {
-            instance.preExistingItemIds.add(item.getUUID());
-        }
+        snapshotPreExistingItems(instance);
 
         BlockState barrier = Blocks.BARRIER.defaultBlockState();
         BlockState air = Blocks.AIR.defaultBlockState();
@@ -523,10 +714,10 @@ public final class DomainExpansionManager {
         if (e instanceof DomainExpansionEntity) {
             return false;
         }
-        if (e instanceof SpellOrb orb && owner.getUUID().equals(orb.getOwnerUuid())) {
+        if (owner != null && e instanceof SpellOrb orb && owner.getUUID().equals(orb.getOwnerUuid())) {
             return false;
         }
-        if (e instanceof Projectile proj && proj.getOwner() == owner) {
+        if (owner != null && e instanceof Projectile proj && proj.getOwner() == owner) {
             return false;
         }
         return e.level() == instance.level;
@@ -679,6 +870,10 @@ public final class DomainExpansionManager {
     }
 
     private static void cleanupInstance(DomainInstance instance, ServerPlayer owner) {
+        cleanupInstance(instance, owner, false);
+    }
+
+    private static void cleanupInstance(DomainInstance instance, ServerPlayer owner, boolean inkRecede) {
         try {
             releaseAllStasis(instance);
             List<Map.Entry<BlockPos, BlockState>> restoreOrder = new ArrayList<>(instance.savedOriginalBlocks.entrySet());
@@ -692,7 +887,12 @@ public final class DomainExpansionManager {
 
             DomainExpansionEntity visual = findEntity(instance);
             if (visual != null && !visual.isRemoved()) {
-                visual.discard();
+                if (inkRecede) {
+                    visual.setDomainPhase(DomainExpansionEntity.PHASE_COLLAPSING, 0);
+                    RECEDING_VISUALS.put(visual.getUUID(), new RecedingVisual(instance.level, INK_RECEDE_TICKS));
+                } else {
+                    visual.discard();
+                }
             }
 
             if (owner != null && owner.isAlive() && !owner.isSpectator() && owner.level() == instance.level) {
@@ -712,7 +912,7 @@ public final class DomainExpansionManager {
                 owner.connection.send(new ClientboundSetEntityMotionPacket(owner));
             }
         } finally {
-            if (owner != null) {
+            if (owner != null || instance.ownerless) {
                 broadcastState(instance, owner, false, false, DomainExpansionEntity.PHASE_HAND_SIGN, List.of());
             }
         }
@@ -743,7 +943,7 @@ public final class DomainExpansionManager {
         List<Integer> capturedIds
     ) {
         DomainStatePayload payload = new DomainStatePayload(
-            owner.getId(),
+            owner != null ? owner.getId() : -1,
             handSignActive,
             domainActive,
             phase,
@@ -768,11 +968,19 @@ public final class DomainExpansionManager {
             ServerPlayer owner = server.getPlayerList().getPlayer(instance.ownerId);
             cleanupInstance(instance, owner);
         }
+        for (Map.Entry<UUID, RecedingVisual> re : RECEDING_VISUALS.entrySet()) {
+            Entity ev = re.getValue().level.getEntity(re.getKey());
+            if (ev != null && !ev.isRemoved()) {
+                ev.discard();
+            }
+        }
+        RECEDING_VISUALS.clear();
         ACTIVE_DOMAINS.clear();
         STASIS_TRACKED.clear();
     }
 
     public static void clearAll() {
+        RECEDING_VISUALS.clear();
         ACTIVE_DOMAINS.clear();
         STASIS_TRACKED.clear();
     }

@@ -2,12 +2,14 @@ package com.jjkcraft.client;
 
 import com.jjkcraft.JjkcraftMod;
 import com.jjkcraft.character.JjkCharacter;
+import com.jjkcraft.client.audio.CombatMusicEngine;
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.CombatHotbarHud;
 import com.jjkcraft.client.combat.CombatModeState;
 import com.jjkcraft.client.combat.DomainClientState;
+import com.jjkcraft.client.combat.DomainWorldTour;
 import com.jjkcraft.client.combat.ImpactFrameHud;
 import com.jjkcraft.client.combat.ImpactFrameState;
 import com.jjkcraft.client.combat.MugenClientState;
@@ -51,6 +53,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegist
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
@@ -64,6 +67,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -261,6 +265,12 @@ public class JjkcraftClient implements ClientModInitializer {
 					forceStopAllHolds();
 				}
 			}
+			if (client.player != null && DomainClientState.isLocalParalyzed()) {
+				// Victime du Vide Illimite : completement paralysee
+				DomainClientState.applyParalysis(client);
+				forceStopAllHolds();
+				return;
+			}
 			if (client.player == null || client.player.isSpectator() || !CombatModeState.isCombatModeActive()
 					|| !ClientCharacterState.hasCombatPowers() || !client.player.isAlive() || !client.isWindowActive()) {
 				if (CombatModeState.isCombatModeActive() && !ClientCharacterState.hasCombatPowers()) {
@@ -387,6 +397,7 @@ public class JjkcraftClient implements ClientModInitializer {
 					if (holdingLeft && holdingRight && !purpleFusionStarted) {
 						purpleFusionStarted = true;
 						purpleFusionTicks = 0;
+						CombatMusicEngine.notifyOffensiveSpell(true);
 						client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.purple_fusion"));
 					} else if (holdingLeft && !holdingRight && !purpleFusionStarted) {
 						client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.purple_red"));
@@ -428,6 +439,7 @@ public class JjkcraftClient implements ClientModInitializer {
 							giantBlueHolding = true;
 							giantBlueHoldTicks = 0;
 							ClientPlayNetworking.send(new ChannelCombatSlotPayload(slot, true, false));
+							CombatMusicEngine.notifyOffensiveSpell(false);
 							client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.giant_blue"));
 						}
 					} else {
@@ -483,9 +495,20 @@ public class JjkcraftClient implements ClientModInitializer {
 			blocksVanillaUse(player, level) ? InteractionResult.FAIL : InteractionResult.PASS);
 		UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) ->
 			blocksVanillaUse(player, level) ? InteractionResult.FAIL : InteractionResult.PASS);
+		AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
+			if (level.isClientSide() && DomainClientState.isLocalParalyzed()) {
+				return InteractionResult.FAIL;
+			}
+			if (level.isClientSide() && !player.isCreative() && !player.isSpectator()
+					&& entity instanceof LivingEntity living && living.isAlive()) {
+				CombatMusicEngine.notifyPlayerAttack(living);
+			}
+			return InteractionResult.PASS;
+		});
 
+		// pas de contour de bloc dans le domaine, ni dans le monde d'ailleurs (le contour serait celui du bloc vise par le joueur)
 		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outlineRenderState) ->
-			!DomainClientState.isViewerInsideVoidDomain());
+			!DomainClientState.isViewerInsideVoidDomain() && !DomainWorldTour.isActive());
 
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			giantBlueHolding = false;
@@ -504,6 +527,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			SixEyesState.reset();
 			ClientCharacterState.reset();
 			ClientSukunaAnimState.reset();
+			CombatMusicEngine.reset(client);
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -528,11 +552,13 @@ public class JjkcraftClient implements ClientModInitializer {
 					client.player.sendOverlayMessage(Component.translatable(key));
 				}
 			}
+			CombatMusicEngine.tick(client);
 		});
 	}
 
 	private static boolean blocksVanillaUse(Player player, Level level) {
-		return level.isClientSide() && CombatModeState.isCombatModeActive() && !player.isSpectator();
+		return level.isClientSide() && !player.isSpectator()
+			&& (DomainClientState.isLocalParalyzed() || CombatModeState.isCombatModeActive());
 	}
 
 	private static void castSelectedSpell(Minecraft client, boolean leftClick) {
@@ -555,6 +581,9 @@ public class JjkcraftClient implements ClientModInitializer {
 			);
 		} else {
 			ClientPlayNetworking.send(new CastCombatSlotPayload(slot, leftClick));
+			if (!isDomainSpell && spell != CombatSpell.MUGEN && spell != CombatSpell.LIMITLESS_MOBILITY) {
+				CombatMusicEngine.notifyOffensiveSpell(spell.isDualInputSpell());
+			}
 			client.player.sendOverlayMessage(Component.translatable(spell.translationKey()));
 		}
 	}

@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
 
 public final class ModSounds {
+	// Sons existants de JJKCRAFT
 	public static final SoundEvent BLUE_OPEN = register("blue_orb_open");
 	public static final SoundEvent BLUE_LOOP = register("blue_orb_loop");
 	public static final SoundEvent BLUE_CLOSE = register("blue_orb_close");
@@ -32,8 +33,11 @@ public final class ModSounds {
 	public static final SoundEvent DOMAIN_COLLAPSE = register("domain_collapse");
 	public static final SoundEvent SUKUNA_DOMAIN = register("sukuna_domain");
 
-	private ModSounds() {
-	}
+	// Musique dynamique de combat (2 parties issues de votre morceau)
+	public static final SoundEvent MUSIC_COMBAT_NORMAL = register("music_combat_normal");
+	public static final SoundEvent MUSIC_COMBAT_EPIC = register("music_combat_epic");
+
+	private ModSounds() {}
 
 	private static SoundEvent register(String name) {
 		Identifier id = JjkcraftMod.id(name);
@@ -41,6 +45,5 @@ public final class ModSounds {
 		return Registry.register(BuiltInRegistries.SOUND_EVENT, key, SoundEvent.createVariableRangeEvent(id));
 	}
 
-	public static void initialize() {
-	}
+	public static void initialize() {}
 }

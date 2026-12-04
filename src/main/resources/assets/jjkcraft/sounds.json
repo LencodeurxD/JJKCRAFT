@@ -114,5 +114,15 @@
         "stream": true
       }
     ]
+  },
+  "music_combat_normal": {
+    "sounds": [
+      "jjkcraft:combat_normal"
+    ]
+  },
+  "music_combat_epic": {
+    "sounds": [
+      "jjkcraft:combat_epic"
+    ]
   }
 }

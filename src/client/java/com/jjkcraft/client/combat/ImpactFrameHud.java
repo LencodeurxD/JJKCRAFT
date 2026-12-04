@@ -30,6 +30,12 @@ public final class ImpactFrameHud {
 	}
 
 	public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+		renderInner(graphics, deltaTracker);
+		// Souvenirs / blanc du Vide Illimite : dessines en dernier pour couvrir le reste
+		DomainMemoryHud.render(graphics, deltaTracker);
+	}
+
+	private static void renderInner(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		if (DomainClientState.isWarpTransitionActive()) {
 			DomainWarpOverlayHud.render(graphics, deltaTracker);
 			return;

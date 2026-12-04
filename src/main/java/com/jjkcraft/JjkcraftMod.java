@@ -348,6 +348,39 @@ public class JjkcraftMod implements ModInitializer {
 							})
 					)
 			);
+
+			// Test des domaines : domaine SANS lanceur, donc le joueur dedans est une victime (ennemi).
+			//   /jjkdomain gojo | sukuna            -> a la position du joueur
+			//   /jjkdomain gojo | sukuna <x y z>    -> a la position donnee
+			//   /jjkdomain stop                     -> arrete les domaines de test
+			dispatcher.register(
+				Commands.literal("jjkdomain")
+					.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+					.then(
+						Commands.literal("stop")
+							.executes(context -> stopTestDomains(context.getSource()))
+					)
+					.then(
+						Commands.literal("gojo")
+							.executes(context -> startTestDomain(context.getSource(), false, context.getSource().getPosition()))
+							.then(
+								Commands.argument("pos", Vec3Argument.vec3())
+									.executes(context -> startTestDomain(
+										context.getSource(), false, Vec3Argument.getVec3(context, "pos")
+									))
+							)
+					)
+					.then(
+						Commands.literal("sukuna")
+							.executes(context -> startTestDomain(context.getSource(), true, context.getSource().getPosition()))
+							.then(
+								Commands.argument("pos", Vec3Argument.vec3())
+									.executes(context -> startTestDomain(
+										context.getSource(), true, Vec3Argument.getVec3(context, "pos")
+									))
+							)
+					)
+			);
 		});
 
 		LOGGER.info("JJKCRAFT mod initialized.");
@@ -435,6 +468,9 @@ public class JjkcraftMod implements ModInitializer {
 	}
 
 	private static void handleSpellCast(ServerPlayer player, JjkCharacter character, int slot, boolean leftClick) {
+		if (DomainExpansionManager.isCapturedVictim(player.getUUID())) {
+			return;
+		}
 		CombatSpell spell = CombatSpell.byCharacterAndSlot(character, slot);
 		if (spell == null || spell.isChanneled() || spell.isDualInputSpell()) {
 			return;
@@ -513,6 +549,31 @@ public class JjkcraftMod implements ModInitializer {
 				}
 			}
 		}
+	}
+
+	private static int startTestDomain(CommandSourceStack source, boolean sukuna, Vec3 pos) {
+		boolean ok;
+		if (sukuna) {
+			float yaw = source.getEntity() != null ? source.getEntity().getYRot() : 0.0f;
+			ok = MalevolentShrineManager.activateOwnerless(source.getLevel(), pos, yaw);
+		} else {
+			ok = DomainExpansionManager.activateOwnerless(source.getLevel(), pos);
+		}
+		if (!ok) {
+			source.sendFailure(Component.translatable("commands.jjkcraft.domain.failed"));
+			return 0;
+		}
+		source.sendSuccess(
+			() -> Component.translatable(sukuna ? "commands.jjkcraft.domain.started_sukuna" : "commands.jjkcraft.domain.started"),
+			true
+		);
+		return Command.SINGLE_SUCCESS;
+	}
+
+	private static int stopTestDomains(CommandSourceStack source) {
+		int stopped = DomainExpansionManager.stopOwnerless() + MalevolentShrineManager.stopOwnerless();
+		source.sendSuccess(() -> Component.translatable("commands.jjkcraft.domain.stopped", stopped), true);
+		return stopped;
 	}
 
 	private static int summonBlueOrb(CommandSourceStack source, Vec3 pos) {

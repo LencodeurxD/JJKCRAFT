@@ -14,6 +14,25 @@ public final class DomainVictimOverlayHud {
 
 	private DomainVictimOverlayHud() {}
 
+	/** Teinte tres douce et bords legerement sombres qui respirent lentement. Aucun clignotement. */
+	private static void renderCalm(GuiGraphicsExtractor graphics, int w, int h, float sec) {
+		float breathe = 0.5f + 0.5f * (float) Math.sin(sec * 0.8f);
+		int tint = 8 + Math.round(breathe * 6.0f);
+		graphics.fill(0, 0, w, h, (tint << 24) | 0xBFE3FF);
+		int layers = 10;
+		int thick = Math.max(2, Math.round(h / 60.0f));
+		for (int i = 0; i < layers; i++) {
+			float k = 1.0f - i / (float) layers;
+			int alpha = Math.round(38.0f * k * k);
+			int color = (alpha << 24) | 0x0A1430;
+			int off = i * thick;
+			graphics.fill(0, off, w, off + thick, color);
+			graphics.fill(0, h - off - thick, w, h - off, color);
+			graphics.fill(off, off + thick, off + thick, h - off - thick, color);
+			graphics.fill(w - off - thick, off + thick, w - off, h - off - thick, color);
+		}
+	}
+
 	public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null || mc.level == null || !DomainClientState.isEntityCaptured(mc.player.getId())) {
@@ -23,6 +42,14 @@ public final class DomainVictimOverlayHud {
 		int h = graphics.guiHeight();
 		float sec = (mc.level.getGameTime() + deltaTracker.getGameTimeDeltaPartialTick(false)) / 20.0f;
 		float pulse = 0.5f + 0.5f * (float) Math.sin(sec * 3.0f);
+
+		// Vide Illimite de Gojo : tout est paisible (le chaos est dans les souvenirs, pas ici)
+		if (DomainClientState.isLocalGojoVictim()) {
+			if (!DomainMemoryHud.isActive()) {
+				renderCalm(graphics, w, h, sec);
+			}
+			return;
+		}
 
 		// 1. Teinte bleutée légère qui pulse
 		int tint = 14 + Math.round(pulse * 12.0f);

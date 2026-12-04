@@ -70,6 +70,17 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
         OrbSafety.track(this);
     }
 
+    /** Domaine sans lanceur (commande de test) : personne n'est proprietaire, tout le monde est une victime. */
+    public void initDomainOwnerless(float radius, float facingYawDeg) {
+        this.ownerUuid = null;
+        this.entityData.set(DATA_OWNER_ID, -1);
+        this.entityData.set(DATA_RADIUS, radius);
+        this.entityData.set(DATA_YAW, facingYawDeg);
+        this.entityData.set(DATA_PHASE, PHASE_HAND_SIGN);
+        this.entityData.set(DATA_PHASE_TICKS, 0);
+        OrbSafety.track(this);
+    }
+
     public void setDomainPhase(int phase, int phaseTicks) {
         this.entityData.set(DATA_PHASE, phase);
         this.entityData.set(DATA_PHASE_TICKS, phaseTicks);
@@ -81,7 +92,12 @@ public class DomainExpansionEntity extends Entity implements SpellOrb {
     public float getFacingYaw() { return this.entityData.get(DATA_YAW); }
     public int getOwnerEntityId() { return this.entityData.get(DATA_OWNER_ID); }
     public int getClientVisualTicks() { return this.clientVisualTicks; }
-    public int getClientPhaseTicks() { return this.clientPhaseTicks; }
+    public int getClientPhaseTicks() {
+        // Quand le serveur change de phase, getPhase() renvoie tout de suite la nouvelle valeur alors que tick()
+        // n'a pas encore remis le compteur a zero : sans ce garde-fou, 1 a 3 images sont dessinees avec la
+        // progression de l'ancienne phase (lignes qui apparaissent puis disparaissent, flash du monde, etc.).
+        return getPhase() != this.lastClientPhase ? 0 : this.clientPhaseTicks;
+    }
 
     @Override
     @Nullable

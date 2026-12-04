@@ -6,6 +6,7 @@
     "AvatarRenderStateFieldsMixin",
     "ClientLevelVoidDomainMixin",
     "EntityMugenCollisionMixin",
+    "EntityParalysisLookMixin",
     "EntitySixEyesOutlineMixin",
     "EntityVoidDomainMixin",
     "HumanoidModelMixin",

@@ -41,5 +41,9 @@
   "hud.jjkcraft.no_powers_empty": "No active powers — use /JJK Gojo or /JJK Sukuna",
   "commands.jjkcraft.jjk.unknown": "Unknown character '%s'. Use Gojo, Sukuna, or Empty.",
   "commands.jjkcraft.jjk.success.single": "Set %s to %s mode",
-  "commands.jjkcraft.jjk.success.multiple": "Set %s players to %s mode"
+  "commands.jjkcraft.jjk.success.multiple": "Set %s players to %s mode",
+  "commands.jjkcraft.domain.started": "Unlimited Void triggered without a caster: you are a victim",
+  "commands.jjkcraft.domain.failed": "Could not trigger the domain (another domain is too close)",
+  "commands.jjkcraft.domain.stopped": "Stopped %s test domain(s)",
+  "commands.jjkcraft.domain.started_sukuna": "Malevolent Shrine triggered without a caster: you are a victim (it deals damage, use creative to just watch)"
 }

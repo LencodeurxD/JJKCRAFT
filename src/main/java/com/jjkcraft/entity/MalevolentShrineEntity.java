@@ -59,6 +59,17 @@ public class MalevolentShrineEntity extends Entity implements SpellOrb {
 		OrbSafety.track(this);
 	}
 
+	/** Autel sans lanceur (commande de test) : fakeOwnerId sert seulement a retrouver et nettoyer l'entite. */
+	public void initShrineOwnerless(UUID fakeOwnerId, float facingYawDeg) {
+		this.ownerUuid = fakeOwnerId;
+		this.entityData.set(DATA_PHASE, PHASE_EMERGING);
+		this.entityData.set(DATA_AGE_TICKS, 0);
+		this.entityData.set(DATA_FACING_YAW, facingYawDeg);
+		this.entityData.set(DATA_RISE_PROGRESS, 0.01f);
+		this.setYRot(facingYawDeg);
+		OrbSafety.track(this);
+	}
+
 	public void setPhase(int phase) {
 		this.entityData.set(DATA_PHASE, phase);
 	}
