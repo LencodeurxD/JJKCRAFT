@@ -543,6 +543,8 @@ public class JjkcraftMod implements ModInitializer {
 			}
 			case SUKUNA_DISMANTLE -> {
 			}
+			case SUKUNA_CLEAVE -> SukunaSlashManager.castCleave(player);
+			case SUKUNA_WORLD_SLASH -> SukunaSlashManager.castWorldCuttingSlash(player);
 			case SUKUNA_DOMAIN -> {
 				if (MalevolentShrineManager.isOwnerInActiveDomain(player.getUUID()) || nowTick >= cooldowns[slot]) {
 					MalevolentShrineManager.tryActivate(player, PLAYER_COOLDOWN_UNTIL);

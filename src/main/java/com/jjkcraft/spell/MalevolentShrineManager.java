@@ -334,11 +334,14 @@ public final class MalevolentShrineManager {
 			return;
 		}
 
-		int totalPerTick = 14;
+		// Proches : 3 par tick (inchangé). Lointains : beaucoup plus, pour que le domaine paraisse immense.
+		int nearCount = 3;
+		int farCount = 8;
+		int totalPerTick = nearCount + farCount;
 		for (int i = 0; i < totalPerTick; i++) {
 			double sx, sy, sz;
 			float length;
-			if (i < 10) {
+			if (i < nearCount) {
 				ServerPlayer viewer = viewers.get(i % viewers.size());
 				double ang = rng.nextDouble() * (Math.PI * 2.0);
 				double rad = 4.0 + Math.sqrt(rng.nextDouble()) * 44.0;
@@ -353,19 +356,31 @@ public final class MalevolentShrineManager {
 					sz = cz + dz * inv;
 				}
 				sy = viewer.getY() - 8.0 + rng.nextDouble() * 40.0;
-				length = 11.0f + rng.nextFloat() * 24.0f;
+				// Très longs : on voit une droite entière de réalité se faire trancher
+				length = 55.0f + rng.nextFloat() * 70.0f;
 			} else {
+				// Lointains : 55 à 135 blocs autour du joueur (le jeu n'envoie pas plus loin que ~144 blocs)
+				ServerPlayer viewer = viewers.get(i % viewers.size());
 				double ang = rng.nextDouble() * (Math.PI * 2.0);
-				double rad = 16.0 + Math.sqrt(rng.nextDouble()) * 125.0;
-				sx = cx + 0.5 + Math.cos(ang) * rad;
-				sz = cz + 0.5 + Math.sin(ang) * rad;
-				sy = baseY + 6.0 + rng.nextDouble() * 52.0;
-				length = 26.0f + rng.nextFloat() * 32.0f;
+				double rad = 55.0 + Math.sqrt(rng.nextDouble()) * 80.0;
+				sx = viewer.getX() + Math.cos(ang) * rad;
+				sz = viewer.getZ() + Math.sin(ang) * rad;
+				double dx = sx - cx;
+				double dz = sz - cz;
+				double dSq = dx * dx + dz * dz;
+				if (dSq > (DOMAIN_RADIUS - 4.0) * (DOMAIN_RADIUS - 4.0)) {
+					double inv = (DOMAIN_RADIUS - 4.0) / Math.sqrt(dSq);
+					sx = cx + dx * inv;
+					sz = cz + dz * inv;
+				}
+				sy = viewer.getY() - 10.0 + rng.nextDouble() * 80.0;
+				length = 130.0f + rng.nextFloat() * 110.0f;
 			}
 			float yawDeg = rng.nextFloat() * 360.0f;
 			float pitchDeg = (rng.nextFloat() - 0.5f) * 165.0f;
 			float rollRad = rng.nextFloat() * (float) (Math.PI * 2.0);
-			int style = (i % 5 == 0) ? 3 : (i % 4 == 1 ? 1 : (i % 6 == 2 ? 2 : 0));
+			int styleRoll = rng.nextInt(100);
+			int style = styleRoll < 45 ? 0 : (styleRoll < 70 ? 1 : (styleRoll < 85 ? 2 : 3));
 			SukunaDomainSlashEntity slash = new SukunaDomainSlashEntity(ModEntityTypes.SUKUNA_DOMAIN_SLASH, level);
 			slash.setPos(sx, sy, sz);
 			slash.configure(instance.ownerId, yawDeg, pitchDeg, rollRad, length, style);

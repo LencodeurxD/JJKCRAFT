@@ -7,11 +7,11 @@ import org.jetbrains.annotations.Nullable;
 
 public enum CombatSpell {
 	LIMITLESS_HOLD(
-		0, "spell.jjkcraft.limitless_hold", true, 3, 3, 0xFF38BDF8,
+		0, "spell.jjkcraft.limitless_hold", true, 30, 25, 0xFF38BDF8,
 		JjkcraftMod.id("textures/gui/spell_limitless_hold.png"), JjkCharacter.GOJO
 	),
 	INFINITE_PROJECTILE(
-		1, "spell.jjkcraft.infinite_projectile", false, 40, 120, 0xFFA78BFA,
+		1, "spell.jjkcraft.infinite_projectile", false, 18, 12, 0xFFEF4444,
 		JjkcraftMod.id("textures/gui/spell_infinite_projectile.png"), JjkCharacter.GOJO
 	),
 	LIMITLESS_MOBILITY(
@@ -38,8 +38,16 @@ public enum CombatSpell {
 		0, "spell.jjkcraft.sukuna_dismantle", false, 8, 10, 0xFFF1F5F9,
 		JjkcraftMod.id("textures/gui/spell_sukuna_dismantle.png"), JjkCharacter.SUKUNA
 	),
+	SUKUNA_CLEAVE(
+		1, "spell.jjkcraft.sukuna_cleave", false, 50, 50, 0xFFEF4444,
+		JjkcraftMod.id("textures/gui/spell_sukuna_cleave.png"), JjkCharacter.SUKUNA
+	),
+	SUKUNA_WORLD_SLASH(
+		2, "spell.jjkcraft.sukuna_world_slash", false, 220, 220, 0xFFDC2626,
+		JjkcraftMod.id("textures/gui/spell_world_cutting_slash.png"), JjkCharacter.SUKUNA
+	),
 	SUKUNA_DOMAIN(
-		1, "spell.jjkcraft.sukuna_domain", false, 900, 900, 0xFFDC2626,
+		3, "spell.jjkcraft.sukuna_domain", false, 900, 900, 0xFFDC2626,
 		JjkcraftMod.id("textures/gui/spell_domain_expansion.png"), JjkCharacter.SUKUNA
 	);
 

@@ -91,9 +91,11 @@ public class SukunaDomainSlashEntityRenderer extends EntityRenderer<SukunaDomain
 		int rimAlpha = Math.round(240.0f * fade);
 		int coreAlpha = Math.round(255.0f * fade);
 		float halfW = state.length * 0.5f;
-		float thickBase = state.length > 26.0f ? 0.34f : (state.length > 14.0f ? 0.24f : 0.17f);
+		// Les lignes très longues (> 128) sont les lointaines : plus épaisses pour rester visibles de loin
+		float thickBase = state.length > 128.0f ? 0.25f : (state.length > 26.0f ? 0.15f : (state.length > 14.0f ? 0.135f : 0.105f));
 		float halfH = thickBase * (1.0f - life * 0.38f);
-		float arcDepth = Math.min(0.65f, state.length * 0.015f);
+		// Ligne bien droite (plus de courbure) : une droite de la réalité qui est tranchée
+		float arcDepth = 0.0f;
 
 		final int r, g, b;
 		if (state.style == 1) {
@@ -154,7 +156,7 @@ public class SukunaDomainSlashEntityRenderer extends EntityRenderer<SukunaDomain
 		float sweepTail, float sweepHead,
 		int r, int g, int b, int a
 	) {
-		int segs = 4;
+		int segs = 10;
 		for (int i = 0; i < segs; i++) {
 			float t0 = i / (float) segs;
 			float t1 = (i + 1) / (float) segs;
@@ -166,14 +168,21 @@ public class SukunaDomainSlashEntityRenderer extends EntityRenderer<SukunaDomain
 			float x1 = n1 * halfW;
 			float z0 = (1.0f - n0 * n0) * arcDepth;
 			float z1 = (1.0f - n1 * n1) * arcDepth;
-			float h0 = halfH * Mth.clamp(Mth.sin(u0 * (float) Math.PI), 0.14f, 1.0f);
-			float h1 = halfH * Mth.clamp(Mth.sin(u1 * (float) Math.PI), 0.14f, 1.0f);
+			// Épaisseur constante sur presque toute la ligne, bouts pointus (fin de la ligne ET tête qui avance)
+			float h0 = halfH * lineProfile(t0, u0);
+			float h1 = halfH * lineProfile(t1, u1);
 
 			// Plan vertical
 			addQuadDoubleSided(pose, c, x0, -h0, z0, x1, -h1, z1, x1, h1, z1, x0, h0, z0, u0, u1, r, g, b, a);
 			// Plan horizontal croisé en "+" (toujours visible peu importe l'angle de vue)
 			addQuadDoubleSided(pose, c, x0, 0f, z0 - h0, x1, 0f, z1 - h1, x1, 0f, z1 + h1, x0, 0f, z0 + h0, u0, u1, r, g, b, a);
 		}
+	}
+
+	private static float lineProfile(float t, float u) {
+		float local = Mth.clamp(Math.min(t, 1.0f - t) * 6.0f, 0.10f, 1.0f);
+		float absolute = Mth.clamp(Math.min(u, 1.0f - u) * 12.0f, 0.10f, 1.0f);
+		return Math.min(local, absolute);
 	}
 
 	private static void addQuadDoubleSided(

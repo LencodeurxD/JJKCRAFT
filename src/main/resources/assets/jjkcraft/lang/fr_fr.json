@@ -45,5 +45,8 @@
   "commands.jjkcraft.domain.started": "Vide Illimité déclenché sans lanceur : vous êtes une victime",
   "commands.jjkcraft.domain.failed": "Impossible de déclencher le domaine (un autre domaine est trop proche)",
   "commands.jjkcraft.domain.stopped": "%s domaine(s) de test arrêté(s)",
-  "commands.jjkcraft.domain.started_sukuna": "Autel Démoniaque déclenché sans lanceur : vous êtes une victime (il inflige des dégâts, passez en créatif pour observer)"
+  "commands.jjkcraft.domain.started_sukuna": "Autel Démoniaque déclenché sans lanceur : vous êtes une victime (il inflige des dégâts, passez en créatif pour observer)",
+  "spell.jjkcraft.sukuna_cleave": "Dissection (Cleave)",
+  "spell.jjkcraft.sukuna_world_slash": "Tranchant Pourfendeur de Monde",
+  "hud.jjkcraft.cleave_no_target": "Cleave — Aucune cible en vue"
 }

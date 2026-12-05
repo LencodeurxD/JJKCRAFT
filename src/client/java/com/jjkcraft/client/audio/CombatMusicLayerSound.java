@@ -8,9 +8,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 
 /**
- * Instance audio cliente en boucle continue avec fondu progressif par tick (20 Hz).
- * Utilise SoundSource.RECORDS (comme domain_music / sukuna_domain dans JJKCRAFT)
- * pour rester audible même si la musique vanilla de Minecraft est baissée.
+ * Instance audio cliente en boucle continue avec suivi linéaire lisse du volume (20 Hz).
+ * La courbe perceptive (fade-in/out et crossfade equal-power) est gérée par CombatMusicEngine
+ * afin d'éviter toute coupure brusque ou clic en fin de fondu.
  */
 public final class CombatMusicLayerSound extends AbstractTickableSoundInstance {
 	private float currentVolume;
@@ -31,15 +31,16 @@ public final class CombatMusicLayerSound extends AbstractTickableSoundInstance {
 		this.delay = 0;
 		this.relative = true;
 		this.attenuation = SoundInstance.Attenuation.NONE;
-		this.currentVolume = Mth.clamp(initialVolume, 0.02f, 1.0f);
+		this.currentVolume = Mth.clamp(initialVolume, 0.0001f, 1.0f);
 		this.targetVolume = this.currentVolume;
 		this.volume = this.currentVolume;
 		this.pitch = 1.0f;
-		this.fadeUpPerTick = Math.max(0.01f, fadeUpPerSec / 20.0f);
-		this.fadeDownPerTick = Math.max(0.01f, fadeDownPerSec / 20.0f);
+		this.fadeUpPerTick = Math.max(0.005f, fadeUpPerSec / 20.0f);
+		this.fadeDownPerTick = Math.max(0.005f, fadeDownPerSec / 20.0f);
 	}
 
 	public void setTargetVolume(float target) {
+		this.stopping = false;
 		this.targetVolume = Mth.clamp(target, 0.0f, 1.0f);
 	}
 
@@ -79,17 +80,14 @@ public final class CombatMusicLayerSound extends AbstractTickableSoundInstance {
 			currentVolume += Math.signum(targetVolume - currentVolume) * step;
 		}
 
-		if (stopping && currentVolume <= 0.002f) {
+		if (currentVolume <= 0.0003f) {
 			this.volume = 0.0f;
-			this.stop();
+			if (stopping) {
+				this.stop();
+			}
 			return;
 		}
-		if (currentVolume <= 0.001f) {
-			this.volume = 0.0f;
-			return;
-		}
-		// Courbe à puissance constante (equal-power) pour éviter tout creux sonore pendant les transitions Normal <-> Épique
-		float equalPower = (float) Math.sin(Mth.clamp(currentVolume, 0.0f, 1.0f) * (Math.PI * 0.5));
-		this.volume = Math.max(0.01f, equalPower);
+
+		this.volume = Mth.clamp(currentVolume, 0.0f, 1.0f);
 	}
 }

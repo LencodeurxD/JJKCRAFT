@@ -35,6 +35,10 @@ public class MalevolentShrineEntity extends Entity implements SpellOrb {
 	private UUID ownerUuid;
 	private final long spawnNanos = System.nanoTime();
 
+	/** Côté client uniquement : tick d'âge où l'émergence / l'effondrement ont réellement commencé (animation). */
+	private int clientEmergeStart = -1;
+	private int clientCollapseStart = -1;
+
 	public MalevolentShrineEntity(EntityType<? extends MalevolentShrineEntity> type, Level level) {
 		super(type, level);
 		this.noPhysics = true;
@@ -92,7 +96,37 @@ public class MalevolentShrineEntity extends Entity implements SpellOrb {
 				return;
 			}
 			this.entityData.set(DATA_AGE_TICKS, getAgeTicks() + 1);
+		} else {
+			int age = getAgeTicks();
+			int phase = getPhase();
+			if (clientEmergeStart < 0) {
+				if (phase == PHASE_EMERGING && getRiseProgress() > 0.06f) {
+					clientEmergeStart = age;
+				} else if (phase != PHASE_EMERGING) {
+					// Arrivé en cours de route : le temple est déjà entièrement déployé
+					clientEmergeStart = age - 400;
+				}
+			}
+			if (clientCollapseStart < 0 && phase == PHASE_COLLAPSING) {
+				clientCollapseStart = age;
+			}
 		}
+	}
+
+	/** Ticks écoulés depuis le début de l'émergence (très grand si déjà déployé ; 0 avant le début). */
+	public float getEmergeTicks(float partialTick) {
+		if (clientEmergeStart < 0) {
+			return 0.0f;
+		}
+		return Math.max(0.0f, getAgeTicks() - clientEmergeStart + partialTick);
+	}
+
+	/** Ticks écoulés depuis le début de l'effondrement, ou -1 s'il n'a pas commencé. */
+	public float getCollapseTicks(float partialTick) {
+		if (clientCollapseStart < 0) {
+			return -1.0f;
+		}
+		return Math.max(0.0f, getAgeTicks() - clientCollapseStart + partialTick);
 	}
 
 	@Override

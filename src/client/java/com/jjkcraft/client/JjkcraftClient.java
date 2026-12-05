@@ -581,6 +581,11 @@ public class JjkcraftClient implements ClientModInitializer {
 			);
 		} else {
 			ClientPlayNetworking.send(new CastCombatSlotPayload(slot, leftClick));
+			if (spell == CombatSpell.SUKUNA_CLEAVE) {
+				ClientSukunaAnimState.triggerLocalSlash(SukunaAnimPayload.MODE_CROSS_X, 0.0f);
+			} else if (spell == CombatSpell.SUKUNA_WORLD_SLASH) {
+				ClientSukunaAnimState.triggerLocalSlash(SukunaAnimPayload.MODE_PROJECTILE, (float) (Math.PI * 0.5));
+			}
 			if (!isDomainSpell && spell != CombatSpell.MUGEN && spell != CombatSpell.LIMITLESS_MOBILITY) {
 				CombatMusicEngine.notifyOffensiveSpell(spell.isDualInputSpell());
 			}

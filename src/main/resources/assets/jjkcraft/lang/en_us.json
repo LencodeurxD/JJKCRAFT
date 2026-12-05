@@ -45,5 +45,8 @@
   "commands.jjkcraft.domain.started": "Unlimited Void triggered without a caster: you are a victim",
   "commands.jjkcraft.domain.failed": "Could not trigger the domain (another domain is too close)",
   "commands.jjkcraft.domain.stopped": "Stopped %s test domain(s)",
-  "commands.jjkcraft.domain.started_sukuna": "Malevolent Shrine triggered without a caster: you are a victim (it deals damage, use creative to just watch)"
+  "commands.jjkcraft.domain.started_sukuna": "Malevolent Shrine triggered without a caster: you are a victim (it deals damage, use creative to just watch)",
+  "spell.jjkcraft.sukuna_cleave": "Cleave",
+  "spell.jjkcraft.sukuna_world_slash": "World Cutting Slash",
+  "hud.jjkcraft.cleave_no_target": "Cleave — No target in sight"
 }

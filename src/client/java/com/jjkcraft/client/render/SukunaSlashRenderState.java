@@ -9,4 +9,5 @@ public class SukunaSlashRenderState extends EntityRenderState {
 	public float basePitch;
 	public float ageTicks;
 	public int delayTicks;
+	public float slashScale = 1.0f;
 }

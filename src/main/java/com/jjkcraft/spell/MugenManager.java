@@ -94,6 +94,8 @@ public final class MugenManager {
 	) {
 	}
 
+	private static final ThreadLocal<Boolean> BYPASS_MUGEN_DAMAGE = ThreadLocal.withInitial(() -> false);
+
 	private MugenManager() {
 	}
 
@@ -101,12 +103,23 @@ public final class MugenManager {
 		return entity != null && ACTIVE.contains(entity.getUUID());
 	}
 
+	/** Exécute une attaque spatiale capable de trancher à travers le bouclier Mugen de Gojo (ex. World Cutting Slash). */
+	public static void runBypassingMugen(Runnable action) {
+		boolean prev = BYPASS_MUGEN_DAMAGE.get();
+		BYPASS_MUGEN_DAMAGE.set(true);
+		try {
+			action.run();
+		} finally {
+			BYPASS_MUGEN_DAMAGE.set(prev);
+		}
+	}
+
 	/** Branche l'immunité aux dégâts. À appeler une seule fois depuis onInitialize. */
 	public static void registerDamageProtection() {
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
 			if (entity instanceof ServerPlayer player && ACTIVE.contains(player.getUUID())) {
-				// false = dégât annulé (ni dégât, ni animation, ni son). /kill et le vide restent possibles.
-				return source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+				// false = dégât annulé (ni dégât, ni animation, ni son). World Cutting Slash, /kill et le vide passent.
+				return BYPASS_MUGEN_DAMAGE.get() || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
 			}
 			return true;
 		});
