@@ -181,7 +181,10 @@ public final class SukunaSlashManager {
 	 */
 	public static void castWorldCuttingSlash(ServerPlayer player) {
 		ServerLevel level = player.level();
-		Vec3 fwd = player.getLookAngle().normalize();
+		// Direction HORIZONTALE (seulement le yaw) : la lame reste toujours bien verticale,
+		// même si le joueur regarde vers le haut ou vers le bas.
+		double yawRad = Math.toRadians(player.getYRot());
+		Vec3 fwd = new Vec3(-Math.sin(yawRad), 0.0, Math.cos(yawRad));
 		Vec3 spawnPos = player.getEyePosition().add(fwd.scale(2.2));
 		float verticalRoll = (float) (Math.PI * 0.5);
 
