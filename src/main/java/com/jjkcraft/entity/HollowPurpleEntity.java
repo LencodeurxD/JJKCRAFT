@@ -20,8 +20,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -53,6 +53,9 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 	public static final double MAX_TRAVEL_BLOCKS = 100.0;
 	public static final double TRAVEL_SPEED_PER_TICK = 2.2; // ~44 blocs/s
 	public static final int TUNNEL_HALF_EXTENT = 3; // [-3..+3] => section 7x7 blocs
+	public static final double TUNNEL_RADIUS = 3.65; // ~7 blocs de diamètre, sans trous en diagonale
+	// 2 = UPDATE_CLIENTS, 16 = UPDATE_KNOWN_SHAPE, 32 = UPDATE_SUPPRESS_DROPS
+	private static final int SILENT_ERASE_FLAGS = 2 | 16 | 32;
 
 	private static final EntityDataAccessor<Integer> DATA_PHASE =
 		SynchedEntityData.defineId(HollowPurpleEntity.class, EntityDataSerializers.INT);
@@ -422,30 +425,87 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 	}
 
 	private void carve7x7TunnelSegment(ServerLevel level, double prevDist, double nextDist) {
-		RandomSource rng = level.getRandom();
-		for (double d = prevDist; d <= nextDist; d += 0.8) {
-			Vec3 sliceCenter = this.anchorOrigin.add(this.forwardDir.scale(d));
-			for (int u = -TUNNEL_HALF_EXTENT; u <= TUNNEL_HALF_EXTENT; u++) {
-				for (int v = -TUNNEL_HALF_EXTENT; v <= TUNNEL_HALF_EXTENT; v++) {
-					Vec3 p = sliceCenter.add(this.rightAxis.scale(u)).add(this.upAxis.scale(v));
-					BlockPos bp = BlockPos.containing(p);
-					BlockState state = level.getBlockState(bp);
-					if (state.isAir() || state.is(Blocks.BEDROCK) || state.is(Blocks.BARRIER)) continue;
+		Vec3 segStart = this.anchorOrigin.add(this.forwardDir.scale(prevDist));
+		Vec3 segEnd = this.anchorOrigin.add(this.forwardDir.scale(nextDist));
 
-					if (rng.nextFloat() < 0.07f && !state.hasBlockEntity()) {
-						FallingBlockEntity fb = FallingBlockEntity.fall(level, bp, state);
-						fb.dropItem = false;
-						Vec3 scatter = p.subtract(sliceCenter).normalize().scale(0.85).add(this.forwardDir.scale(0.65));
-						fb.setDeltaMovement(scatter.x, scatter.y + 0.35, scatter.z);
-					} else {
-						level.setBlock(bp, Blocks.AIR.defaultBlockState(), 3);
-						if (rng.nextFloat() < 0.10f) {
-							level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state), p.x, p.y, p.z, 2, 0.3, 0.3, 0.3, 0.12);
-						}
+		double segDx = segEnd.x - segStart.x;
+		double segDy = segEnd.y - segStart.y;
+		double segDz = segEnd.z - segStart.z;
+		double segLenSqr = segDx * segDx + segDy * segDy + segDz * segDz;
+		double radiusSqr = TUNNEL_RADIUS * TUNNEL_RADIUS;
+
+		int minX = Mth.floor(Math.min(segStart.x, segEnd.x) - TUNNEL_RADIUS - 0.5);
+		int maxX = Mth.floor(Math.max(segStart.x, segEnd.x) + TUNNEL_RADIUS + 0.5);
+		int minY = Math.max(level.getMinY(), Mth.floor(Math.min(segStart.y, segEnd.y) - TUNNEL_RADIUS - 0.5));
+		int maxY = Math.min(level.getMaxY() - 1, Mth.floor(Math.max(segStart.y, segEnd.y) + TUNNEL_RADIUS + 0.5));
+		int minZ = Mth.floor(Math.min(segStart.z, segEnd.z) - TUNNEL_RADIUS - 0.5);
+		int maxZ = Mth.floor(Math.max(segStart.z, segEnd.z) + TUNNEL_RADIUS + 0.5);
+
+		BlockState air = Blocks.AIR.defaultBlockState();
+		BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
+		RandomSource rng = level.getRandom();
+
+		for (int bx = minX; bx <= maxX; bx++) {
+			for (int bz = minZ; bz <= maxZ; bz++) {
+				if (!level.hasChunk(bx >> 4, bz >> 4)) continue;
+
+				double cx = bx + 0.5;
+				double cz = bz + 0.5;
+
+				for (int by = minY; by <= maxY; by++) {
+					double cy = by + 0.5;
+
+					double t = 0.0;
+					if (segLenSqr > 1.0e-9) {
+						t = Mth.clamp(
+							((cx - segStart.x) * segDx + (cy - segStart.y) * segDy + (cz - segStart.z) * segDz) / segLenSqr,
+							0.0,
+							1.0
+						);
+					}
+
+					double px = segStart.x + segDx * t;
+					double py = segStart.y + segDy * t;
+					double pz = segStart.z + segDz * t;
+					double d2 = (cx - px) * (cx - px) + (cy - py) * (cy - py) + (cz - pz) * (cz - pz);
+					if (d2 > radiusSqr) continue;
+
+					bp.set(bx, by, bz);
+					BlockState state = level.getBlockState(bp);
+					if (state.isAir() && state.getFluidState().isEmpty()) continue;
+					if (isInvincibleBlock(level, bp, state)) continue;
+
+					if (state.hasBlockEntity()) {
+						level.removeBlockEntity(bp);
+					}
+					level.setBlock(bp, air, SILENT_ERASE_FLAGS);
+
+					if (state.getFluidState().isEmpty() && rng.nextFloat() < 0.06f) {
+						level.sendParticles(
+							new BlockParticleOption(ParticleTypes.BLOCK, state),
+							cx, cy, cz,
+							2, 0.25, 0.25, 0.25, 0.12
+						);
 					}
 				}
 			}
 		}
+	}
+
+	private static boolean isInvincibleBlock(ServerLevel level, BlockPos pos, BlockState state) {
+		return state.is(Blocks.BEDROCK)
+			|| state.is(Blocks.BARRIER)
+			|| state.is(Blocks.COMMAND_BLOCK)
+			|| state.is(Blocks.CHAIN_COMMAND_BLOCK)
+			|| state.is(Blocks.REPEATING_COMMAND_BLOCK)
+			|| state.is(Blocks.STRUCTURE_BLOCK)
+			|| state.is(Blocks.JIGSAW)
+			|| state.is(Blocks.END_PORTAL)
+			|| state.is(Blocks.END_PORTAL_FRAME)
+			|| state.is(Blocks.END_GATEWAY)
+			|| state.is(Blocks.NETHER_PORTAL)
+			|| state.is(Blocks.LIGHT)
+			|| state.getDestroySpeed(level, pos) < 0.0f;
 	}
 
 	private void applyDualPushPullWind(ServerLevel level, Vec3 center, double radius, boolean violent) {

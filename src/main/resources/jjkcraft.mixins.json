@@ -3,6 +3,7 @@
   "package": "com.jjkcraft.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "AbstractContainerScreenAccessor",
     "AvatarRenderStateFieldsMixin",
     "ClientLevelVoidDomainMixin",
     "EntityMugenCollisionMixin",
@@ -17,7 +18,8 @@
     "MinecraftHotbarInputMixin",
     "ModelPartAccessor",
     "MouseHandlerScrollMixin",
-    "PlayerRendererMixin"
+    "PlayerRendererMixin",
+    "ScreenAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

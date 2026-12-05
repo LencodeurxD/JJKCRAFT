@@ -29,6 +29,7 @@ import com.jjkcraft.client.render.SukunaDomainSlashEntityRenderer;
 import com.jjkcraft.client.render.SukunaSlashEntityRenderer;
 import com.jjkcraft.client.sixeyes.SixEyesHud;
 import com.jjkcraft.client.sixeyes.SixEyesState;
+import com.jjkcraft.client.skilltree.InventoryTabsHandler;
 import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.network.CastCombatSlotPayload;
@@ -134,6 +135,7 @@ public class JjkcraftClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		JjkcraftDomainPipelines.init();
+		InventoryTabsHandler.register();
 		EntityRenderers.register(ModEntityTypes.BLUE_ORB, BlueOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.RED_ORB, RedOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.HOLLOW_PURPLE, HollowPurpleEntityRenderer::new);
@@ -495,6 +497,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			blocksVanillaUse(player, level) ? InteractionResult.FAIL : InteractionResult.PASS);
 		UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) ->
 			blocksVanillaUse(player, level) ? InteractionResult.FAIL : InteractionResult.PASS);
+
 		AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
 			if (level.isClientSide() && DomainClientState.isLocalParalyzed()) {
 				return InteractionResult.FAIL;
@@ -536,6 +539,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			CombatModeState.tick();
 			ClientSukunaAnimState.tick();
 			DomainClientState.tick();
+
 			while (toggleCombatKey.consumeClick()) {
 				if (!ClientCharacterState.hasCombatPowers()) {
 					CombatModeState.setCombatModeActive(false);

@@ -48,5 +48,21 @@
   "commands.jjkcraft.domain.started_sukuna": "Autel Démoniaque déclenché sans lanceur : vous êtes une victime (il inflige des dégâts, passez en créatif pour observer)",
   "spell.jjkcraft.sukuna_cleave": "Dissection (Cleave)",
   "spell.jjkcraft.sukuna_world_slash": "Tranchant Pourfendeur de Monde",
-  "hud.jjkcraft.cleave_no_target": "Cleave — Aucune cible en vue"
+  "hud.jjkcraft.cleave_no_target": "Cleave — Aucune cible en vue",
+  "gui.jjkcraft.tab.survival_inventory": "Survival Inventory",
+  "gui.jjkcraft.tab.skill_tree": "Skill Tree",
+  "gui.jjkcraft.skill_tree.title": "Skill Tree",
+  "gui.jjkcraft.skill_tree.tab.occult_energy": "Occult Energy",
+  "gui.jjkcraft.skill_tree.tab.body": "Body",
+  "gui.jjkcraft.skill_tree.tab.innate_technique": "Innate Technique",
+  "gui.jjkcraft.skill_tree.node.empty": "Empty",
+  "gui.jjkcraft.skill_tree.node.empty.desc.occult_energy": "Empty skill slot in Occult Energy. No spells are locked.",
+  "gui.jjkcraft.skill_tree.node.empty.desc.body": "Empty skill slot in Body. No spells are locked.",
+  "gui.jjkcraft.skill_tree.node.empty.desc.innate_technique": "Empty skill slot in Innate Technique. No spells are locked.",
+  "gui.jjkcraft.skill_tree.popup.ce_cost": "Cursed Energy Cost",
+  "gui.jjkcraft.skill_tree.popup.ce_value": "0 CE",
+  "gui.jjkcraft.skill_tree.popup.cooldown": "Cooldown",
+  "gui.jjkcraft.skill_tree.popup.cooldown_value": "0s",
+  "gui.jjkcraft.skill_tree.popup.unlock": "Unlock",
+  "gui.jjkcraft.skill_tree.popup.unlocked": "Unlocked"
 }
