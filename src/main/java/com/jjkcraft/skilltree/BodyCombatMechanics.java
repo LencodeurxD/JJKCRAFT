@@ -141,7 +141,7 @@ public final class BodyCombatMechanics {
 				refreshAttributes(player);
 				player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
 					SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0f, 0.85f);
-				player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§c§lDERNIER SOUFFLE — 30s avant la mort certaine !")));
+				player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§c§lLAST BREATH — 30s until certain death!")));
 				PlayerSkillTreeManager.syncToPlayer(player);
 				return false;
 			}
@@ -200,29 +200,31 @@ public final class BodyCombatMechanics {
 		ServerLevel level = player.level();
 		Vec3 look = player.getLookAngle().normalize();
 		Vec3 origin = player.getEyePosition();
-		double maxRange = Math.max(3.8, Math.min(6.0, player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE) + 0.6));
+		// Wide horizontal crescent right in front of the player (short forward reach, wide arc)
+		double forwardBase = 2.05;
+		double halfArcWidth = 2.45;
 		Vec3 rawRight = look.cross(new Vec3(0.0, 1.0, 0.0));
 		Vec3 right = rawRight.lengthSqr() > 1.0e-4 ? rawRight.normalize() : new Vec3(1.0, 0.0, 0.0);
 
 		Set<LivingEntity> hitTargets = new LinkedHashSet<>();
-		int steps = 5;
+		int steps = 7;
 		for (int i = 0; i < steps; i++) {
-			double t = i / (double) (steps - 1);
-			double dist = 1.2 + (maxRange - 1.2) * t;
-			double arcOffset = (i - 2) * 0.14;
-			Vec3 stepPos = origin.add(look.scale(dist)).add(right.scale(arcOffset)).add(0.0, -0.22, 0.0);
+			double u = (i / (double) (steps - 1)) * 2.0 - 1.0; // -1.0 (left) -> +1.0 (right)
+			double dist = forwardBase - 0.55 * (u * u);
+			double lateral = u * halfArcWidth;
+			Vec3 stepPos = origin.add(look.scale(dist)).add(right.scale(lateral)).add(0.0, -0.22, 0.0);
 
-			level.sendParticles(ParticleTypes.CLOUD, stepPos.x, stepPos.y, stepPos.z, 1, 0.04, 0.04, 0.04, 0.015);
+			level.sendParticles(ParticleTypes.CLOUD, stepPos.x, stepPos.y, stepPos.z, 1, 0.04, 0.04, 0.04, 0.012);
 			if (i == 3) {
 				level.sendParticles(ParticleTypes.SWEEP_ATTACK, stepPos.x, stepPos.y, stepPos.z, 1, 0.05, 0.05, 0.05, 0.0);
 			}
 
-			AABB segBox = new AABB(stepPos, stepPos).inflate(1.15);
+			AABB segBox = new AABB(stepPos, stepPos).inflate(0.85, 1.0, 0.85);
 			hitTargets.addAll(level.getEntitiesOfClass(LivingEntity.class, segBox,
 				e -> e != player && e.isAlive() && !e.isAlliedTo(player)));
 		}
 
-		Vec3 soundPos = origin.add(look.scale(maxRange * 0.5));
+		Vec3 soundPos = origin.add(look.scale(1.6));
 		level.playSound(null, soundPos.x, soundPos.y, soundPos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.8f, 1.2f);
 
 		float punchDmg = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
@@ -350,7 +352,7 @@ public final class BodyCombatMechanics {
 				} else {
 					LAST_HOPE_TICKS.put(id, lh - 1);
 					if (lh % 20 == 0) {
-						player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§cDernier Souffle : " + (lh / 20) + "s")));
+						player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§cLast Breath: " + (lh / 20) + "s")));
 					}
 				}
 			}
@@ -409,7 +411,7 @@ public final class BodyCombatMechanics {
 		applyModifier(player.getAttribute(Attributes.SAFE_FALL_DISTANCE), MOD_SAFE_FALL, safeFall, AttributeModifier.Operation.ADD_VALUE);
 
 		// Sorcerer Combat : +1.5 portée de poing
-		double reach = has(player, ID_SORCERER_COMBAT) ? 1.5 : 0.0;
+		double reach = 0.0;
 		applyModifier(player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE), MOD_REACH, reach, AttributeModifier.Operation.ADD_VALUE);
 
 		// Adrénaline (+35% dégâts max après 2 min)

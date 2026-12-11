@@ -99,10 +99,10 @@ public final class OccultEnergyMechanics {
 		UUID id = player.getUUID();
 		if (!PlayerSkillTreeManager.hasSkill(player, CAT, ID_CONTROL_1)) return;
 		if (CONTROL_ACTIVE.remove(id)) {
-			player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§7Maîtrise du Flux désactivée")));
+			player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§7Flow Mastery disabled")));
 		} else if (getCurrentCe(id) > 1.0) {
 			CONTROL_ACTIVE.add(id);
-			player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§bMaîtrise du Flux activée")));
+			player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§bFlow Mastery enabled")));
 		}
 		refreshAttributes(player);
 		PlayerSkillTreeManager.syncToPlayer(player);
@@ -112,10 +112,10 @@ public final class OccultEnergyMechanics {
 		UUID id = player.getUUID();
 		if (!PlayerSkillTreeManager.hasSkill(player, CAT, ID_SIMPLE_DOMAIN)) return;
 		if (SIMPLE_DOMAIN_ANCHOR.remove(id) != null) {
-			player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§7Territoire Simple dissipé")));
+			player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§7Simple Domain dispelled")));
 		} else if (getCurrentCe(id) >= 5.0) {
 			SIMPLE_DOMAIN_ANCHOR.put(id, player.position());
-			player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§bTerritoire Simple déployé (3×3×3)")));
+			player.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§bSimple Domain deployed (3x3x3)")));
 			player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
 				SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.8f, 1.4f);
 		}
@@ -139,7 +139,7 @@ public final class OccultEnergyMechanics {
 			level.sendParticles(ParticleTypes.CRIMSON_SPORE, target.getX(), target.getY() + 1.0, target.getZ(), 24, 0.4, 0.5, 0.4, 0.15);
 			level.sendParticles(ParticleTypes.ELECTRIC_SPARK, target.getX(), target.getY() + 1.0, target.getZ(), 20, 0.45, 0.45, 0.45, 0.25);
 			level.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 1.2f, 0.7f);
-			attacker.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§4§lRAYON NOIR ! (×3)")));
+			attacker.connection.send(new ClientboundSetActionBarTextPacket(Component.literal("§4§lBLACK FLASH! (x3)")));
 			CURRENT_CE.put(id, Math.min(getMaxCe(id), getCurrentCe(id) + 15.0));
 			return baseDamage * 3.0f;
 		}
