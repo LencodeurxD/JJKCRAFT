@@ -32,9 +32,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Écran Skill Tree JJKCRAFT — Bordures en pierre taillée authentiques,
- * textures PNG 16x16 rendues à l'échelle 1:1 (sans débordement UV),
- * popup latéral sans chevauchement d'icônes et description complète sans coupure.
+ * Écran Skill Tree JJKCRAFT amélioré (Minecraft 26.3 / Fabric) :
+ * - Arbre auto-ajusté dans le cadre compact sans besoin de glisser
+ * - Fond en briques de pierre des abîmes Minecraft authentique
+ * - Lignes orthogonales animées + contournement propre pour Onde Massique
+ * - Infobulles Advancements violettes (#100010 / #5000FF) et coins dorés sur les ultimes
  */
 public final class JjkSkillTreeScreen extends Screen {
 	private static final Identifier CHEST_ICON = JjkcraftMod.id("textures/gui/tab_survival_chest.png");
@@ -53,14 +55,14 @@ public final class JjkSkillTreeScreen extends Screen {
 	private static final int TOP_TAB_HEIGHT_INACTIVE = 28;
 	private static final int TOP_TAB_HEIGHT_ACTIVE = 33;
 	private static final int INVENTORY_TAB_WIDTH = 28;
-	private static final int NODE_SIZE = 24;
+	private static final int NODE_SIZE = 22;
 
-	private static final double MIN_SCROLL_X = -520.0;
-	private static final double MAX_SCROLL_X = 520.0;
-	private static final double MIN_SCROLL_Y = -420.0;
-	private static final double MAX_SCROLL_Y = 420.0;
-	private static final double MIN_ZOOM = 0.50;
-	private static final double MAX_ZOOM = 2.00;
+	private static final double MIN_SCROLL_X = -320.0;
+	private static final double MAX_SCROLL_X = 320.0;
+	private static final double MIN_SCROLL_Y = -260.0;
+	private static final double MAX_SCROLL_Y = 260.0;
+	private static final double MIN_ZOOM = 0.75;
+	private static final double MAX_ZOOM = 1.75;
 	private static final double ZOOM_STEP = 0.15;
 
 	private SkillTreeTab activeTab;
@@ -120,12 +122,25 @@ public final class JjkSkillTreeScreen extends Screen {
 	private double gridCenterX() { return gridX() + gridWidth() / 2.0; }
 	private double gridCenterY() { return gridY() + gridHeight() / 2.0; }
 
+	/**
+	 * Auto-adapte l'échelle pour que tout l'arbre tienne dans le cadre sans défilement horizontal.
+	 */
 	private double worldScaleForActiveTab() {
-		return switch (activeCategoryId()) {
-			case "body" -> 0.25;
-			case "occult_energy" -> 0.28;
-			default -> 0.44;
-		};
+		List<SkillTreeDefinition.SkillNodeDef> nodes = SkillTreeDefinition.nodesFor(activeCategoryId());
+		if (nodes.isEmpty()) return 0.50;
+		int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
+		int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+		for (SkillTreeDefinition.SkillNodeDef n : nodes) {
+			minX = Math.min(minX, n.gridX());
+			maxX = Math.max(maxX, n.gridX());
+			minY = Math.min(minY, n.gridY());
+			maxY = Math.max(maxY, n.gridY());
+		}
+		double spanX = Math.max(12.0, (maxX - minX) * 16.0);
+		double spanY = Math.max(12.0, (maxY - minY) * 16.0);
+		double usableW = Math.max(120.0, gridWidth() - NODE_SIZE * 2.2);
+		double usableH = Math.max(100.0, gridHeight() - NODE_SIZE * 2.4 - 16.0);
+		return Math.min(0.85, Math.min(usableW / spanX, usableH / spanY));
 	}
 
 	private int nodeScreenX(SkillTreeDefinition.SkillNodeDef node) {
@@ -145,15 +160,11 @@ public final class JjkSkillTreeScreen extends Screen {
 		Component titleComp = Component.translatableWithFallback(node.titleKey(), node.defaultTitle());
 		List<FormattedCharSequence> titleLines = font.split(titleComp, pw - 52);
 		int headerH = Math.max(28, titleLines.size() * 10 + 12);
-
 		Component descComp = Component.translatableWithFallback(node.descriptionKey(), node.defaultDescription());
 		List<FormattedCharSequence> descLines = font.split(descComp, pw - 22);
-
 		boolean unlocked = ClientSkillTreeState.hasSkill(catId, node.id());
 		String hint = this.popupErrorMessage != null ? this.popupErrorMessage : (unlocked ? "" : missingRequirementHint(catId, node));
 		int hintH = hint.isEmpty() ? 0 : 12;
-
-		// Top rim (8) + header + gap (6) + 2 stat rows (44) + gap (6) + desc + hint + button (28) + bottom rim (8)
 		int needed = 12 + headerH + 6 + 44 + 6 + descLines.size() * 10 + hintH + 30;
 		return Math.max(166, Math.min(this.height - 16, needed));
 	}
@@ -181,7 +192,7 @@ public final class JjkSkillTreeScreen extends Screen {
 			minY = Math.min(minY, wy); maxY = Math.max(maxY, wy);
 		}
 		this.scrollX = -((minX + maxX) / 2.0);
-		this.scrollY = -((minY + maxY) / 2.0) + 4.0;
+		this.scrollY = -((minY + maxY) / 2.0) + 6.0;
 		this.zoom = 1.0;
 	}
 
@@ -196,13 +207,11 @@ public final class JjkSkillTreeScreen extends Screen {
 		if (this.selectedNode == null && !initialNodes.isEmpty()) {
 			this.selectedNode = pickDefaultSelectedNode(activeCategoryId(), initialNodes);
 		}
-
 		Minecraft mc = Minecraft.getInstance();
 		this.addRenderableWidget(new TopChestTabWidget(
 			Component.translatableWithFallback("gui.jjkcraft.tab.survival_inventory", "Inventory"),
 			() -> { if (mc.player != null) mc.gui.setScreen(new InventoryScreen(mc.player)); }
 		));
-
 		List<SkillTreeTab> tabs = SkillTreeTab.visibleTabs();
 		int xCursor = INVENTORY_TAB_WIDTH + 3;
 		for (SkillTreeTab tab : tabs) {
@@ -226,11 +235,9 @@ public final class JjkSkillTreeScreen extends Screen {
 		int py = panelY();
 		int pw = panelWidth();
 		int ph = panelHeight();
-
 		drawStoneMasonryPanel(graphics, px, py, pw, ph, PANEL_RIM);
 
 		int gx = gridX(), gy = gridY(), gw = gridWidth(), gh = gridHeight();
-		// Bordure intérieure enfoncée autour de la grille
 		graphics.fill(gx - 2, gy - 2, gx + gw + 2, gy + gh + 2, 0xFF0A0C12);
 		graphics.fill(gx - 1, gy - 1, gx + gw + 1, gy + gh + 1, 0xFF3E4658);
 		graphics.fill(gx, gy, gx + gw, gy + gh, 0xFF0D1017);
@@ -244,18 +251,13 @@ public final class JjkSkillTreeScreen extends Screen {
 		graphics.pose().scale(z, z);
 		graphics.pose().translate(-cx, -cy);
 
-		int worldLeft = (int) Math.floor(cx + (gx - cx) / this.zoom) - 18;
-		int worldRight = (int) Math.ceil(cx + (gx + gw - cx) / this.zoom) + 18;
-		int worldTop = (int) Math.floor(cy + (gy - cy) / this.zoom) - 18;
-		int worldBottom = (int) Math.ceil(cy + (gy + gh - cy) / this.zoom) + 18;
+		int worldLeft = (int) Math.floor(cx + (gx - cx) / this.zoom) - 24;
+		int worldRight = (int) Math.ceil(cx + (gx + gw - cx) / this.zoom) + 24;
+		int worldTop = (int) Math.floor(cy + (gy - cy) / this.zoom) - 24;
+		int worldBottom = (int) Math.ceil(cy + (gy + gh - cy) / this.zoom) + 24;
 		int anchorX = (int) Math.round(cx + this.scrollX);
 		int anchorY = (int) Math.round(cy + this.scrollY);
-		for (int x = worldLeft + Math.floorMod(anchorX - worldLeft, 16); x <= worldRight; x += 16) {
-			graphics.fill(x, worldTop, x + 1, worldBottom, 0xFF151923);
-		}
-		for (int y = worldTop + Math.floorMod(anchorY - worldTop, 16); y <= worldBottom; y += 16) {
-			graphics.fill(worldLeft, y, worldRight, y + 1, 0xFF151923);
-		}
+		drawDeepslateBricksBackground(graphics, worldLeft, worldTop, worldRight, worldBottom, anchorX, anchorY);
 
 		String catId = activeCategoryId();
 		List<SkillTreeDefinition.SkillNodeDef> nodes = SkillTreeDefinition.nodesFor(catId);
@@ -269,7 +271,8 @@ public final class JjkSkillTreeScreen extends Screen {
 			: ((this.selectedNode != null && !ClientSkillTreeState.hasSkill(catId, this.selectedNode.id())) ? this.selectedNode : null);
 		Set<String> ancestorPath = (pathTarget != null) ? collectAncestors(catId, pathTarget.id()) : Set.of();
 
-		// Connecteurs orthogonaux avec contour noir + surlignage bleu du chemin
+		long animTick = System.currentTimeMillis() / 90L;
+
 		for (SkillTreeDefinition.SkillNodeDef child : nodes) {
 			int x2 = nodeScreenX(child) + NODE_SIZE / 2;
 			int y2 = nodeScreenY(child) + NODE_SIZE / 2;
@@ -284,10 +287,13 @@ public final class JjkSkillTreeScreen extends Screen {
 				boolean isPathEdge = pathTarget != null
 					&& (child.id().equals(pathTarget.id()) || ancestorPath.contains(child.id()))
 					&& (ancestorPath.contains(parentId) || ClientSkillTreeState.hasSkill(catId, parentId));
+				SkillTreeDefinition.BranchDef br = SkillTreeDefinition.getBranch(catId, child.branchId());
+				int branchColor = br != null ? br.accentArgb() : 0xFFEAB326;
 				int lineColor = bothUnlocked
-					? 0xFFEAB326
-					: (isPathEdge ? 0xFF38BDF8 : (readyEdge ? 0xFFF1F5F9 : 0xFF525866));
-				drawOutlinedSteppedLine(graphics, x1, y1, x2, y2, lineColor);
+					? branchColor
+					: (isPathEdge ? 0xFF38BDF8 : (readyEdge ? 0xFFE2E8F0 : 0xFF3B4354));
+				boolean underRoute = "body".equals(catId) && "nouveau_sort_12".equals(child.id()) && "nouveau_sort_11".equals(parentId);
+				drawOutlinedSteppedLine(graphics, x1, y1, x2, y2, lineColor, underRoute, bothUnlocked || isPathEdge, animTick);
 			}
 		}
 
@@ -303,37 +309,39 @@ public final class JjkSkillTreeScreen extends Screen {
 			boolean signature = isSignatureNode(node);
 			SkillTreeDefinition.BranchDef br = SkillTreeDefinition.getBranch(catId, node.branchId());
 			int branchAccent = br != null ? br.accentArgb() : this.activeTab.accentArgb();
-
 			drawStyledNode(graphics, nx, ny, NODE_SIZE, selected, unlocked, unlockable, onPath, signature, branchAccent, iconTextureFor(node));
-
-			// N'affiche un titre sur la grille que pour les techniques ultimes sans jamais tronquer avec ".."
-			if (signature && this.zoom >= 0.85) {
-				String title = Component.translatableWithFallback(node.titleKey(), node.defaultTitle()).getString();
-				int lw = mc.font.width(title);
-				int lx = nx + (NODE_SIZE - lw) / 2;
-				int ly = ny + NODE_SIZE + 3;
-				graphics.fill(lx - 3, ly - 1, lx + lw + 3, ly + 10, 0xCC0A0D14);
-				graphics.text(mc.font, title, lx, ly, unlocked ? 0xFFE9D5FF : 0xFFE2E8F0, true);
-			}
 		}
 
 		graphics.pose().popMatrix();
 		graphics.disableScissor();
 
-		// Barre d'en-tête compacte dans la grille
-		String prog = "Unlocked: " + unlockedCount + "/" + nodes.size();
+		String prog = unlockedCount + "/" + nodes.size();
 		int progW = mc.font.width(prog) + 10;
 		graphics.fill(gx + 4, gy + 3, gx + 4 + progW, gy + 15, 0xCC090B10);
-		graphics.text(mc.font, prog, gx + 9, gy + 5, 0xFFCBD5E1, true);
+		graphics.text(mc.font, prog, gx + 9, gy + 5, 0xFFFDE047, true);
 		drawGridTopButtons(graphics, mouseX, mouseY);
-
-		// Cartouche PC / CE soignée sous le panneau
 		drawFooterStatusBadge(graphics, mc.font, px, py + ph + 3);
+	}
+
+	private void drawDeepslateBricksBackground(GuiGraphicsExtractor g, int left, int top, int right, int bottom, int anchorX, int anchorY) {
+		int tile = 16;
+		int startX = left + Math.floorMod(anchorX - left, tile) - tile;
+		int startY = top + Math.floorMod(anchorY - top, tile) - tile;
+		for (int y = startY; y < bottom; y += tile) {
+			int row = Math.floorDiv(y - anchorY, tile);
+			int offset = (row & 1) == 0 ? 0 : (tile / 2);
+			for (int x = startX - offset; x < right; x += tile) {
+				g.fill(x, y, x + tile - 1, y + tile - 1, 0xFF131823);
+				g.fill(x, y, x + tile - 1, y + 1, 0xFF1A2130);
+				g.fill(x + tile - 1, y, x + tile, y + tile, 0xFF0A0D13);
+				g.fill(x, y + tile - 1, x + tile, y + tile, 0xFF0A0D13);
+			}
+		}
 	}
 
 	private void drawFooterStatusBadge(GuiGraphicsExtractor g, Font font, int x, int y) {
 		boolean showCe = ClientSkillTreeState.getMaxCe() > 0;
-		String pcStr = ClientSkillTreeState.getSkillPoints() + " SP";
+		String pcStr = ClientSkillTreeState.getSkillPoints() + " PC";
 		String ceStr = showCe ? ((int) ClientSkillTreeState.getCurrentCe() + "/" + (int) ClientSkillTreeState.getMaxCe() + " CE") : "";
 		int w = 6 + 14 + 4 + font.width(pcStr) + (showCe ? (10 + 16 + 4 + font.width(ceStr)) : 0) + 6;
 		int h = 18;
@@ -360,7 +368,6 @@ public final class JjkSkillTreeScreen extends Screen {
 		int gx = gridX(), gy = gridY(), gw = gridWidth();
 		int right = gx + gw - 4;
 		int by = gy + 3;
-
 		int plusW = 12, pctW = 28, minusW = 12, nextW = nextBtnWidth(mc.font);
 		int plusX = right - plusW;
 		int pctX = plusX - 2 - pctW;
@@ -374,7 +381,6 @@ public final class JjkSkillTreeScreen extends Screen {
 		int tw = mc.font.width("Next");
 		int tx = nextX + (nextW - tw - 7) / 2;
 		g.text(mc.font, "Next", tx, by + 2, 0xFFFACC15, true);
-		// Petit chevron pixel art propre (pas de "->")
 		int ax = tx + tw + 3;
 		int ay = by + 3;
 		g.fill(ax, ay, ax + 1, ay + 5, 0xFFFACC15);
@@ -459,17 +465,47 @@ public final class JjkSkillTreeScreen extends Screen {
 		out.add(node);
 	}
 
-	private void drawOutlinedSteppedLine(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int color) {
+	private void drawOutlinedSteppedLine(
+		GuiGraphicsExtractor g,
+		int x1, int y1,
+		int x2, int y2,
+		int color,
+		boolean underRoute,
+		boolean pulse,
+		long animTick
+	) {
+		if (underRoute) {
+			int dropY = y1 + 14;
+			int channelX = x1 - 16;
+			int underY = Math.max(y1, y2) + 16;
+			drawSegment(g, x1, y1, x1, dropY, 1, 0xFF07090E);
+			drawSegment(g, x1, dropY, channelX, dropY, 1, 0xFF07090E);
+			drawSegment(g, channelX, dropY, channelX, underY, 1, 0xFF07090E);
+			drawSegment(g, channelX, underY, x2, underY, 1, 0xFF07090E);
+			drawSegment(g, x2, underY, x2, y2, 1, 0xFF07090E);
+			drawSegment(g, x1, y1, x1, dropY, 0, color);
+			drawSegment(g, x1, dropY, channelX, dropY, 0, color);
+			drawSegment(g, channelX, dropY, channelX, underY, 0, color);
+			drawSegment(g, channelX, underY, x2, underY, 0, color);
+			drawSegment(g, x2, underY, x2, y2, 0, color);
+			return;
+		}
 		int midY = (y1 + y2) / 2;
-		fillThickLine(g, x1, y1, x1, midY, 1, 0xFF07090E);
-		fillThickLine(g, x1, midY, x2, midY, 1, 0xFF07090E);
-		fillThickLine(g, x2, midY, x2, y2, 1, 0xFF07090E);
-		fillThickLine(g, x1, y1, x1, midY, 0, color);
-		fillThickLine(g, x1, midY, x2, midY, 0, color);
-		fillThickLine(g, x2, midY, x2, y2, 0, color);
+		drawSegment(g, x1, y1, x1, midY, 1, 0xFF07090E);
+		drawSegment(g, x1, midY, x2, midY, 1, 0xFF07090E);
+		drawSegment(g, x2, midY, x2, y2, 1, 0xFF07090E);
+		drawSegment(g, x1, y1, x1, midY, 0, color);
+		drawSegment(g, x1, midY, x2, midY, 0, color);
+		drawSegment(g, x2, midY, x2, y2, 0, color);
+		if (pulse) {
+			int t = (int) (animTick % 16L);
+			int py = y1 + ((y2 - y1) * t) / 16;
+			int px = py < midY ? x1 : x2;
+			g.fill(px - 1, py - 1, px + 2, py + 2, 0xFFFFFFFF);
+		}
 	}
 
-	private void fillThickLine(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int pad, int color) {
+	private void drawSegment(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int pad, int color) {
 		int minX = Math.min(x1, x2) - pad;
 		int maxX = Math.max(x1, x2) + 1 + pad;
 		int minY = Math.min(y1, y2) - pad;
@@ -479,44 +515,34 @@ public final class JjkSkillTreeScreen extends Screen {
 
 	private void drawStyledNode(
 		GuiGraphicsExtractor g,
-		int x,
-		int y,
-		int size,
-		boolean selected,
-		boolean unlocked,
-		boolean unlockable,
-		boolean onPath,
-		boolean signature,
-		int branchAccent,
-		Identifier iconTex
+		int x, int y, int size,
+		boolean selected, boolean unlocked, boolean unlockable, boolean onPath, boolean signature,
+		int branchAccent, Identifier iconTex
 	) {
 		if (selected) {
-			g.fill(x - 2, y - 2, x + size + 2, y + size + 2, 0xFFFEF08A);
-		} else if (signature && unlocked) {
-			g.fill(x - 2, y - 2, x + size + 2, y + size + 2, (branchAccent & 0x00FFFFFF) | 0x66000000);
+			g.fill(x - 2, y - 2, x + size + 2, y + size + 2, 0xFFFACC15);
 		}
 		g.fill(x - 1, y - 1, x + size + 1, y + size + 1, 0xFF080A0F);
 
-		int hi = (signature && unlocked) ? 0xFFFAE8FF : (unlocked ? 0xFFFEF08A : (unlockable ? 0xFFF1F5F9 : (onPath ? 0xFFBAE6FD : 0xFF636B80)));
-		int mid = (signature && unlocked) ? 0xFFE879F9 : (unlocked ? 0xFFEAB308 : (unlockable ? 0xFFCBD5E1 : (onPath ? 0xFF38BDF8 : 0xFF474F60)));
-		int sh = (signature && unlocked) ? 0xFF7E22CE : (unlocked ? 0xFF92660D : (unlockable ? 0xFF475569 : (onPath ? 0xFF0369A1 : 0xFF252A35)));
+		int border = selected ? 0xFFFACC15 : (unlocked ? (signature ? 0xFFF59E0B : branchAccent) : (unlockable ? 0xFFE2E8F0 : (onPath ? 0xFF38BDF8 : 0xFF374151)));
+		int bg = unlocked ? (signature ? 0xFF2B1F0F : 0xFF132820) : (unlockable ? 0xFF2B3242 : 0xFF141822);
+		g.fill(x, y, x + size, y + size, border);
+		g.fill(x + 2, y + 2, x + size - 2, y + size - 2, bg);
 
-		g.fill(x, y, x + size, y + size, mid);
-		g.fill(x, y, x + size, y + 1, hi);
-		g.fill(x, y, x + 1, y + size, hi);
-		g.fill(x, y + size - 1, x + size, y + size, sh);
-		g.fill(x + size - 1, y, x + size, y + size, sh);
-		g.fill(x + 2, y + 2, x + size - 2, y + size - 2, unlocked ? 0xFF151923 : 0xFF11141C);
+		if (signature) {
+			g.fill(x - 2, y - 2, x + 2, y + 2, 0xFFFACC15);
+			g.fill(x + size - 2, y - 2, x + size + 2, y + 2, 0xFFFACC15);
+			g.fill(x - 2, y + size - 2, x + 2, y + size + 2, 0xFFFACC15);
+			g.fill(x + size - 2, y + size - 2, x + size + 2, y + size + 2, 0xFFFACC15);
+		}
 
-		// Strict 1:1 (16x16 sur 16x16) sans débordement UV
 		int ix = x + (size - 16) / 2;
 		int iy = y + (size - 16) / 2;
 		g.blit(RenderPipelines.GUI_TEXTURED, iconTex, ix, iy, 0f, 0f, 16, 16, 16, 16);
 
 		if (!unlocked && !unlockable) {
 			g.fill(x + 2, y + 2, x + size - 2, y + size - 2, 0x7A0E1118);
-			// Cadenas natif 9x9 sans rognage
-			g.blit(RenderPipelines.GUI_TEXTURED, LOCK_SMALL_ICON, x + size - 9, y + size - 9, 0f, 0f, 9, 9, 9, 9);
+			g.blit(RenderPipelines.GUI_TEXTURED, LOCK_SMALL_ICON, x - 1, y - 1, 0f, 0f, 9, 9, 9, 9);
 		}
 	}
 
@@ -527,7 +553,6 @@ public final class JjkSkillTreeScreen extends Screen {
 		int ph = computePopupHeight(mc.font, node, catId);
 		int px = popupX();
 		int py = popupY(ph);
-
 		boolean unlocked = ClientSkillTreeState.hasSkill(catId, node.id());
 		boolean unlockable = canUnlock(catId, node);
 		List<SkillTreeDefinition.SkillNodeDef> chain = (!unlocked && !unlockable) ? computeChainPlan(catId, node) : List.of();
@@ -539,14 +564,11 @@ public final class JjkSkillTreeScreen extends Screen {
 		SkillTreeDefinition.BranchDef br = SkillTreeDefinition.getBranch(catId, node.branchId());
 		int branchAccent = br != null ? br.accentArgb() : this.activeTab.accentArgb();
 
-		// Ombre portée et cadre pierre taillée du popup
 		g.fill(px + 3, py + 3, px + pw + 4, py + ph + 4, 0x99000000);
 		drawStoneMasonryPanel(g, px, py, pw, ph, POPUP_RIM);
 		g.fill(px + POPUP_RIM, py + POPUP_RIM, px + pw - POPUP_RIM, py + ph - POPUP_RIM, 0xFF232834);
 
-		// En-tête icône + titre complet sur 1-2 lignes sans coupure
-		drawStyledNode(g, px + 10, py + 10, 24, false, true, true, false, isSignatureNode(node), branchAccent, iconTextureFor(node));
-
+		drawStyledNode(g, px + 10, py + 10, 22, false, true, true, false, isSignatureNode(node), branchAccent, iconTextureFor(node));
 		Component titleComp = Component.translatableWithFallback(node.titleKey(), node.defaultTitle());
 		List<FormattedCharSequence> titleLines = mc.font.split(titleComp, pw - 52);
 		int ty = py + 10;
@@ -555,7 +577,7 @@ public final class JjkSkillTreeScreen extends Screen {
 		}
 		int branchY = ty + titleLines.size() * 10 + 1;
 		String branchName = br != null ? Component.translatableWithFallback(br.titleKey(), br.defaultTitle()).getString() : node.branchId();
-		g.text(mc.font, fitTextToWidth(mc.font, branchName, pw - 50), px + 39, branchY, 0xFF94A3B8, false);
+		g.text(mc.font, fitTextToWidth(mc.font, branchName, pw - 50), px + 39, branchY, branchAccent, false);
 
 		int closeX = px + pw - 18, closeY = py + 9;
 		boolean hoverClose = mouseX >= closeX && mouseX < closeX + 10 && mouseY >= closeY && mouseY < closeY + 10;
@@ -563,17 +585,9 @@ public final class JjkSkillTreeScreen extends Screen {
 		g.text(mc.font, Component.literal("x"), closeX + 3, closeY + 1, 0xFFE2E8F0, false);
 
 		int statsY = Math.max(py + 40, branchY + 12);
-		// Ligne coût adaptée (Gratuit / Points de Compétence / Énergie Occulte)
-		boolean isCe = "CE".equalsIgnoreCase(node.costUnit());
-		if (isCe) {
-			g.blit(RenderPipelines.GUI_TEXTURED, CURSED_ENERGY_ICON, px + 10, statsY + 1, 0f, 0f, 16, 16, 16, 16);
-		} else {
-			g.blit(RenderPipelines.GUI_TEXTURED, PC_BADGE_ICON, px + 11, statsY + 2, 0f, 0f, 14, 14, 14, 14);
-		}
-		String costLabel = node.cost() == 0
-			? "Unlock Cost"
-			: (isCe ? "Cursed Energy Cost" : "Skill Points Cost");
-		String costVal = node.cost() == 0 ? "Free (Starter)" : (node.cost() + " " + node.costUnit());
+		g.blit(RenderPipelines.GUI_TEXTURED, PC_BADGE_ICON, px + 11, statsY + 2, 0f, 0f, 14, 14, 14, 14);
+		String costLabel = node.cost() == 0 ? "Unlock Cost" : "Skill Points Cost";
+		String costVal = node.cost() == 0 ? "Free (Starter)" : (node.cost() + " SP");
 		g.text(mc.font, costLabel, px + 30, statsY, 0xFFCBD5E1, true);
 		g.text(mc.font, costVal, px + 30, statsY + 10, node.cost() == 0 ? 0xFF6EE7B7 : 0xFFFDE047, true);
 
@@ -582,10 +596,8 @@ public final class JjkSkillTreeScreen extends Screen {
 		g.text(mc.font, "Cooldown", px + 30, cdY, 0xFFCBD5E1, true);
 		g.text(mc.font, node.cooldownSeconds() + "s", px + 30, cdY + 10, 0xFFF1F5F9, true);
 
-		// Séparateur discret avant la description
 		int descY = cdY + 24;
 		g.fill(px + 10, descY - 4, px + pw - 10, descY - 3, 0xFF343B4B);
-
 		Component descComp = Component.translatableWithFallback(node.descriptionKey(), node.defaultDescription());
 		List<FormattedCharSequence> lines = mc.font.split(descComp, pw - 22);
 		for (int i = 0; i < lines.size(); i++) {
@@ -601,7 +613,6 @@ public final class JjkSkillTreeScreen extends Screen {
 
 		int btnX = px + 10, btnY = py + ph - 28, btnW = pw - 20, btnH = 20;
 		boolean hoverBtn = mouseX >= btnX && mouseX < btnX + btnW && mouseY >= btnY && mouseY < btnY + btnH;
-
 		if (showChain) {
 			int border = chainAffordable ? (hoverBtn ? 0xFF7DD3FC : 0xFF38BDF8) : 0xFF475569;
 			int fill = chainAffordable ? (hoverBtn ? 0xFF1E3148 : 0xFF152232) : 0xFF191C24;
@@ -626,6 +637,9 @@ public final class JjkSkillTreeScreen extends Screen {
 		}
 	}
 
+	/**
+	 * Infobulle Minecraft Advancement authentique (#100010 fond + #5000FF contour violet).
+	 */
 	private void drawHoverTooltip(GuiGraphicsExtractor g, int mouseX, int mouseY, SkillTreeDefinition.SkillNodeDef node) {
 		Minecraft mc = Minecraft.getInstance();
 		String catId = activeCategoryId();
@@ -634,18 +648,18 @@ public final class JjkSkillTreeScreen extends Screen {
 		SkillTreeDefinition.BranchDef br = SkillTreeDefinition.getBranch(catId, node.branchId());
 		String branchTitle = br != null ? Component.translatableWithFallback(br.titleKey(), br.defaultTitle()).getString() : node.branchId();
 		String title = Component.translatableWithFallback(node.titleKey(), node.defaultTitle()).getString();
-		String costPart = node.cost() == 0 ? "Free" : (node.cost() + " " + node.costUnit());
+		String costPart = node.cost() == 0 ? "Free" : (node.cost() + " SP");
 		String meta = branchTitle + " · " + costPart
 			+ (unlocked ? " · Unlocked" : (unlockable ? " · Double-click to unlock" : " · Locked"));
-		int w = Math.max(mc.font.width(title), mc.font.width(meta)) + 12;
+		int w = Math.max(mc.font.width(title), mc.font.width(meta)) + 14;
 		int h = 28;
 		int tx = Math.max(6, Math.min(mouseX + 10, this.width - w - 6));
 		int ty = Math.max(6, mouseY - h - 6);
-		g.fill(tx - 1, ty - 1, tx + w + 1, ty + h + 1, 0xFF07090E);
-		g.fill(tx, ty, tx + w, ty + h, 0xEE141822);
-		g.fill(tx, ty, tx + w, ty + 1, 0xFF475064);
-		g.text(mc.font, title, tx + 6, ty + 4, 0xFFFFFFFF, true);
-		g.text(mc.font, meta, tx + 6, ty + 15, unlocked ? 0xFF6EE7B7 : (unlockable ? 0xFFFDE047 : 0xFFCBD5E1), false);
+		g.fill(tx - 2, ty - 2, tx + w + 2, ty + h + 2, 0xF0100010);
+		g.fill(tx - 1, ty - 1, tx + w + 1, ty + h + 1, 0xFF5000FF);
+		g.fill(tx, ty, tx + w, ty + h, 0xF0100010);
+		g.text(mc.font, title, tx + 6, ty + 4, 0xFFFDE047, true);
+		g.text(mc.font, meta, tx + 6, ty + 15, unlocked ? 0xFF6EE7B7 : (unlockable ? 0xFF7DD3FC : 0xFFCBD5E1), false);
 	}
 
 	private String fitTextToWidth(Font font, String text, int maxWidth) {
@@ -674,7 +688,7 @@ public final class JjkSkillTreeScreen extends Screen {
 			}
 		}
 		if (!missing.isEmpty()) return "Requires: " + String.join(", ", missing);
-		if (ClientSkillTreeState.getSkillPoints() < node.cost()) return "Need " + node.cost() + " " + node.costUnit();
+		if (ClientSkillTreeState.getSkillPoints() < node.cost()) return "Need " + node.cost() + " SP";
 		return "";
 	}
 
@@ -690,15 +704,9 @@ public final class JjkSkillTreeScreen extends Screen {
 		return null;
 	}
 
-	/**
-	 * Dessine une bordure en blocs de pierre taillée pixel-art avec joints décalés,
-	 * biseaux lumineux/ombrés et grain subtil de pierre Minecraft.
-	 */
 	private void drawStoneMasonryPanel(GuiGraphicsExtractor g, int x, int y, int w, int h, int rim) {
 		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF07090E);
 		g.fill(x, y, x + w, y + h, 0xFF1F242E);
-
-		// Blocs de pierre supérieurs et inférieurs
 		int[] widths = {24, 18, 26, 20};
 		int cx = x;
 		int idx = 0;
@@ -716,8 +724,6 @@ public final class JjkSkillTreeScreen extends Screen {
 			cx += bw;
 			idx++;
 		}
-
-		// Blocs de pierre latéraux gauche et droite
 		int[] heights = {22, 18, 24};
 		int cy = y + rim;
 		int vBottom = y + h - rim;
@@ -750,35 +756,20 @@ public final class JjkSkillTreeScreen extends Screen {
 		g.fill(bx + bw - 1, by, bx + bw, by + bh, 0xFF151922);
 		g.fill(bx + 1, by + bh - 2, bx + bw - 1, by + bh - 1, 0xFF232834);
 		g.fill(bx + bw - 2, by + 1, bx + bw - 1, by + bh - 1, 0xFF232834);
-		// Grain de pierre déterministe subtil
-		if (bw >= 7 && bh >= 6) {
-			int sx = bx + 2 + Math.floorMod(bx * 7 + by * 3, Math.max(1, bw - 5));
-			int sy = by + 2 + Math.floorMod(bx * 5 + by * 11, Math.max(1, bh - 4));
-			g.fill(sx, sy, sx + 2, sy + 1, 0xFF292E3B);
-			int lx = bx + 2 + Math.floorMod(bx * 13 + by * 5, Math.max(1, bw - 5));
-			int ly = by + 2 + Math.floorMod(bx * 3 + by * 7, Math.max(1, bh - 4));
-			g.fill(lx, ly, lx + 1, ly + 1, 0xFF424A5C);
-		}
 	}
 
 	private void drawStoneTabChrome(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean selected, boolean hovered, int accentArgb) {
 		int body = selected ? 0xFF333948 : (hovered ? 0xFF2F3544 : 0xFF252A36);
 		int hi = selected ? 0xFF5C667D : 0xFF475064;
 		int sh = 0xFF181C25;
-
 		g.fill(x + 1, y, x + w - 1, y + 1, 0xFF07090E);
 		g.fill(x, y + 1, x + 1, y + h, 0xFF07090E);
 		g.fill(x + w - 1, y + 1, x + w, y + h, 0xFF07090E);
-		// Fusion sans couture avec le haut du cadre en pierre sans empiéter sur la lèvre de grille
 		int bridgeBottom = y + h + (selected ? 4 : 0);
 		g.fill(x + 1, y + 1, x + w - 1, bridgeBottom, body);
 		g.fill(x + 1, y + 1, x + w - 1, y + 2, hi);
 		g.fill(x + 1, y + 2, x + 2, bridgeBottom, hi);
 		g.fill(x + w - 2, y + 2, x + w - 1, bridgeBottom, sh);
-		// Joint de pierre vertical au milieu du bord supérieur
-		if (w > 40) {
-			g.fill(x + w / 2, y + 1, x + w / 2 + 1, y + 4, 0xFF181C25);
-		}
 		if (selected) {
 			g.fill(x + 2, y + 1, x + w - 2, y + 2, accentArgb);
 		} else {
@@ -831,9 +822,6 @@ public final class JjkSkillTreeScreen extends Screen {
 		if (target != null) {
 			this.selectedNode = target;
 			this.popupErrorMessage = null;
-			double ws = worldScaleForActiveTab();
-			this.scrollX = -(target.gridX() * 16.0 * ws);
-			this.scrollY = -(target.gridY() * 16.0 * ws);
 		}
 	}
 
@@ -869,7 +857,6 @@ public final class JjkSkillTreeScreen extends Screen {
 			}
 			return true;
 		}
-
 		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && isInsideGrid(event.x(), event.y())) {
 			int right = gridX() + gridWidth() - 4;
 			int by = gridY() + 3;
@@ -897,9 +884,7 @@ public final class JjkSkillTreeScreen extends Screen {
 				}
 			}
 		}
-
 		if (super.mouseClicked(event, doubleClick)) return true;
-
 		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && isInsideGrid(event.x(), event.y())) {
 			this.setDragging(true);
 			this.draggingGrid = true;
@@ -971,13 +956,11 @@ public final class JjkSkillTreeScreen extends Screen {
 
 	private final class TopChestTabWidget extends AbstractWidget {
 		private final Runnable onActivate;
-
 		TopChestTabWidget(Component title, Runnable onActivate) {
 			super(panelX() + 6, panelY() - TOP_TAB_HEIGHT_INACTIVE + 2, INVENTORY_TAB_WIDTH, TOP_TAB_HEIGHT_INACTIVE, title);
 			this.onActivate = onActivate;
 			this.setTooltip(Tooltip.create(title));
 		}
-
 		@Override
 		protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 			this.setX(panelX() + 6);
@@ -985,13 +968,11 @@ public final class JjkSkillTreeScreen extends Screen {
 			drawStoneTabChrome(g, this.getX(), this.getY(), this.width, this.height, false, this.isHovered(), 0xFFD4A124);
 			g.blit(RenderPipelines.GUI_TEXTURED, CHEST_ICON, this.getX() + 6, this.getY() + 6, 0f, 0f, 16, 16, 16, 16);
 		}
-
 		@Override
 		public void onClick(MouseButtonEvent event, boolean doubleClick) {
 			super.onClick(event, doubleClick);
 			this.onActivate.run();
 		}
-
 		@Override
 		protected void updateWidgetNarration(NarrationElementOutput output) { this.defaultButtonNarrationText(output); }
 	}
@@ -999,14 +980,12 @@ public final class JjkSkillTreeScreen extends Screen {
 	private final class TopCategoryTabWidget extends AbstractWidget {
 		private final SkillTreeTab tab;
 		private final int relativeOffsetX;
-
 		TopCategoryTabWidget(SkillTreeTab tab, int relativeOffsetX, int width) {
 			super(panelX() + 6 + relativeOffsetX, panelY() - TOP_TAB_HEIGHT_INACTIVE + 2, width, TOP_TAB_HEIGHT_INACTIVE, tab.title());
 			this.tab = tab;
 			this.relativeOffsetX = relativeOffsetX;
 			this.setTooltip(Tooltip.create(tab.title()));
 		}
-
 		@Override
 		protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 			boolean selected = JjkSkillTreeScreen.this.activeTab == this.tab;
@@ -1015,18 +994,12 @@ public final class JjkSkillTreeScreen extends Screen {
 			this.setX(panelX() + 6 + this.relativeOffsetX);
 			this.setY(y);
 			this.setHeight(h);
-
 			int x = this.getX(), w = this.width;
 			drawStoneTabChrome(g, x, y, w, h, selected, this.isHovered(), this.tab.accentArgb());
-
 			int iconX = x + (w - 16) / 2;
 			int iconY = y + (selected ? 7 : 6);
-			if (this.tab.useWhiteIconTile()) {
-				g.fill(iconX - 1, iconY - 1, iconX + 17, iconY + 17, 0xFFF8FAFC);
-			}
 			g.blit(RenderPipelines.GUI_TEXTURED, this.tab.iconTexture(), iconX, iconY, 0f, 0f, 16, 16, 16, 16);
 		}
-
 		@Override
 		public void onClick(MouseButtonEvent event, boolean doubleClick) {
 			super.onClick(event, doubleClick);
@@ -1039,7 +1012,6 @@ public final class JjkSkillTreeScreen extends Screen {
 				JjkSkillTreeScreen.this.selectedNode = JjkSkillTreeScreen.this.pickDefaultSelectedNode(JjkSkillTreeScreen.this.activeCategoryId(), nodes);
 			}
 		}
-
 		@Override
 		protected void updateWidgetNarration(NarrationElementOutput output) { this.defaultButtonNarrationText(output); }
 	}

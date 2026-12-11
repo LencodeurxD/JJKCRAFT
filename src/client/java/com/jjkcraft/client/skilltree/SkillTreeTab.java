@@ -4,12 +4,12 @@ import com.jjkcraft.JjkcraftMod;
 import com.jjkcraft.client.character.ClientCharacterState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Compact top icon-only category tabs for the JJKCRAFT Skill Tree screen.
+ * Updated: uses crisp outlined 16x16 pixel-art icons without flat white backing boxes.
  */
 public enum SkillTreeTab {
 	OCCULT_ENERGY(
@@ -32,7 +32,7 @@ public enum SkillTreeTab {
 		JjkcraftMod.id("textures/gui/tab_body.png"),
 		0xFFF59E0B,
 		false,
-		true
+		false
 	),
 	INNATE_TECHNIQUE(
 		"innate_technique",
