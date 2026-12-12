@@ -38,11 +38,12 @@
   "hud.jjkcraft.sukuna_domain_active": "Domain: Crimson Shrine",
   "hud.jjkcraft.domain_conflict": "Another Domain is already deployed nearby",
   "hud.jjkcraft.cleave_no_target": "Vital Cleave — No target in sight",
-  "commands.jjkcraft.jjk.unknown": "Unknown power '%s'. Use infinity, slash, or empty.",
+  "commands.jjkcraft.jjk.unknown": "Unknown power '%s'. Use infinity, slash, 74, or empty.",
   "commands.jjkcraft.jjk.success.single": "Set %s power to %s",
   "commands.jjkcraft.jjk.success.multiple": "Set %s players power to %s",
   "commands.jjkcraft.domain.started": "Infinite Horizon triggered without a caster: you are a target",
   "commands.jjkcraft.domain.failed": "Could not trigger the domain (another domain is too close)",
   "commands.jjkcraft.domain.stopped": "Stopped %s test domain(s)",
-  "commands.jjkcraft.domain.started_sukuna": "Crimson Shrine triggered without a caster: you are a target"
+  "commands.jjkcraft.domain.started_sukuna": "Crimson Shrine triggered without a caster: you are a target",
+  "power.jjkcraft.74": "74"
 }

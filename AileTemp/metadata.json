@@ -1,0 +1,6 @@
+{
+  "name": "Eagle Wings — Modèle & Animations 3D",
+  "description": "Visualiseur 3D interactif du modèle d'ailes Eagle avec animations Idle, Déplacement et Vol aérien.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

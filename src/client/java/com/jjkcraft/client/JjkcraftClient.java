@@ -18,6 +18,7 @@ import com.jjkcraft.client.render.BlueOrbEntityRenderer;
 import com.jjkcraft.client.render.DomainExpansionEntityRenderer;
 import com.jjkcraft.client.render.DomainSlicedBlockClient;
 import com.jjkcraft.client.render.GashedBlockEntityRenderer;
+import com.jjkcraft.client.render.Character74GownRenderLayer;
 import com.jjkcraft.client.render.HandOrbRenderLayer;
 import com.jjkcraft.client.render.HollowPurpleEntityRenderer;
 import com.jjkcraft.client.render.JjkcraftDomainPipelines;
@@ -33,6 +34,7 @@ import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.CharacterStatePayload;
+import com.jjkcraft.network.EntityCharacterStatePayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.DomainBlockCutPayload;
 import com.jjkcraft.network.DomainStatePayload;
@@ -157,6 +159,7 @@ public class JjkcraftClient implements ClientModInitializer {
 						(LivingEntityRenderer<?, AvatarRenderState, PlayerModel>)
 						(LivingEntityRenderer<?, ?, ?>) avatarRenderer;
 					registrationHelper.register(new HandOrbRenderLayer(typedRenderer));
+					registrationHelper.register(new Character74GownRenderLayer(typedRenderer));
 				}
 			}
 		);
@@ -192,6 +195,13 @@ public class JjkcraftClient implements ClientModInitializer {
 				if (!ClientCharacterState.hasCombatPowers()) {
 					forceStopAllHolds();
 				}
+			})
+		);
+		ClientPlayNetworking.registerGlobalReceiver(
+			EntityCharacterStatePayload.TYPE,
+			(payload, context) -> context.client().execute(() -> {
+				JjkCharacter character = JjkCharacter.fromId(payload.characterId());
+				ClientCharacterState.setEntityCharacter(payload.entityId(), character != null ? character : JjkCharacter.EMPTY);
 			})
 		);
 

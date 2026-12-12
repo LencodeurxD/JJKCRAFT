@@ -38,11 +38,12 @@
   "hud.jjkcraft.sukuna_domain_active": "Territoire : Autel Écarlate",
   "hud.jjkcraft.domain_conflict": "Un autre Territoire est déjà déployé à proximité",
   "hud.jjkcraft.cleave_no_target": "Couperet — Aucune cible en vue",
-  "commands.jjkcraft.jjk.unknown": "Pouvoir inconnu « %s ». Utilisez infinity, slash ou empty.",
+  "commands.jjkcraft.jjk.unknown": "Pouvoir inconnu « %s ». Utilisez infinity, slash, 74 ou empty.",
   "commands.jjkcraft.jjk.success.single": "%s utilise maintenant le pouvoir %s",
   "commands.jjkcraft.jjk.success.multiple": "%s joueurs utilisent maintenant le pouvoir %s",
   "commands.jjkcraft.domain.started": "Horizon Infini déclenché sans lanceur : vous êtes une cible",
   "commands.jjkcraft.domain.failed": "Impossible de déclencher le territoire (un autre est trop proche)",
   "commands.jjkcraft.domain.stopped": "%s territoire(s) de test arrêté(s)",
-  "commands.jjkcraft.domain.started_sukuna": "Autel Écarlate déclenché sans lanceur : vous êtes une cible"
+  "commands.jjkcraft.domain.started_sukuna": "Autel Écarlate déclenché sans lanceur : vous êtes une cible",
+  "power.jjkcraft.74": "74"
 }

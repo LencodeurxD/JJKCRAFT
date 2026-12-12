@@ -9,6 +9,7 @@ import com.jjkcraft.entity.OrbSafety;
 import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.CharacterStatePayload;
+import com.jjkcraft.network.EntityCharacterStatePayload;
 import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.network.SukunaHoldPayload;
 import com.jjkcraft.network.SukunaSlashPayload;
@@ -115,6 +116,10 @@ public class JjkcraftMod implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(
 			CharacterStatePayload.TYPE,
 			CharacterStatePayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			EntityCharacterStatePayload.TYPE,
+			EntityCharacterStatePayload.CODEC
 		);
 		PayloadTypeRegistry.serverboundPlay().register(
 			SukunaSlashPayload.TYPE,
@@ -250,9 +255,11 @@ public class JjkcraftMod implements ModInitializer {
 			tickDashFallProtection(server);
 		});
 
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
-			PlayerCharacterManager.syncToPlayer(handler.getPlayer())
-		);
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			ServerPlayer joining = handler.getPlayer();
+			PlayerCharacterManager.syncToPlayer(joining);
+			PlayerCharacterManager.syncAllToPlayer(joining);
+		});
 
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
 			PlayerCharacterManager.syncToPlayer(newPlayer, !alive)
@@ -269,6 +276,7 @@ public class JjkcraftMod implements ModInitializer {
 			MalevolentShrineManager.stopForPlayer(player);
 			ChannelWatchdog.forget(playerId);
 			OrbSafety.discardOwnedBy(playerId);
+			PlayerCharacterManager.broadcastDisconnected(player);
 			PlayerCharacterManager.forget(playerId);
 			PLAYER_COOLDOWN_UNTIL.remove(playerId);
 			PLAYER_CURVE_SIGN.remove(playerId);
@@ -359,7 +367,7 @@ public class JjkcraftMod implements ModInitializer {
 					.then(
 						Commands.argument("power", StringArgumentType.word())
 							.suggests((context, builder) ->
-								SharedSuggestionProvider.suggest(List.of("infinity", "slash", "empty"), builder)
+								SharedSuggestionProvider.suggest(List.of("infinity", "slash", "74", "empty"), builder)
 							)
 							.executes(context -> setJjkCharacter(
 								context.getSource(),

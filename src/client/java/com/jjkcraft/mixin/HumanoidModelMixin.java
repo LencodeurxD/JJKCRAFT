@@ -63,6 +63,11 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 
 		float blend = duck.jjkcraft$getChannelBlend();
 		if (blend <= 0.02f) {
+			if (duck.jjkcraft$isCharacter74()) {
+				float still = 1.0f - Mth.clamp(duck.jjkcraft$getMoveSpeed74() * 4.0f, 0.0f, 0.85f);
+				this.rightArm.xRot = Mth.lerp(0.35f * still, this.rightArm.xRot, -0.34f);
+				this.rightArm.yRot = Mth.lerp(0.35f * still, this.rightArm.yRot, -0.18f);
+			}
 			return;
 		}
 		boolean redMode = duck.jjkcraft$isChannelRed();

@@ -2,6 +2,7 @@ package com.jjkcraft.character;
 
 import com.jjkcraft.entity.OrbSafety;
 import com.jjkcraft.network.CharacterStatePayload;
+import com.jjkcraft.network.EntityCharacterStatePayload;
 import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.DomainExpansionManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
@@ -10,6 +11,7 @@ import com.jjkcraft.spell.LimitlessHoldManager;
 import com.jjkcraft.spell.MalevolentShrineManager;
 import com.jjkcraft.spell.MugenManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Map;
@@ -50,7 +52,43 @@ public final class PlayerCharacterManager {
 	public static void syncToPlayer(ServerPlayer player, boolean resetMugenOnRespawn) {
 		JjkCharacter character = getCharacter(player);
 		ServerPlayNetworking.send(player, new CharacterStatePayload(character.id()));
+		broadcastEntityState(player, character);
 		MugenManager.syncForCharacter(player, character, resetMugenOnRespawn);
+	}
+
+	public static void syncAllToPlayer(ServerPlayer recipient) {
+		MinecraftServer server = recipient.level().getServer();
+		if (server == null) {
+			return;
+		}
+		for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+			JjkCharacter ch = getCharacter(other);
+			ServerPlayNetworking.send(recipient, new EntityCharacterStatePayload(other.getId(), ch.id()));
+		}
+	}
+
+	public static void broadcastDisconnected(ServerPlayer player) {
+		MinecraftServer server = player.level().getServer();
+		if (server == null) {
+			return;
+		}
+		EntityCharacterStatePayload payload = new EntityCharacterStatePayload(player.getId(), JjkCharacter.EMPTY.id());
+		for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+			if (other != player) {
+				ServerPlayNetworking.send(other, payload);
+			}
+		}
+	}
+
+	private static void broadcastEntityState(ServerPlayer subject, JjkCharacter character) {
+		MinecraftServer server = subject.level().getServer();
+		if (server == null) {
+			return;
+		}
+		EntityCharacterStatePayload payload = new EntityCharacterStatePayload(subject.getId(), character.id());
+		for (ServerPlayer recipient : server.getPlayerList().getPlayers()) {
+			ServerPlayNetworking.send(recipient, payload);
+		}
 	}
 
 	public static void stopActivePowers(ServerPlayer player, Map<UUID, long[]> cooldownMap) {

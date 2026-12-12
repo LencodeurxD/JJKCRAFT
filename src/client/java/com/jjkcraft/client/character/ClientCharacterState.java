@@ -1,6 +1,7 @@
 package com.jjkcraft.client.character;
 
 import com.jjkcraft.character.JjkCharacter;
+import com.jjkcraft.client.cloth.Gown74ClothSimulation;
 import com.jjkcraft.client.combat.AbilityState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
@@ -9,15 +10,17 @@ import com.jjkcraft.client.combat.MugenClientState;
 import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.sixeyes.SixEyesState;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 public final class ClientCharacterState {
 	private static JjkCharacter current = JjkCharacter.EMPTY;
+	private static final Map<Integer, JjkCharacter> ENTITY_CHARACTERS = new ConcurrentHashMap<>();
 
 	private ClientCharacterState() {}
 
 	public static JjkCharacter get() { return current; }
-
 	public static boolean hasSixEyes() { return current.hasSixEyes(); }
-
 	public static boolean hasCombatPowers() { return current.hasCombatPowers(); }
 
 	public static void setCharacter(JjkCharacter next) {
@@ -38,8 +41,31 @@ public final class ClientCharacterState {
 		}
 	}
 
+	public static void setEntityCharacter(int entityId, JjkCharacter next) {
+		JjkCharacter resolved = next != null ? next : JjkCharacter.EMPTY;
+		if (resolved == JjkCharacter.EMPTY) {
+			ENTITY_CHARACTERS.remove(entityId);
+			Gown74ClothSimulation.forget(entityId);
+		} else {
+			JjkCharacter prev = ENTITY_CHARACTERS.put(entityId, resolved);
+			if (prev == JjkCharacter.CHARACTER_74 && resolved != JjkCharacter.CHARACTER_74) {
+				Gown74ClothSimulation.forget(entityId);
+			}
+		}
+	}
+
+	public static boolean isCharacter74(int entityId, boolean isLocalPlayer) {
+		JjkCharacter known = ENTITY_CHARACTERS.get(entityId);
+		if (known != null) {
+			return known == JjkCharacter.CHARACTER_74;
+		}
+		return isLocalPlayer && current == JjkCharacter.CHARACTER_74;
+	}
+
 	public static void reset() {
 		current = JjkCharacter.EMPTY;
+		ENTITY_CHARACTERS.clear();
+		Gown74ClothSimulation.clearAll();
 		AbilityState.reset();
 		DomainClientState.reset();
 		SukunaDragState.reset();

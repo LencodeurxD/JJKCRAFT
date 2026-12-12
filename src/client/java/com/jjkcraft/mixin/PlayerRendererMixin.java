@@ -1,5 +1,6 @@
 package com.jjkcraft.mixin;
 
+import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
@@ -8,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Avatar;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,7 +30,14 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		}
 
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.player != null && entity.getId() == mc.player.getId()) {
+		boolean isLocal = mc.player != null && entity.getId() == mc.player.getId();
+		boolean active74 = !entity.isInvisible() && ClientCharacterState.isCharacter74(entity.getId(), isLocal);
+		float bodyYawDeg = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+		float ageTicks = entity.tickCount + partialTick;
+		float moveSpeed = (float) Math.hypot(entity.getDeltaMovement().x, entity.getDeltaMovement().z);
+		duck.jjkcraft$setCharacter74State(active74, entity.getId(), bodyYawDeg, ageTicks, moveSpeed);
+
+		if (isLocal) {
 			duck.jjkcraft$setChannelState(
 				ClientSpellChannelState.getLocalBlend(),
 				ClientSpellChannelState.isLocalRedMode(),
