@@ -46,7 +46,7 @@ public final class MalevolentShrineManager {
 	// Horloge temps réel alignée sur SukunaDomain.ogg (39.93s) même en cas de variation TPS
 	private static final long PRE_SPAWN_NS = 1_650_000_000L;
 	private static final long CAST_DURATION_NS = 2_100_000_000L;
-	/** Durée du cast en secondes (lue côté client : DomainAmbiance, DomainClientState). */
+	/** Durée du cast en secondes (lue côté client par DomainClientState). */
 	public static final double CAST_DURATION_SEC = CAST_DURATION_NS / 1_000_000_000.0;
 	private static final long RISE_DURATION_NS = 420_000_000L;
 	private static final long OUTRO_START_NS = 37_830_000_000L;

@@ -69,6 +69,7 @@ public final class CombatMusicEngine {
 	private static final Map<Integer, Integer> TRACKED_ENTITY_HURT = new HashMap<>();
 	private static final Map<Integer, Long> RECENT_ATTACKED_TARGETS = new HashMap<>();
 	private static final Map<Integer, Long> ENGAGED_BOSS_TARGETS = new HashMap<>();
+	private static final Set<Integer> SCAN_SEEN_IDS = new HashSet<>();
 
 	private static Phase currentPhase = Phase.CALM;
 	private static long phaseEnteredMs = 0L;
@@ -322,7 +323,7 @@ public final class CombatMusicEngine {
 			entity -> entity != player && entity.isAlive()
 		);
 
-		Set<Integer> seenIds = new HashSet<>(livingEntities.size());
+		SCAN_SEEN_IDS.clear();
 		int hostiles = 0;
 		float bestBossHp = 0.0f;
 		float tickDealtGain = 0.0f;
@@ -331,7 +332,7 @@ public final class CombatMusicEngine {
 
 		for (LivingEntity e : livingEntities) {
 			int id = e.getId();
-			seenIds.add(id);
+			SCAN_SEEN_IDS.add(id);
 			float curHp = e.getHealth();
 			int curHurt = e.hurtTime;
 
@@ -371,8 +372,8 @@ public final class CombatMusicEngine {
 			}
 		}
 
-		TRACKED_ENTITY_HEALTH.keySet().retainAll(seenIds);
-		TRACKED_ENTITY_HURT.keySet().retainAll(seenIds);
+		TRACKED_ENTITY_HEALTH.keySet().retainAll(SCAN_SEEN_IDS);
+		TRACKED_ENTITY_HURT.keySet().retainAll(SCAN_SEEN_IDS);
 		cachedHostiles = hostiles;
 		activeBossMaxHealth = bestBossHp;
 	}

@@ -3,7 +3,7 @@
   "id": "jjkcraft",
   "version": "${version}",
   "name": "JJKCRAFT",
-  "description": "Ajoute le Mode Combat, le pouvoir Infinite Projectile et les arbres de compétences Body & Énergie Occulte.",
+  "description": "Ajoute le Mode Combat, les Six Yeux et les techniques de Satoru Gojo et Ryomen Sukuna.",
   "authors": [
     "JJKCRAFT"
   ],
@@ -12,12 +12,10 @@
   "environment": "*",
   "entrypoints": {
     "main": [
-      "com.jjkcraft.JjkcraftMod",
-      "com.jjkcraft.skilltree.SkillTreeServerSetup"
+      "com.jjkcraft.JjkcraftMod"
     ],
     "client": [
-      "com.jjkcraft.client.JjkcraftClient",
-      "com.jjkcraft.client.skilltree.ClientBodyInputHandler"
+      "com.jjkcraft.client.JjkcraftClient"
     ]
   },
   "mixins": [

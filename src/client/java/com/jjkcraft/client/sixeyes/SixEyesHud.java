@@ -69,7 +69,6 @@ public final class SixEyesHud {
 		if (focus == null) {
 			return;
 		}
-		// Espace réservé : l'énergie occulte pourra venir s'afficher ici plus tard.
 		String label = formatHealth(focus.getHealth());
 		int textWidth = mc.font.width(label);
 		int total = HEART_SIZE + 3 + textWidth;

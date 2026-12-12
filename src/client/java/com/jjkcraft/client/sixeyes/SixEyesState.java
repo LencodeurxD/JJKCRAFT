@@ -73,8 +73,10 @@ public final class SixEyesState {
 	private static List<Threat> threats = List.of();
 	/** Numéros (id) des créatures cachées derrière un mur : elles reçoivent un contour visible à travers les blocs. */
 	private static Set<Integer> outlined = Set.of();
+	private static int outlineScanTick = 0;
 	/** Vitesse de chaque projectile au tick précédent : sert à deviner son accélération (gravité, frottement). */
 	private static final Map<Integer, Vec3> LAST_VELOCITY = new HashMap<>();
+	private static final Set<Integer> SEEN_PROJECTILES = new HashSet<>();
 
 	private SixEyesState() {
 	}
@@ -103,7 +105,9 @@ public final class SixEyesState {
 		focusMissTicks = 0;
 		threats = List.of();
 		outlined = Set.of();
+		outlineScanTick = 0;
 		LAST_VELOCITY.clear();
+		SEEN_PROJECTILES.clear();
 	}
 
 	public static void tick(Minecraft mc) {
@@ -121,11 +125,12 @@ public final class SixEyesState {
 		Vec3 rayEnd = eye.add(me.getLookAngle().normalize().scale(FOCUS_RANGE));
 		LivingEntity looked = null;
 		double lookedDist = Double.MAX_VALUE;
-		List<LivingEntity> nearby = level.getEntitiesOfClass(LivingEntity.class, me.getBoundingBox().inflate(FOCUS_RANGE));
+		List<LivingEntity> nearby = level.getEntitiesOfClass(
+			LivingEntity.class,
+			me.getBoundingBox().inflate(FOCUS_RANGE),
+			e -> isTrackable(me, e)
+		);
 		for (LivingEntity e : nearby) {
-			if (!isTrackable(me, e)) {
-				continue;
-			}
 			AABB box = e.getBoundingBox().inflate(FOCUS_MARGIN);
 			double dist;
 			if (box.contains(eye)) {
@@ -153,21 +158,23 @@ public final class SixEyesState {
 			}
 		}
 
-		// 1b. Créatures cachées derrière un mur : leur contour reste visible
-		Set<Integer> hidden = new HashSet<>();
-		double outlineRangeSqr = OUTLINE_RANGE * OUTLINE_RANGE;
-		for (LivingEntity e : nearby) {
-			if (isTrackable(me, e) && e.distanceToSqr(me) <= outlineRangeSqr && isHiddenFromEye(level, me, eye, e)) {
-				hidden.add(e.getId());
+		// 1b. Créatures cachées derrière un mur (rafraîchi toutes les 2 ticks pour limiter les raycasts)
+		if ((outlineScanTick++ & 1) == 0) {
+			Set<Integer> hidden = new HashSet<>();
+			double outlineRangeSqr = OUTLINE_RANGE * OUTLINE_RANGE;
+			for (LivingEntity e : nearby) {
+				if (e.distanceToSqr(me) <= outlineRangeSqr && isHiddenFromEye(level, me, eye, e)) {
+					hidden.add(e.getId());
+				}
 			}
+			outlined = hidden;
 		}
-		outlined = hidden;
 
 		List<Threat> newThreats = new ArrayList<>();
 
 		// 2. Créatures qui s'apprêtent à attaquer
 		for (LivingEntity e : nearby) {
-			if (!isTrackable(me, e) || !(e instanceof Mob mob)) {
+			if (!(e instanceof Mob mob)) {
 				continue;
 			}
 			Vec3 center = e.position().add(0.0, e.getBbHeight() * 0.5, 0.0);
@@ -195,16 +202,23 @@ public final class SixEyesState {
 		}
 
 		// 3. Projectiles qui vont vers moi
-		Set<Integer> seen = new HashSet<>();
+		SEEN_PROJECTILES.clear();
 		for (Projectile projectile : level.getEntitiesOfClass(Projectile.class, me.getBoundingBox().inflate(THREAT_RANGE))) {
 			if (projectile.getOwner() == me) {
 				continue;
 			}
 			Vec3 velocity = projectile.getDeltaMovement();
 			Vec3 previous = LAST_VELOCITY.put(projectile.getId(), velocity);
-			seen.add(projectile.getId());
+			SEEN_PROJECTILES.add(projectile.getId());
 			if (velocity.lengthSqr() < MIN_PROJECTILE_SPEED_SQR) {
 				continue; // planté dans un bloc / suspendu : pas une menace
+			}
+
+			Vec3 pos = projectile.position();
+			Vec3 toPlayer = body.subtract(pos);
+			// Ignore les projectiles qui s'éloignent nettement du joueur (évite 30 raycasts inutiles)
+			if (toPlayer.lengthSqr() > 9.0 && velocity.dot(toPlayer) <= 0.0) {
+				continue;
 			}
 
 			// Accélération estimée (gravité + frottement), supposée constante sur la suite du trajet
@@ -212,8 +226,6 @@ public final class SixEyesState {
 			if (accel.lengthSqr() > 0.25) {
 				accel = Vec3.ZERO; // saut de vitesse (paquet serveur) : on ne s'y fie pas
 			}
-
-			Vec3 pos = projectile.position();
 			Vec3 v = velocity;
 			double best = Double.MAX_VALUE;
 			int bestStep = 0;
@@ -243,7 +255,7 @@ public final class SixEyesState {
 				newThreats.add(new Threat(projectile.position(), urgency));
 			}
 		}
-		LAST_VELOCITY.keySet().retainAll(seen);
+		LAST_VELOCITY.keySet().retainAll(SEEN_PROJECTILES);
 
 		threats = newThreats;
 	}
