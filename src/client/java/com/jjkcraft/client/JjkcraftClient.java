@@ -10,6 +10,7 @@ import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.DomainWorldTour;
+import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.combat.ImpactFrameHud;
 import com.jjkcraft.client.combat.ImpactFrameState;
 import com.jjkcraft.client.combat.MugenClientState;
@@ -17,6 +18,8 @@ import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
 import com.jjkcraft.client.render.DomainExpansionEntityRenderer;
 import com.jjkcraft.client.render.DomainSlicedBlockClient;
+import com.jjkcraft.client.render.EagleWingKinematics;
+import com.jjkcraft.client.render.EagleWingsRenderLayer;
 import com.jjkcraft.client.render.GashedBlockEntityRenderer;
 import com.jjkcraft.client.render.Character74GownRenderLayer;
 import com.jjkcraft.client.render.HandOrbRenderLayer;
@@ -38,6 +41,8 @@ import com.jjkcraft.network.EntityCharacterStatePayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.DomainBlockCutPayload;
 import com.jjkcraft.network.DomainStatePayload;
+import com.jjkcraft.network.EagleStatePayload;
+import com.jjkcraft.network.EntityEagleFlightPayload;
 import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.MugenStatePayload;
@@ -160,6 +165,7 @@ public class JjkcraftClient implements ClientModInitializer {
 						(LivingEntityRenderer<?, ?, ?>) avatarRenderer;
 					registrationHelper.register(new HandOrbRenderLayer(typedRenderer));
 					registrationHelper.register(new Character74GownRenderLayer(typedRenderer));
+					registrationHelper.register(new EagleWingsRenderLayer(typedRenderer));
 				}
 			}
 		);
@@ -263,6 +269,33 @@ public class JjkcraftClient implements ClientModInitializer {
 			)
 		);
 
+		ClientPlayNetworking.registerGlobalReceiver(
+			EagleStatePayload.TYPE,
+			(payload, context) -> context.client().execute(() -> {
+				EagleClientState.setLocalState(payload.flying(), payload.feather());
+				if (context.client().player != null) {
+					switch (payload.reason()) {
+						case EagleStatePayload.REASON_ON ->
+							context.client().player.sendOverlayMessage(Component.translatable("hud.jjkcraft.eagle_flight_on"));
+						case EagleStatePayload.REASON_OFF ->
+							context.client().player.sendOverlayMessage(Component.translatable("hud.jjkcraft.eagle_flight_off"));
+						case EagleStatePayload.REASON_LIQUID ->
+							context.client().player.sendOverlayMessage(Component.translatable("hud.jjkcraft.eagle_liquid"));
+						case EagleStatePayload.REASON_EMPTY ->
+							context.client().player.sendOverlayMessage(Component.translatable("hud.jjkcraft.eagle_no_feather"));
+						default -> { }
+					}
+				}
+			})
+		);
+
+		ClientPlayNetworking.registerGlobalReceiver(
+			EntityEagleFlightPayload.TYPE,
+			(payload, context) -> context.client().execute(() ->
+				EagleClientState.setRemoteFlying(payload.entityId(), payload.flying())
+			)
+		);
+
 		HudElementRegistry.attachElementAfter(
 			VanillaHudElements.MISC_OVERLAYS,
 			JjkcraftMod.id("six_eyes"),
@@ -326,6 +359,11 @@ public class JjkcraftClient implements ClientModInitializer {
 				}
 			} else {
 				holdHeartbeatTicks = 0;
+			}
+
+			if (EagleClientState.isLocalEagleFlying()) {
+				client.options.keySprint.setDown(false);
+				client.player.setSprinting(false);
 			}
 
 			JjkCharacter activeChar = ClientCharacterState.get();
@@ -413,6 +451,8 @@ public class JjkcraftClient implements ClientModInitializer {
 			lastLocalPlayer = null;
 			AbilityState.reset();
 			MugenClientState.reset();
+			EagleClientState.reset();
+			EagleWingKinematics.clearAll();
 			DomainClientState.reset();
 			DomainSlicedBlockClient.clear();
 			ImpactFrameState.reset();
@@ -519,10 +559,12 @@ public class JjkcraftClient implements ClientModInitializer {
 			} else if (spell == CombatSpell.SUKUNA_WORLD_SLASH) {
 				ClientSukunaAnimState.triggerLocalSlash(SukunaAnimPayload.MODE_PROJECTILE, (float) (Math.PI * 0.5));
 			}
-			if (!isDomainSpell && spell != CombatSpell.LIMITLESS_MOBILITY) {
+			if (!isDomainSpell && spell != CombatSpell.LIMITLESS_MOBILITY && spell != CombatSpell.EAGLE_FLIGHT) {
 				CombatMusicEngine.notifyOffensiveSpell(false);
 			}
-			client.player.sendOverlayMessage(Component.translatable(spell.translationKey()));
+			if (spell != CombatSpell.EAGLE_FLIGHT) {
+				client.player.sendOverlayMessage(Component.translatable(spell.translationKey()));
+			}
 		}
 	}
 }

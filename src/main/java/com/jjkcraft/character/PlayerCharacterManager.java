@@ -5,6 +5,7 @@ import com.jjkcraft.network.CharacterStatePayload;
 import com.jjkcraft.network.EntityCharacterStatePayload;
 import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.DomainExpansionManager;
+import com.jjkcraft.spell.EagleFlightManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
@@ -54,6 +55,7 @@ public final class PlayerCharacterManager {
 		ServerPlayNetworking.send(player, new CharacterStatePayload(character.id()));
 		broadcastEntityState(player, character);
 		MugenManager.syncForCharacter(player, character, resetMugenOnRespawn);
+		EagleFlightManager.syncForCharacter(player, character, resetMugenOnRespawn);
 	}
 
 	public static void syncAllToPlayer(ServerPlayer recipient) {
@@ -65,6 +67,7 @@ public final class PlayerCharacterManager {
 			JjkCharacter ch = getCharacter(other);
 			ServerPlayNetworking.send(recipient, new EntityCharacterStatePayload(other.getId(), ch.id()));
 		}
+		EagleFlightManager.syncAllToPlayer(recipient);
 	}
 
 	public static void broadcastDisconnected(ServerPlayer player) {
@@ -97,6 +100,7 @@ public final class PlayerCharacterManager {
 		GiantBlueOrbManager.stopForPlayer(player);
 		HollowPurpleManager.stopForPlayer(player);
 		MugenManager.stopForPlayer(player);
+		EagleFlightManager.stopForPlayer(player);
 		DomainExpansionManager.stopForPlayer(player);
 		MalevolentShrineManager.stopForPlayer(player);
 		ChannelWatchdog.forget(playerId);
@@ -107,9 +111,11 @@ public final class PlayerCharacterManager {
 	public static void forget(UUID playerId) {
 		PLAYER_CHARACTERS.remove(playerId);
 		MugenManager.forgetPlayer(playerId);
+		EagleFlightManager.forgetPlayer(playerId);
 	}
 
 	public static void clearAll() {
 		PLAYER_CHARACTERS.clear();
+		EagleFlightManager.clearAll();
 	}
 }

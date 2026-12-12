@@ -4,6 +4,7 @@ import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
+import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
@@ -36,6 +37,21 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		float ageTicks = entity.tickCount + partialTick;
 		float moveSpeed = (float) Math.hypot(entity.getDeltaMovement().x, entity.getDeltaMovement().z);
 		duck.jjkcraft$setCharacter74State(active74, entity.getId(), bodyYawDeg, ageTicks, moveSpeed);
+
+		boolean activeEagle = !entity.isInvisible() && ClientCharacterState.isEagle(entity.getId(), isLocal);
+		boolean eagleFlying = activeEagle && EagleClientState.isEntityFlying(entity.getId(), isLocal);
+		float eagleForward = 0.0f;
+		float eagleStrafe = 0.0f;
+		if (eagleFlying) {
+			double vx = entity.getDeltaMovement().x;
+			double vz = entity.getDeltaMovement().z;
+			float yawRad = (float) Math.toRadians(bodyYawDeg);
+			double fwd = vx * (-Mth.sin(yawRad)) + vz * Mth.cos(yawRad);
+			double str = vx * (-Mth.cos(yawRad)) + vz * (-Mth.sin(yawRad));
+			eagleForward = Mth.clamp((float) (fwd / 0.45), -1.0f, 1.0f);
+			eagleStrafe = Mth.clamp((float) (str / 0.45), -1.0f, 1.0f);
+		}
+		duck.jjkcraft$setEagleState(activeEagle, eagleFlying, entity.getId(), ageTicks, moveSpeed, eagleForward, eagleStrafe);
 
 		if (isLocal) {
 			duck.jjkcraft$setChannelState(

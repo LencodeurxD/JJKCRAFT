@@ -22,6 +22,13 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Unique private float jjkcraft$bodyYawDeg74 = 0.0f;
 	@Unique private float jjkcraft$ageTicks74 = 0.0f;
 	@Unique private float jjkcraft$moveSpeed74 = 0.0f;
+	@Unique private boolean jjkcraft$isEagle = false;
+	@Unique private boolean jjkcraft$eagleFlying = false;
+	@Unique private int jjkcraft$eagleEntityId = -1;
+	@Unique private float jjkcraft$eagleAgeTicks = 0.0f;
+	@Unique private float jjkcraft$eagleMoveSpeed = 0.0f;
+	@Unique private float jjkcraft$eagleForward = 0.0f;
+	@Unique private float jjkcraft$eagleStrafe = 0.0f;
 
 	@Override public float jjkcraft$getChannelBlend() { return this.jjkcraft$blend; }
 	@Override public boolean jjkcraft$isChannelRed() { return this.jjkcraft$red; }
@@ -71,5 +78,24 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 		this.jjkcraft$bodyYawDeg74 = bodyYawDeg;
 		this.jjkcraft$ageTicks74 = ageTicks;
 		this.jjkcraft$moveSpeed74 = moveSpeed;
+	}
+
+	@Override public boolean jjkcraft$isEagle() { return this.jjkcraft$isEagle; }
+	@Override public boolean jjkcraft$isEagleFlying() { return this.jjkcraft$eagleFlying; }
+	@Override public int jjkcraft$getEagleEntityId() { return this.jjkcraft$eagleEntityId; }
+	@Override public float jjkcraft$getEagleAgeTicks() { return this.jjkcraft$eagleAgeTicks; }
+	@Override public float jjkcraft$getEagleMoveSpeed() { return this.jjkcraft$eagleMoveSpeed; }
+	@Override public float jjkcraft$getEagleForward() { return this.jjkcraft$eagleForward; }
+	@Override public float jjkcraft$getEagleStrafe() { return this.jjkcraft$eagleStrafe; }
+
+	@Override
+	public void jjkcraft$setEagleState(boolean active, boolean flying, int entityId, float ageTicks, float moveSpeed, float forward, float strafe) {
+		this.jjkcraft$isEagle = active;
+		this.jjkcraft$eagleFlying = flying;
+		this.jjkcraft$eagleEntityId = entityId;
+		this.jjkcraft$eagleAgeTicks = ageTicks;
+		this.jjkcraft$eagleMoveSpeed = moveSpeed;
+		this.jjkcraft$eagleForward = forward;
+		this.jjkcraft$eagleStrafe = strafe;
 	}
 }

@@ -9,6 +9,7 @@ public enum JjkCharacter {
 	EMPTY("empty", "power.jjkcraft.empty", "", false, false),
 	GOJO("infinity", "power.jjkcraft.infinity", "INFINITY", true, true),
 	SUKUNA("slash", "power.jjkcraft.slash", "SLASH", false, true),
+	EAGLE("eagle", "power.jjkcraft.eagle", "EAGLE", false, true),
 	CHARACTER_74("74", "power.jjkcraft.74", "74", false, false);
 
 	private final String id;

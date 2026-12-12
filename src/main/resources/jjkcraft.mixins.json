@@ -2,10 +2,13 @@
   "required": true,
   "package": "com.jjkcraft.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": [],
+  "mixins": [
+    "PlayerEagleSpeedMixin"
+  ],
   "client": [
     "AvatarRenderStateFieldsMixin",
     "ClientLevelVoidDomainMixin",
+    "ClientPlayerEagleSpeedMixin",
     "EntityMugenCollisionMixin",
     "EntityParalysisLookMixin",
     "EntitySixEyesOutlineMixin",
@@ -15,6 +18,7 @@
     "ItemInHandRendererMixin",
     "LevelRendererVoidDomainMixin",
     "LivingEntityRendererCaptureMixin",
+    "LocalPlayerEagleFlightMixin",
     "ModelPartAccessor",
     "PlayerRendererMixin"
   ],

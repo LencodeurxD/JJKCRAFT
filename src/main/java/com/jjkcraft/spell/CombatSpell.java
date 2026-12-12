@@ -37,6 +37,11 @@ public enum CombatSpell {
 	),
 	SUKUNA_DOMAIN(
 		3, "spell.jjkcraft.slash_v", "V", 500, false, 900, 900, 0xFFDC2626, JjkCharacter.SUKUNA
+	),
+
+	// EAGLE — 1 sort Blox Fruits pour l'instant (F)
+	EAGLE_FLIGHT(
+		4, "spell.jjkcraft.eagle_f", "F", 150, false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
 	);
 
 	private final int slotIndex;

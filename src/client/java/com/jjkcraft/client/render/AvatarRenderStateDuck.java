@@ -27,4 +27,13 @@ public interface AvatarRenderStateDuck {
 	float jjkcraft$getAgeTicks74();
 	float jjkcraft$getMoveSpeed74();
 	void jjkcraft$setCharacter74State(boolean active, int entityId, float bodyYawDeg, float ageTicks, float moveSpeed);
+
+	boolean jjkcraft$isEagle();
+	boolean jjkcraft$isEagleFlying();
+	int jjkcraft$getEagleEntityId();
+	float jjkcraft$getEagleAgeTicks();
+	float jjkcraft$getEagleMoveSpeed();
+	float jjkcraft$getEagleForward();
+	float jjkcraft$getEagleStrafe();
+	void jjkcraft$setEagleState(boolean active, boolean flying, int entityId, float ageTicks, float moveSpeed, float forward, float strafe);
 }

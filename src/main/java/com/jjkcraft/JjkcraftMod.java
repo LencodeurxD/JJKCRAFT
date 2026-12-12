@@ -17,6 +17,8 @@ import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
 import com.jjkcraft.network.DomainBlockCutPayload;
 import com.jjkcraft.network.DomainStatePayload;
+import com.jjkcraft.network.EagleStatePayload;
+import com.jjkcraft.network.EntityEagleFlightPayload;
 import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.MugenStatePayload;
@@ -25,6 +27,7 @@ import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.DomainExpansionManager;
+import com.jjkcraft.spell.EagleFlightManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
@@ -133,8 +136,17 @@ public class JjkcraftMod implements ModInitializer {
 			SukunaAnimPayload.TYPE,
 			SukunaAnimPayload.CODEC
 		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			EagleStatePayload.TYPE,
+			EagleStatePayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			EntityEagleFlightPayload.TYPE,
+			EntityEagleFlightPayload.CODEC
+		);
 
 		MugenManager.registerDamageProtection();
+		EagleFlightManager.registerFallDamageProtection();
 
 		ServerPlayNetworking.registerGlobalReceiver(
 			CastCombatSlotPayload.TYPE,
@@ -252,6 +264,7 @@ public class JjkcraftMod implements ModInitializer {
 			LimitlessHoldManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
+			EagleFlightManager.tick(server);
 			tickDashFallProtection(server);
 		});
 
@@ -272,6 +285,7 @@ public class JjkcraftMod implements ModInitializer {
 			GiantBlueOrbManager.stopForPlayer(player);
 			HollowPurpleManager.stopForPlayer(player);
 			MugenManager.stopForPlayer(player);
+			EagleFlightManager.stopForPlayer(player);
 			DomainExpansionManager.stopForPlayer(player);
 			MalevolentShrineManager.stopForPlayer(player);
 			ChannelWatchdog.forget(playerId);
@@ -286,6 +300,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			LimitlessHoldManager.stopAll(server);
 			MugenManager.stopAll(server);
+			EagleFlightManager.stopAll(server);
 			DomainExpansionManager.stopAll(server);
 			MalevolentShrineManager.stopAll(server);
 			GiantBlueOrbManager.clearAll();
@@ -296,6 +311,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			LimitlessHoldManager.clearAll();
 			MugenManager.clearAll();
+			EagleFlightManager.clearAll();
 			DomainExpansionManager.clearAll();
 			MalevolentShrineManager.clearAll();
 			GiantBlueOrbManager.clearAll();
@@ -367,7 +383,7 @@ public class JjkcraftMod implements ModInitializer {
 					.then(
 						Commands.argument("power", StringArgumentType.word())
 							.suggests((context, builder) ->
-								SharedSuggestionProvider.suggest(List.of("infinity", "slash", "74", "empty"), builder)
+								SharedSuggestionProvider.suggest(List.of("infinity", "slash", "eagle", "74", "empty"), builder)
 							)
 							.executes(context -> setJjkCharacter(
 								context.getSource(),
@@ -555,6 +571,7 @@ public class JjkcraftMod implements ModInitializer {
 					MalevolentShrineManager.tryActivate(player, PLAYER_COOLDOWN_UNTIL);
 				}
 			}
+			case EAGLE_FLIGHT -> EagleFlightManager.toggleFlight(player);
 		}
 	}
 

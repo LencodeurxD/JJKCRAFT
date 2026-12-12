@@ -6,8 +6,10 @@ import com.jjkcraft.client.combat.AbilityState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
+import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.combat.MugenClientState;
 import com.jjkcraft.client.combat.SukunaDragState;
+import com.jjkcraft.client.render.EagleWingKinematics;
 import com.jjkcraft.client.sixeyes.SixEyesState;
 
 import java.util.Map;
@@ -35,6 +37,9 @@ public final class ClientCharacterState {
 			SukunaDragState.reset();
 			ClientSukunaAnimState.reset();
 		}
+		if (current != JjkCharacter.EAGLE) {
+			EagleClientState.reset();
+		}
 		if (previous != current || !current.hasCombatPowers()) {
 			DomainClientState.reset();
 			AbilityState.reset();
@@ -46,10 +51,16 @@ public final class ClientCharacterState {
 		if (resolved == JjkCharacter.EMPTY) {
 			ENTITY_CHARACTERS.remove(entityId);
 			Gown74ClothSimulation.forget(entityId);
+			EagleWingKinematics.forget(entityId);
+			EagleClientState.setRemoteFlying(entityId, false);
 		} else {
 			JjkCharacter prev = ENTITY_CHARACTERS.put(entityId, resolved);
 			if (prev == JjkCharacter.CHARACTER_74 && resolved != JjkCharacter.CHARACTER_74) {
 				Gown74ClothSimulation.forget(entityId);
+			}
+			if (prev == JjkCharacter.EAGLE && resolved != JjkCharacter.EAGLE) {
+				EagleWingKinematics.forget(entityId);
+				EagleClientState.setRemoteFlying(entityId, false);
 			}
 		}
 	}
@@ -62,10 +73,20 @@ public final class ClientCharacterState {
 		return isLocalPlayer && current == JjkCharacter.CHARACTER_74;
 	}
 
+	public static boolean isEagle(int entityId, boolean isLocalPlayer) {
+		JjkCharacter known = ENTITY_CHARACTERS.get(entityId);
+		if (known != null) {
+			return known == JjkCharacter.EAGLE;
+		}
+		return isLocalPlayer && current == JjkCharacter.EAGLE;
+	}
+
 	public static void reset() {
 		current = JjkCharacter.EMPTY;
 		ENTITY_CHARACTERS.clear();
 		Gown74ClothSimulation.clearAll();
+		EagleWingKinematics.clearAll();
+		EagleClientState.reset();
 		AbilityState.reset();
 		DomainClientState.reset();
 		SukunaDragState.reset();

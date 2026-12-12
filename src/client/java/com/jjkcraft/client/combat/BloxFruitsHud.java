@@ -69,7 +69,8 @@ public final class BloxFruitsHud {
 		int panelHeight = HEADER_HEIGHT + spells.size() * ROW_HEIGHT;
 
 		boolean showInfinityBar = character == JjkCharacter.GOJO;
-		int barsBlockHeight = (BAR_HEIGHT + 16) * (showInfinityBar ? 2 : 1) + 6;
+		boolean showFeatherBar = character == JjkCharacter.EAGLE;
+		int barsBlockHeight = (BAR_HEIGHT + 16) * ((showInfinityBar || showFeatherBar) ? 2 : 1) + 6;
 		int totalVirtualHeight = panelHeight + barsBlockHeight + EDGE_MARGIN * 2;
 
 		int screenW = graphics.guiWidth();
@@ -173,6 +174,33 @@ public final class BloxFruitsHud {
 			drawSegments(graphics, panelX, infinityBarY, panelWidth);
 		}
 
+		// 1c. Barre "Feather" (rouge uni sans dégradé pour le pouvoir Eagle)
+		if (showFeatherBar) {
+			int featherBarY = masteryTitleY - BAR_HEIGHT - 6;
+			int featherTitleY = featherBarY - titleVisualH - 4;
+			String featherTitle = "Feather";
+			int featherTitleW = Math.round(mc.font.width(featherTitle) * titleScale);
+			drawScaledOutlinedText(
+				graphics,
+				mc.font,
+				featherTitle,
+				panelX + (panelWidth - featherTitleW) / 2,
+				featherTitleY,
+				titleScale,
+				0xFFFFFFFF
+			);
+
+			graphics.fill(panelX - 1, featherBarY - 1, panelX + panelWidth + 1, featherBarY + BAR_HEIGHT + 1, 0xFF09090B);
+			graphics.fill(panelX, featherBarY, panelX + panelWidth, featherBarY + BAR_HEIGHT, 0xFF280B0B);
+
+			float featherPct = Mth.clamp(EagleClientState.getFeather() / 100.0f, 0.0f, 1.0f);
+			int fillW = Math.round(panelWidth * featherPct);
+			if (fillW > 0) {
+				graphics.fill(panelX, featherBarY, panelX + fillW, featherBarY + BAR_HEIGHT, 0xFFDC2626);
+			}
+			drawSegments(graphics, panelX, featherBarY, panelWidth);
+		}
+
 		// 2. En-tête du pouvoir (INFINITY / SLASH) uniforme sans diagonale, centré optiquement
 		graphics.fill(panelX, panelY, panelX + panelWidth, panelY + HEADER_HEIGHT, 0xCC26262C);
 
@@ -200,8 +228,9 @@ public final class BloxFruitsHud {
 			graphics.fill(panelX, rowY, panelX + panelWidth, rowY + ROW_HEIGHT, 0xB8101015);
 			graphics.fill(panelX, rowY, panelX + panelWidth, rowY + 1, 0x99FFFFFF);
 
-			boolean activeHighlight = (spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN)
-				&& DomainClientState.isLocalDomainActive();
+			boolean activeHighlight = ((spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN)
+				&& DomainClientState.isLocalDomainActive())
+				|| (spell == CombatSpell.EAGLE_FLIGHT && EagleClientState.isFlying());
 			if (activeHighlight) {
 				int rgb = spell.accentArgb() & 0x00FFFFFF;
 				graphics.fill(panelX, rowY + 1, panelX + panelWidth, rowY + ROW_HEIGHT, 0x38000000 | rgb);
