@@ -2,6 +2,7 @@ package com.jjkcraft.client.combat;
 
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
@@ -9,12 +10,11 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Suit l'état du maintien du Sort 1 côté client pour le joueur local et les joueurs distants,
- * afin de piloter en douceur les animations 1ère et 3ème personne et la petite sphère en main.
+ * Suit l'état du maintien du Sort [Z] côté client pour le joueur local et les joueurs distants,
+ * afin de piloter les animations 1ère/3ème personne et la sphère en main.
  */
 public final class ClientSpellChannelState {
 	private static final Map<Integer, EntityChannelVisual> ENTITY_STATES = new ConcurrentHashMap<>();
-
 	private static boolean localChanneling = false;
 	private static boolean localRedMode = false;
 	private static int localSlot = -1;
@@ -52,10 +52,18 @@ public final class ClientSpellChannelState {
 		localChanneling = false;
 		localSlot = -1;
 		ClientPlayNetworking.send(new ChannelCombatSlotPayload(prevSlot, false, prevRed));
-		CombatModeState.applyChannelReleaseCooldown(prevSlot, prevRed);
+		AbilityState.applyChannelReleaseCooldown(prevSlot, !prevRed);
 	}
 
 	public static void onRemoteState(int entityId, boolean active, boolean redMode) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && entityId == mc.player.getId() && !active && localChanneling) {
+			int prevSlot = localSlot >= 0 ? localSlot : 0;
+			boolean prevRed = localRedMode;
+			localChanneling = false;
+			localSlot = -1;
+			AbilityState.applyChannelReleaseCooldown(prevSlot, !prevRed);
+		}
 		EntityChannelVisual state = ENTITY_STATES.computeIfAbsent(entityId, ignored -> new EntityChannelVisual());
 		state.active = active;
 		state.redMode = redMode;
@@ -70,10 +78,11 @@ public final class ClientSpellChannelState {
 	public static void tick() {
 		float targetLocal = localChanneling ? 1.0f : 0.0f;
 		localBlend = Mth.lerp(0.32f, localBlend, targetLocal);
-		if (localChanneling) {
-			localTicks++;
-		} else if (localBlend < 0.02f) {
+		if (!localChanneling && localBlend < 0.02f) {
+			localBlend = 0.0f;
 			localTicks = 0;
+		} else if (localChanneling) {
+			localTicks++;
 		}
 
 		ENTITY_STATES.entrySet().removeIf(entry -> {

@@ -15,9 +15,7 @@
     "ItemInHandRendererMixin",
     "LevelRendererVoidDomainMixin",
     "LivingEntityRendererCaptureMixin",
-    "MinecraftHotbarInputMixin",
     "ModelPartAccessor",
-    "MouseHandlerScrollMixin",
     "PlayerRendererMixin"
   ],
   "injectors": {

@@ -15,6 +15,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class HollowPurpleManager {
+	private static final int PURPLE_COOLDOWN_SLOT = 5;
+	private static final int PURPLE_COOLDOWN_TICKS = 120;
 	private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
 
 	private static final class Session {
@@ -41,7 +43,7 @@ public final class HollowPurpleManager {
 			if (!leftHeld && !rightHeld) return;
 			long nowTick = level.getGameTime();
 			long[] cooldowns = cooldownMap.computeIfAbsent(playerId, ignored -> new long[9]);
-			if (nowTick < cooldowns[CombatSpell.HOLLOW_PURPLE.slotIndex()]) return;
+			if (nowTick < cooldowns[PURPLE_COOLDOWN_SLOT]) return;
 
 			HollowPurpleEntity entity = new HollowPurpleEntity(ModEntityTypes.HOLLOW_PURPLE, level);
 			entity.initCaster(player, leftHeld, rightHeld);
@@ -74,7 +76,7 @@ public final class HollowPurpleManager {
 			if (!leftHeld && !rightHeld) return;
 			long nowTick = level.getGameTime();
 			long[] cooldowns = cooldownMap.computeIfAbsent(playerId, ignored -> new long[9]);
-			if (nowTick + 4L < cooldowns[CombatSpell.HOLLOW_PURPLE.slotIndex()]) return;
+			if (nowTick + 4L < cooldowns[PURPLE_COOLDOWN_SLOT]) return;
 
 			HollowPurpleEntity entity = new HollowPurpleEntity(ModEntityTypes.HOLLOW_PURPLE, level);
 			entity.initCaster(player, leftHeld, rightHeld);
@@ -101,23 +103,19 @@ public final class HollowPurpleManager {
 			return;
 		}
 
-		// Sphère Mauve déjà formée et prête : reste au joueur tant que les clics sont tenus, tire au relâchement !
 		if (purple.isReadyHold()) {
 			session.leftHeld = leftHeld;
 			session.rightHeld = rightHeld;
 			if (!leftHeld && !rightHeld) {
 				long nowTick = level.getGameTime();
 				long[] cooldowns = cooldownMap.computeIfAbsent(playerId, ignored -> new long[9]);
-				cooldowns[CombatSpell.HOLLOW_PURPLE.slotIndex()] =
-					nowTick + CombatSpell.HOLLOW_PURPLE.cooldownTicks(true);
+				cooldowns[PURPLE_COOLDOWN_SLOT] = nowTick + PURPLE_COOLDOWN_TICKS;
 				purple.releaseToFire();
-				// Détacher immédiatement la session pour ne jamais bloquer le prochain lancer
 				SESSIONS.remove(playerId);
 			}
 			return;
 		}
 
-		// Pendant la convergence ou l'émergence : continuer tant qu'au moins un clic est tenu
 		if (purple.isFusing()) {
 			if (!leftHeld && !rightHeld) {
 				purple.discard();
@@ -129,11 +127,9 @@ public final class HollowPurpleManager {
 			return;
 		}
 
-		// Maintien simple (Rouge ou Bleu seul) : déplacement libre, annule seulement si on relâche le clic
 		boolean singleHoldReleased =
 			(session.leftHeld && !session.rightHeld && !leftHeld) ||
 			(session.rightHeld && !session.leftHeld && !rightHeld);
-
 		if (singleHoldReleased || (!leftHeld && !rightHeld)) {
 			purple.discard();
 			SESSIONS.remove(playerId);
@@ -161,7 +157,6 @@ public final class HollowPurpleManager {
 				it.remove();
 				continue;
 			}
-			// Plus aucun signe de vie du joueur (message d'arrêt perdu, Alt-Tab...) : on annule la sphère
 			if (ChannelWatchdog.isSilent(player)) {
 				purple.discard();
 				it.remove();

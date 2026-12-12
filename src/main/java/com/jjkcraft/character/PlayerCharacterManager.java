@@ -44,7 +44,13 @@ public final class PlayerCharacterManager {
 	}
 
 	public static void syncToPlayer(ServerPlayer player) {
-		ServerPlayNetworking.send(player, new CharacterStatePayload(getCharacter(player).id()));
+		syncToPlayer(player, false);
+	}
+
+	public static void syncToPlayer(ServerPlayer player, boolean resetMugenOnRespawn) {
+		JjkCharacter character = getCharacter(player);
+		ServerPlayNetworking.send(player, new CharacterStatePayload(character.id()));
+		MugenManager.syncForCharacter(player, character, resetMugenOnRespawn);
 	}
 
 	public static void stopActivePowers(ServerPlayer player, Map<UUID, long[]> cooldownMap) {
@@ -62,6 +68,7 @@ public final class PlayerCharacterManager {
 
 	public static void forget(UUID playerId) {
 		PLAYER_CHARACTERS.remove(playerId);
+		MugenManager.forgetPlayer(playerId);
 	}
 
 	public static void clearAll() {

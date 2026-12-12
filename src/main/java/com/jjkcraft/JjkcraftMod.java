@@ -33,7 +33,6 @@ import com.jjkcraft.spell.SukunaSlashManager;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.tree.LiteralCommandNode;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -245,7 +244,7 @@ public class JjkcraftMod implements ModInitializer {
 			MugenManager.endTick(server);
 			DomainExpansionManager.endTick(server);
 			MalevolentShrineManager.tick(server);
-			LimitlessHoldManager.tick(server);
+			LimitlessHoldManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			tickDashFallProtection(server);
@@ -256,7 +255,7 @@ public class JjkcraftMod implements ModInitializer {
 		);
 
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
-			PlayerCharacterManager.syncToPlayer(newPlayer)
+			PlayerCharacterManager.syncToPlayer(newPlayer, !alive)
 		);
 
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -302,12 +301,11 @@ public class JjkcraftMod implements ModInitializer {
 		});
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-			LiteralCommandNode<CommandSourceStack> jjkNode = dispatcher.register(buildJjkCommand("JJK"));
-			dispatcher.register(Commands.literal("jjk").redirect(jjkNode));
+			dispatcher.register(buildAnimeCommand());
 			dispatcher.register(
 				Commands.literal("summon")
 					.then(
-						Commands.literal("blueorb")
+						Commands.literal("azure_orb")
 							.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
 							.executes(context -> {
 								CommandSourceStack source = context.getSource();
@@ -323,7 +321,7 @@ public class JjkcraftMod implements ModInitializer {
 							)
 					)
 					.then(
-						Commands.literal("redorb")
+						Commands.literal("crimson_orb")
 							.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
 							.executes(context -> {
 								CommandSourceStack source = context.getSource();
@@ -339,7 +337,7 @@ public class JjkcraftMod implements ModInitializer {
 							)
 					)
 					.then(
-						Commands.literal("hollowpurple")
+						Commands.literal("void_sphere")
 							.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
 							.executes(context -> {
 								CommandSourceStack source = context.getSource();
@@ -348,20 +346,44 @@ public class JjkcraftMod implements ModInitializer {
 							})
 					)
 			);
+		});
 
-			// Test des domaines : domaine SANS lanceur, donc le joueur dedans est une victime (ennemi).
-			//   /jjkdomain gojo | sukuna            -> a la position du joueur
-			//   /jjkdomain gojo | sukuna <x y z>    -> a la position donnee
-			//   /jjkdomain stop                     -> arrete les domaines de test
-			dispatcher.register(
-				Commands.literal("jjkdomain")
-					.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+		LOGGER.info("Anime Powers mod initialized.");
+	}
+
+	private static LiteralArgumentBuilder<CommandSourceStack> buildAnimeCommand() {
+		return Commands.literal("anime")
+			.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+			.then(
+				Commands.literal("power")
+					.then(
+						Commands.argument("power", StringArgumentType.word())
+							.suggests((context, builder) ->
+								SharedSuggestionProvider.suggest(List.of("infinity", "slash", "empty"), builder)
+							)
+							.executes(context -> setJjkCharacter(
+								context.getSource(),
+								StringArgumentType.getString(context, "power"),
+								List.of(context.getSource().getPlayerOrException())
+							))
+							.then(
+								Commands.argument("targets", EntityArgument.players())
+									.executes(context -> setJjkCharacter(
+										context.getSource(),
+										StringArgumentType.getString(context, "power"),
+										EntityArgument.getPlayers(context, "targets")
+									))
+							)
+					)
+			)
+			.then(
+				Commands.literal("domain")
 					.then(
 						Commands.literal("stop")
 							.executes(context -> stopTestDomains(context.getSource()))
 					)
 					.then(
-						Commands.literal("gojo")
+						Commands.literal("infinity")
 							.executes(context -> startTestDomain(context.getSource(), false, context.getSource().getPosition()))
 							.then(
 								Commands.argument("pos", Vec3Argument.vec3())
@@ -371,7 +393,7 @@ public class JjkcraftMod implements ModInitializer {
 							)
 					)
 					.then(
-						Commands.literal("sukuna")
+						Commands.literal("slash")
 							.executes(context -> startTestDomain(context.getSource(), true, context.getSource().getPosition()))
 							.then(
 								Commands.argument("pos", Vec3Argument.vec3())
@@ -379,33 +401,6 @@ public class JjkcraftMod implements ModInitializer {
 										context.getSource(), true, Vec3Argument.getVec3(context, "pos")
 									))
 							)
-					)
-			);
-		});
-
-		LOGGER.info("JJKCRAFT mod initialized.");
-	}
-
-	private static LiteralArgumentBuilder<CommandSourceStack> buildJjkCommand(String rootLiteral) {
-		return Commands.literal(rootLiteral)
-			.requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
-			.then(
-				Commands.argument("character", StringArgumentType.word())
-					.suggests((context, builder) ->
-						SharedSuggestionProvider.suggest(List.of("Gojo", "Sukuna", "Empty"), builder)
-					)
-					.executes(context -> setJjkCharacter(
-						context.getSource(),
-						StringArgumentType.getString(context, "character"),
-						List.of(context.getSource().getPlayerOrException())
-					))
-					.then(
-						Commands.argument("targets", EntityArgument.players())
-							.executes(context -> setJjkCharacter(
-								context.getSource(),
-								StringArgumentType.getString(context, "character"),
-								EntityArgument.getPlayers(context, "targets")
-							))
 					)
 			);
 	}
@@ -472,7 +467,7 @@ public class JjkcraftMod implements ModInitializer {
 			return;
 		}
 		CombatSpell spell = CombatSpell.byCharacterAndSlot(character, slot);
-		if (spell == null || spell.isChanneled() || spell.isDualInputSpell()) {
+		if (spell == null) {
 			return;
 		}
 		ServerLevel level = player.level();
@@ -489,11 +484,15 @@ public class JjkcraftMod implements ModInitializer {
 			}
 			cooldowns[slot] = nowTick + cd;
 		}
-
 		Vec3 look = player.getLookAngle();
 		Vec3 spawnPos = player.getEyePosition().add(look.scale(1.1)).subtract(0.0, 0.25, 0.0);
 
 		switch (spell) {
+			case INFINITE_PULSE -> {
+				if (leftClick) {
+					LimitlessHoldManager.castCrimsonConePush(player);
+				}
+			}
 			case INFINITE_PROJECTILE -> {
 				if (leftClick) {
 					int curveSign = PLAYER_CURVE_SIGN.merge(player.getUUID(), -1, (prev, unused) -> -prev);
@@ -510,6 +509,13 @@ public class JjkcraftMod implements ModInitializer {
 					level.playSound(null, spawnPos.x, spawnPos.y, spawnPos.z, ModSounds.BLUE_OPEN, SoundSource.PLAYERS, 1.0f, 1.0f);
 				}
 			}
+			case LIMITLESS_MAXIMUM -> {
+				if (leftClick) {
+					RedOrbEntity giantRed = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
+					giantRed.startGiantRepulsion(player);
+					level.addFreshEntity(giantRed);
+				}
+			}
 			case LIMITLESS_MOBILITY -> {
 				if (leftClick) {
 					RedOrbEntity dashOrb = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
@@ -524,24 +530,15 @@ public class JjkcraftMod implements ModInitializer {
 					level.playSound(null, tpOrb.getX(), tpOrb.getY(), tpOrb.getZ(), ModSounds.BLUE_OPEN, SoundSource.PLAYERS, 0.9f, 1.35f);
 				}
 			}
-			case LIMITLESS_HOLD -> {
-			}
-			case LIMITLESS_MAXIMUM -> {
-				if (leftClick) {
-					RedOrbEntity giantRed = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
-					giantRed.startGiantRepulsion(player);
-					level.addFreshEntity(giantRed);
-				}
-			}
-			case HOLLOW_PURPLE -> {
-			}
-			case MUGEN -> MugenManager.toggle(player);
 			case DOMAIN_EXPANSION -> {
 				if (DomainExpansionManager.isOwnerInActiveDomain(player.getUUID()) || nowTick >= cooldowns[slot]) {
 					DomainExpansionManager.tryActivate(player, PLAYER_COOLDOWN_UNTIL);
 				}
 			}
 			case SUKUNA_DISMANTLE -> {
+				if (leftClick) {
+					SukunaSlashManager.castCrossX(player);
+				}
 			}
 			case SUKUNA_CLEAVE -> SukunaSlashManager.castCleave(player);
 			case SUKUNA_WORLD_SLASH -> SukunaSlashManager.castWorldCuttingSlash(player);

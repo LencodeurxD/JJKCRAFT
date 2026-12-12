@@ -1,9 +1,9 @@
 package com.jjkcraft.client.character;
 
 import com.jjkcraft.character.JjkCharacter;
+import com.jjkcraft.client.combat.AbilityState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
-import com.jjkcraft.client.combat.CombatModeState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.MugenClientState;
 import com.jjkcraft.client.combat.SukunaDragState;
@@ -15,7 +15,9 @@ public final class ClientCharacterState {
 	private ClientCharacterState() {}
 
 	public static JjkCharacter get() { return current; }
+
 	public static boolean hasSixEyes() { return current.hasSixEyes(); }
+
 	public static boolean hasCombatPowers() { return current.hasCombatPowers(); }
 
 	public static void setCharacter(JjkCharacter next) {
@@ -32,14 +34,13 @@ public final class ClientCharacterState {
 		}
 		if (previous != current || !current.hasCombatPowers()) {
 			DomainClientState.reset();
-		}
-		if (!current.hasCombatPowers()) {
-			CombatModeState.reset();
+			AbilityState.reset();
 		}
 	}
 
 	public static void reset() {
 		current = JjkCharacter.EMPTY;
+		AbilityState.reset();
 		DomainClientState.reset();
 		SukunaDragState.reset();
 		ClientSukunaAnimState.reset();

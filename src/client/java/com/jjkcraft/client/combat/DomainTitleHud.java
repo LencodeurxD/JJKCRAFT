@@ -49,7 +49,7 @@ public final class DomainTitleHud {
 		if (DomainClientState.isLocalSukunaDomain()) {
 			int alpha = Math.max(20, Math.min(255, Math.round(level * 255.0f)));
 			int bgAlpha = Math.round(alpha * 0.65f);
-			Component kanji = Component.literal("領域展開・伏魔御廚子");
+			Component kanji = Component.literal("CRIMSON SHRINE");
 			Component sub = Component.translatable("hud.jjkcraft.sukuna_domain_active");
 			int kw = mc.font.width(kanji);
 			int sw = mc.font.width(sub);

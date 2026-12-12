@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "jjkcraft",
   "version": "${version}",
-  "name": "JJKCRAFT",
-  "description": "Ajoute le Mode Combat, les Six Yeux et les techniques de Satoru Gojo et Ryomen Sukuna.",
+  "name": "Anime Powers",
+  "description": "Ajoute les pouvoirs Infinity et Slash avec un HUD et des controles clavier style Blox Fruits (/anime power).",
   "authors": [
-    "JJKCRAFT"
+    "LencodeurxD"
   ],
   "license": "MIT",
   "icon": "assets/jjkcraft/icon.png",

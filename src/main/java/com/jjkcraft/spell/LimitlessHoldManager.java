@@ -1,5 +1,6 @@
 package com.jjkcraft.spell;
 
+import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
@@ -39,23 +40,28 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Gère le maintien côté serveur du Sort 1 (Contrôle Infini) :
- * - Maintien clic droit : orbe bleue entre les mains, attire doucement les mobs vers le joueur.
- * - Maintien clic gauche : orbe rouge entre les mains, repousse les mobs loin du joueur.
- * - Maintien clic gauche devant un bloc de feu (feu, feu des âmes, feu de camp allumé) :
- *   l'orbe rouge propulse les flammes vers l'avant en un Lance-Flamme continu !
+ * Gère le Sort [Z] (Onde & Attraction) d'Infinity :
+ * - Appui court [Z] : impulsion rouge instantanée et très puissante qui repousse d'un seul coup tous les mobs devant le joueur.
+ * - Maintien [Z] : orbe bleue entre les mains, max 3 secondes (60 ticks), attraction beaucoup plus puissante.
  */
 public final class LimitlessHoldManager {
-	private static final double EFFECT_RADIUS = 10.0;
-	private static final double BLUE_STOP_DISTANCE = 1.75;
-	private static final double BLUE_PULL_STRENGTH = 0.07;
-	private static final double RED_PUSH_STRENGTH = 0.155;
-	private static final double FOV_MIN_DOT = 0.65;
+	public static final int MAX_HOLD_TICKS = 60; // 3.0 secondes max
+	private static final double EFFECT_RADIUS = 14.0;
+	private static final double BLUE_STOP_DISTANCE = 1.65;
+	private static final double BLUE_PULL_STRENGTH = 0.19;
+	private static final double RED_PUSH_STRENGTH = 0.22;
+	private static final double FOV_MIN_DOT = 0.50;
 	private static final double FALL_SPEED_REF = 1.0;
 	private static final double BLUE_FALL_RESIST = 0.5;
 	private static final double RED_AIR_DOWNFORCE = 0.06;
 
-	// Constantes Lance-Flamme (Orbe Rouge devant un bloc de feu)
+	// Impulsion courte instantanée [Z] court
+	private static final double CRIMSON_BURST_RADIUS = 12.5;
+	private static final double CRIMSON_BURST_MIN_DOT = 0.42;
+	private static final double CRIMSON_BURST_HORIZ = 2.25;
+	private static final double CRIMSON_BURST_LIFT = 0.56;
+
+	// Constantes Lance-Flamme (si orbe rouge maintenue devant un bloc de feu)
 	private static final double FIRE_DETECT_MIN_DIST = 0.4;
 	private static final double FIRE_DETECT_MAX_DIST = 2.8;
 	private static final double FLAME_RANGE = 11.5;
@@ -64,6 +70,7 @@ public final class LimitlessHoldManager {
 	private static final float FLAME_DAMAGE_PER_HIT = 2.5f;
 	private static final float SOUL_FLAME_DAMAGE_PER_HIT = 3.5f;
 	private static final DustParticleOptions RED_FLAME_CORE_DUST = new DustParticleOptions(0xFF3A1E, 1.4f);
+	private static final DustParticleOptions CRIMSON_BLAST_DUST = new DustParticleOptions(0xFF2848, 1.85f);
 
 	private static final Map<UUID, ChannelSession> ACTIVE_SESSIONS = new ConcurrentHashMap<>();
 
@@ -77,46 +84,114 @@ public final class LimitlessHoldManager {
 	}
 
 	private static final class ChannelSession {
+		int slotIndex;
 		boolean redMode;
 		boolean flamethrowerActive;
 		int ticksActive;
 
-		ChannelSession(boolean redMode) {
+		ChannelSession(int slotIndex, boolean redMode) {
+			this.slotIndex = slotIndex;
 			this.redMode = redMode;
 		}
 	}
 
+	/**
+	 * Appui court [Z] : repoussage rapide, instantané et très puissant en un seul coup
+	 * de toutes les créatures devant le joueur.
+	 */
+	public static void castCrimsonConePush(ServerPlayer caster) {
+		ServerLevel level = caster.level();
+		Vec3 playerCenter = caster.position().add(0.0, caster.getBbHeight() * 0.5, 0.0);
+		Vec3 eyePos = caster.getEyePosition();
+		Vec3 look = caster.getLookAngle().normalize();
+		Vec3 handPos = computeHandOrbPos(caster);
+
+		List<Entity> targets = findMobTargets(level, caster, playerCenter, CRIMSON_BURST_RADIUS);
+		for (Entity target : targets) {
+			Vec3 targetCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
+			Vec3 toTarget = targetCenter.subtract(eyePos);
+			double dist = toTarget.length();
+			if (dist > CRIMSON_BURST_RADIUS) {
+				continue;
+			}
+			// Les cibles très proches (< 2.6 blocs) sont toujours repoussées, sinon dans le cône frontal
+			if (dist >= 2.6 && look.dot(toTarget.scale(1.0 / dist)) < CRIMSON_BURST_MIN_DOT) {
+				continue;
+			}
+			Vec3 away = targetCenter.subtract(playerCenter);
+			Vec3 horizDir = new Vec3(away.x, 0.0, away.z);
+			if (horizDir.lengthSqr() < 1.0e-4) {
+				horizDir = new Vec3(look.x, 0.0, look.z);
+			}
+			horizDir = horizDir.lengthSqr() > 1.0e-4 ? horizDir.normalize() : new Vec3(0.0, 0.0, 1.0);
+
+			double falloff = Math.max(0.55, 1.0 - (dist / (CRIMSON_BURST_RADIUS + 2.0)));
+			double horizPower = CRIMSON_BURST_HORIZ * falloff;
+			double liftPower = CRIMSON_BURST_LIFT * falloff;
+			Vec3 vel = target.getDeltaMovement();
+			target.setDeltaMovement(
+				vel.x * 0.25 + horizDir.x * horizPower,
+				Math.max(vel.y * 0.2 + liftPower, liftPower),
+				vel.z * 0.25 + horizDir.z * horizPower
+			);
+			if (target instanceof ServerPlayer serverPlayer) {
+				serverPlayer.connection.send(new ClientboundSetEntityMotionPacket(serverPlayer));
+			}
+			target.resetFallDistance();
+		}
+
+		// Effets visuels et sonores d'onde de choc rouge frontale
+		Vec3 right = look.cross(new Vec3(0.0, 1.0, 0.0));
+		if (right.lengthSqr() < 1.0e-4) {
+			right = new Vec3(1.0, 0.0, 0.0);
+		} else {
+			right = right.normalize();
+		}
+		Vec3 up = right.cross(look).normalize();
+
+		level.sendParticles(CRIMSON_BLAST_DUST, handPos.x, handPos.y, handPos.z, 18, 0.45, 0.35, 0.45, 0.16);
+		for (int i = 0; i < 24; i++) {
+			double angle = (Math.PI * 2.0 * i) / 24.0;
+			double rx = Math.cos(angle) * 0.45;
+			double ry = Math.sin(angle) * 0.45;
+			Vec3 dir = look.add(right.scale(rx)).add(up.scale(ry)).normalize();
+			Vec3 pPos = handPos.add(dir.scale(1.6));
+			level.sendParticles(CRIMSON_BLAST_DUST, pPos.x, pPos.y, pPos.z, 1, dir.x * 0.3, dir.y * 0.3, dir.z * 0.3, 0.28);
+		}
+		level.sendParticles(ParticleTypes.EXPLOSION, handPos.x + look.x * 1.6, handPos.y + look.y * 1.6, handPos.z + look.z * 1.6, 1, 0.0, 0.0, 0.0, 0.0);
+		level.playSound(null, handPos.x, handPos.y, handPos.z, ModSounds.RED_LAUNCH, SoundSource.PLAYERS, 1.15f, 1.15f);
+	}
+
 	public static void handleChannelPacket(
-			ServerPlayer player,
-			int slotIndex,
-			boolean active,
-			boolean leftClick,
-			Map<UUID, long[]> cooldownMap
+		ServerPlayer player,
+		int slotIndex,
+		boolean active,
+		boolean leftClick,
+		Map<UUID, long[]> cooldownMap
 	) {
-		CombatSpell spell = CombatSpell.bySlot(slotIndex);
+		CombatSpell spell = CombatSpell.byCharacterAndSlot(JjkCharacter.GOJO, slotIndex);
 		if (spell == null || !spell.isChanneled()) {
 			stopForPlayer(player);
 			return;
 		}
-
 		UUID playerId = player.getUUID();
 		if (!active) {
 			ChannelSession removed = ACTIVE_SESSIONS.remove(playerId);
 			if (removed != null) {
 				long nowTick = player.level().getGameTime();
 				long[] cooldowns = cooldownMap.computeIfAbsent(playerId, ignored -> new long[9]);
-				cooldowns[slotIndex] = nowTick + spell.cooldownTicks(removed.redMode);
+				cooldowns[slotIndex] = nowTick + spell.cooldownTicks(!removed.redMode);
 				broadcastState(player, false, false);
 				Vec3 handPos = computeHandOrbPos(player);
 				player.level().playSound(
-						null,
-						handPos.x,
-						handPos.y,
-						handPos.z,
-						removed.redMode ? ModSounds.RED_HOLD_CLOSE : ModSounds.BLUE_CLOSE,
-						SoundSource.PLAYERS,
-						0.75f,
-						1.25f
+					null,
+					handPos.x,
+					handPos.y,
+					handPos.z,
+					removed.redMode ? ModSounds.RED_HOLD_CLOSE : ModSounds.BLUE_CLOSE,
+					SoundSource.PLAYERS,
+					0.75f,
+					1.25f
 				);
 			}
 			return;
@@ -129,19 +204,19 @@ public final class LimitlessHoldManager {
 			if (nowTick < cooldowns[slotIndex]) {
 				return;
 			}
-			ChannelSession created = new ChannelSession(leftClick);
+			ChannelSession created = new ChannelSession(slotIndex, leftClick);
 			ACTIVE_SESSIONS.put(playerId, created);
 			broadcastState(player, true, leftClick);
 			Vec3 handPos = computeHandOrbPos(player);
 			player.level().playSound(
-					null,
-					handPos.x,
-					handPos.y,
-					handPos.z,
-					leftClick ? ModSounds.RED_HOLD_OPEN : ModSounds.BLUE_OPEN,
-					SoundSource.PLAYERS,
-					0.8f,
-					leftClick ? 1.2f : 1.25f
+				null,
+				handPos.x,
+				handPos.y,
+				handPos.z,
+				leftClick ? ModSounds.RED_HOLD_OPEN : ModSounds.BLUE_OPEN,
+				SoundSource.PLAYERS,
+				0.8f,
+				leftClick ? 1.2f : 1.25f
 			);
 		} else if (existing.redMode != leftClick) {
 			existing.redMode = leftClick;
@@ -150,23 +225,22 @@ public final class LimitlessHoldManager {
 			broadcastState(player, true, leftClick);
 			Vec3 handPos = computeHandOrbPos(player);
 			player.level().playSound(
-					null,
-					handPos.x,
-					handPos.y,
-					handPos.z,
-					leftClick ? ModSounds.RED_HOLD_OPEN : ModSounds.BLUE_OPEN,
-					SoundSource.PLAYERS,
-					0.75f,
-					1.2f
+				null,
+				handPos.x,
+				handPos.y,
+				handPos.z,
+				leftClick ? ModSounds.RED_HOLD_OPEN : ModSounds.BLUE_OPEN,
+				SoundSource.PLAYERS,
+				0.75f,
+				1.2f
 			);
 		}
 	}
 
-	public static void tick(MinecraftServer server) {
+	public static void tick(MinecraftServer server, Map<UUID, long[]> cooldownMap) {
 		if (ACTIVE_SESSIONS.isEmpty()) {
 			return;
 		}
-
 		Iterator<Map.Entry<UUID, ChannelSession>> it = ACTIVE_SESSIONS.entrySet().iterator();
 		while (it.hasNext()) {
 			Map.Entry<UUID, ChannelSession> entry = it.next();
@@ -178,8 +252,6 @@ public final class LimitlessHoldManager {
 				it.remove();
 				continue;
 			}
-
-			// Plus aucun signe de vie du joueur (message d'arrêt perdu, Alt-Tab...) : on coupe le pouvoir
 			if (ChannelWatchdog.isSilent(player)) {
 				broadcastState(player, false, false);
 				it.remove();
@@ -188,6 +260,29 @@ public final class LimitlessHoldManager {
 
 			ChannelSession session = entry.getValue();
 			session.ticksActive++;
+			if (session.ticksActive > MAX_HOLD_TICKS) {
+				CombatSpell spell = CombatSpell.byCharacterAndSlot(JjkCharacter.GOJO, session.slotIndex);
+				if (spell != null) {
+					long nowTick = player.level().getGameTime();
+					long[] cooldowns = cooldownMap.computeIfAbsent(player.getUUID(), ignored -> new long[9]);
+					cooldowns[session.slotIndex] = nowTick + spell.cooldownTicks(!session.redMode);
+				}
+				Vec3 handPos = computeHandOrbPos(player);
+				player.level().playSound(
+					null,
+					handPos.x,
+					handPos.y,
+					handPos.z,
+					session.redMode ? ModSounds.RED_HOLD_CLOSE : ModSounds.BLUE_CLOSE,
+					SoundSource.PLAYERS,
+					0.75f,
+					1.25f
+				);
+				broadcastState(player, false, false);
+				it.remove();
+				continue;
+			}
+
 			ServerLevel level = player.level();
 			Vec3 playerCenter = player.position().add(0.0, player.getBbHeight() * 0.5, 0.0);
 			Vec3 eyePos = player.getEyePosition();
@@ -200,19 +295,19 @@ public final class LimitlessHoldManager {
 					if (!session.flamethrowerActive) {
 						session.flamethrowerActive = true;
 						level.playSound(
-								null,
-								handPos.x,
-								handPos.y,
-								handPos.z,
-								SoundEvents.FIRECHARGE_USE,
-								SoundSource.PLAYERS,
-								0.95f,
-								1.15f
+							null,
+							handPos.x,
+							handPos.y,
+							handPos.z,
+							SoundEvents.FIRECHARGE_USE,
+							SoundSource.PLAYERS,
+							0.95f,
+							1.15f
 						);
 						player.sendOverlayMessage(Component.translatable(
-								fireKind == FireKind.SOUL
-										? "hud.jjkcraft.channel_red_soul_flamethrower"
-										: "hud.jjkcraft.channel_red_flamethrower"
+							fireKind == FireKind.SOUL
+								? "hud.jjkcraft.channel_red_soul_flamethrower"
+								: "hud.jjkcraft.channel_red_flamethrower"
 						));
 					}
 					applyRedFlamethrower(player, level, playerCenter, eyePos, look, handPos, session, fireKind == FireKind.SOUL);
@@ -230,21 +325,16 @@ public final class LimitlessHoldManager {
 		}
 	}
 
-	/**
-	 * Détecte si un bloc de feu (feu normal, feu des âmes, feu de camp allumé) se trouve
-	 * juste devant l'orbe rouge (entre les mains et ~2.8 blocs dans la direction du regard).
-	 */
 	private static FireKind findFireInFrontOfRedOrb(
-			ServerLevel level,
-			Vec3 eyePos,
-			Vec3 look,
-			Vec3 handPos
+		ServerLevel level,
+		Vec3 eyePos,
+		Vec3 look,
+		Vec3 handPos
 	) {
 		FireKind found = classifyFireAround(level, BlockPos.containing(handPos));
 		if (found != FireKind.NONE) {
 			return found;
 		}
-
 		for (double d = FIRE_DETECT_MIN_DIST; d <= FIRE_DETECT_MAX_DIST; d += 0.45) {
 			Vec3 sample = eyePos.add(look.scale(d));
 			BlockPos center = BlockPos.containing(sample);
@@ -280,24 +370,19 @@ public final class LimitlessHoldManager {
 		return FireKind.NONE;
 	}
 
-	/**
-	 * Lance-Flamme : l'orbe rouge propulse un cône de flammes, enflamme les cibles
-	 * dans le faisceau, inflige des dégâts continus et repousse légèrement les mobs.
-	 */
 	private static void applyRedFlamethrower(
-			ServerPlayer caster,
-			ServerLevel level,
-			Vec3 playerCenter,
-			Vec3 eyePos,
-			Vec3 look,
-			Vec3 handPos,
-			ChannelSession session,
-			boolean soulFlame
+		ServerPlayer caster,
+		ServerLevel level,
+		Vec3 playerCenter,
+		Vec3 eyePos,
+		Vec3 look,
+		Vec3 handPos,
+		ChannelSession session,
+		boolean soulFlame
 	) {
 		RandomSource rng = level.getRandom();
 		ParticleOptions flameParticle = soulFlame ? ParticleTypes.SMALL_FLAME : ParticleTypes.FLAME;
 
-		// 1. Jet de flammes directionnel depuis l'orbe rouge
 		Vec3 right = look.cross(new Vec3(0.0, 1.0, 0.0));
 		if (right.lengthSqr() < 1.0e-4) {
 			right = new Vec3(1.0, 0.0, 0.0);
@@ -325,10 +410,8 @@ public final class LimitlessHoldManager {
 			level.sendParticles(ParticleTypes.LAVA, emberOrigin.x, emberOrigin.y, emberOrigin.z, 1, 0.18, 0.12, 0.18, 0.02);
 		}
 
-		// 2. Dégâts, embrasement et recul sur les cibles dans le cône (sans traverser les murs)
 		List<Entity> targets = findMobTargets(level, caster, playerCenter, FLAME_RANGE);
 		DamageSource fireDamage = level.damageSources().indirectMagic(caster, caster);
-
 		for (Entity target : targets) {
 			Vec3 targetCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
 			Vec3 toTarget = targetCenter.subtract(eyePos);
@@ -341,21 +424,19 @@ public final class LimitlessHoldManager {
 				continue;
 			}
 
-			// Ligne de vue : les murs bloquent le lance-flamme
 			BlockHitResult wallCheck = level.clip(new ClipContext(
-					eyePos,
-					targetCenter,
-					ClipContext.Block.COLLIDER,
-					ClipContext.Fluid.NONE,
-					caster
+				eyePos,
+				targetCenter,
+				ClipContext.Block.COLLIDER,
+				ClipContext.Fluid.NONE,
+				caster
 			));
 			if (wallCheck.getType() == HitResult.Type.BLOCK
-					&& wallCheck.getLocation().distanceToSqr(eyePos) < toTarget.lengthSqr() - 0.35) {
+				&& wallCheck.getLocation().distanceToSqr(eyePos) < toTarget.lengthSqr() - 0.35) {
 				continue;
 			}
 
 			target.igniteForSeconds(soulFlame ? 7.0f : 5.0f);
-
 			if (session.ticksActive % 4 == 0 && target instanceof LivingEntity living) {
 				float falloff = (float) Math.max(0.45, 1.0 - (dist / (FLAME_RANGE + 1.0)));
 				float dmg = (soulFlame ? SOUL_FLAME_DAMAGE_PER_HIT : FLAME_DAMAGE_PER_HIT) * falloff;
@@ -366,31 +447,28 @@ public final class LimitlessHoldManager {
 			double power = FLAME_PUSH_STRENGTH * pushFalloff;
 			Vec3 vel = target.getDeltaMovement();
 			target.setDeltaMovement(
-					vel.x * 0.8 + look.x * power,
-					Math.max(vel.y * 0.85, 0.03),
-					vel.z * 0.8 + look.z * power
+				vel.x * 0.8 + look.x * power,
+				Math.max(vel.y * 0.85, 0.03),
+				vel.z * 0.8 + look.z * power
 			);
 			if (target instanceof ServerPlayer serverPlayer) {
 				serverPlayer.connection.send(new ClientboundSetEntityMotionPacket(serverPlayer));
 			}
 		}
 
-		// 3. Enflammer légèrement la surface touchée devant le jet (tous les 5 ticks)
 		if (session.ticksActive % 5 == 0) {
 			igniteFlamethrowerSurface(caster, level, eyePos, look, soulFlame);
 		}
-
-		// 4. Audio continu du lance-flamme + boucle de l'orbe rouge
 		if (session.ticksActive % 6 == 1) {
 			level.playSound(
-					null,
-					handPos.x,
-					handPos.y,
-					handPos.z,
-					SoundEvents.BLAZE_SHOOT,
-					SoundSource.PLAYERS,
-					0.45f,
-					1.25f + rng.nextFloat() * 0.2f
+				null,
+				handPos.x,
+				handPos.y,
+				handPos.z,
+				SoundEvents.BLAZE_SHOOT,
+				SoundSource.PLAYERS,
+				0.45f,
+				1.25f + rng.nextFloat() * 0.2f
 			);
 		}
 		if (session.ticksActive % 38 == 2) {
@@ -399,20 +477,20 @@ public final class LimitlessHoldManager {
 	}
 
 	private static void igniteFlamethrowerSurface(
-			ServerPlayer caster,
-			ServerLevel level,
-			Vec3 eyePos,
-			Vec3 look,
-			boolean soulFlame
+		ServerPlayer caster,
+		ServerLevel level,
+		Vec3 eyePos,
+		Vec3 look,
+		boolean soulFlame
 	) {
 		Vec3 rayStart = eyePos.add(look.scale(FIRE_DETECT_MAX_DIST));
 		Vec3 rayEnd = eyePos.add(look.scale(FLAME_RANGE));
 		BlockHitResult hit = level.clip(new ClipContext(
-				rayStart,
-				rayEnd,
-				ClipContext.Block.COLLIDER,
-				ClipContext.Fluid.NONE,
-				caster
+			rayStart,
+			rayEnd,
+			ClipContext.Block.COLLIDER,
+			ClipContext.Fluid.NONE,
+			caster
 		));
 		if (hit.getType() != HitResult.Type.BLOCK) {
 			return;
@@ -423,20 +501,20 @@ public final class LimitlessHoldManager {
 		}
 		if (BaseFireBlock.canBePlacedAt(level, placePos, hit.getDirection())) {
 			BlockState fireState = soulFlame
-					? Blocks.SOUL_FIRE.defaultBlockState()
-					: BaseFireBlock.getState(level, placePos);
+				? Blocks.SOUL_FIRE.defaultBlockState()
+				: BaseFireBlock.getState(level, placePos);
 			level.setBlock(placePos, fireState, 11);
 		}
 	}
 
 	private static void applyBluePull(
-			ServerPlayer caster,
-			ServerLevel level,
-			Vec3 playerCenter,
-			Vec3 eyePos,
-			Vec3 look,
-			Vec3 handPos,
-			ChannelSession session
+		ServerPlayer caster,
+		ServerLevel level,
+		Vec3 playerCenter,
+		Vec3 eyePos,
+		Vec3 look,
+		Vec3 handPos,
+		ChannelSession session
 	) {
 		List<Entity> targets = findMobTargets(level, caster, playerCenter, EFFECT_RADIUS);
 		for (Entity target : targets) {
@@ -454,21 +532,21 @@ public final class LimitlessHoldManager {
 			double fall = fallFactor(vel.y);
 			if (dist > BLUE_STOP_DISTANCE) {
 				Vec3 pullDir = toPlayer.scale(1.0 / dist);
-				double strength = BLUE_PULL_STRENGTH * Math.min(1.4, 0.65 + dist * 0.08);
+				double strength = BLUE_PULL_STRENGTH * Math.min(1.85, 0.85 + dist * 0.11);
 				double pullY = pullDir.y * strength;
 				if (pullY > 0.0) {
 					pullY *= 1.0 - BLUE_FALL_RESIST * fall;
 				}
 				target.setDeltaMovement(
-						vel.x * 0.82 + pullDir.x * strength,
-						vel.y * dampY(vel.y, 0.82, fall) + pullY + 0.01 * (1.0 - fall),
-						vel.z * 0.82 + pullDir.z * strength
+					vel.x * 0.72 + pullDir.x * strength,
+					vel.y * dampY(vel.y, 0.72, fall) + pullY + 0.02 * (1.0 - fall),
+					vel.z * 0.72 + pullDir.z * strength
 				);
 			} else {
 				target.setDeltaMovement(
-						vel.x * 0.65,
-						vel.y * dampY(vel.y, 0.65, fall),
-						vel.z * 0.65
+					vel.x * 0.55,
+					vel.y * dampY(vel.y, 0.55, fall),
+					vel.z * 0.55
 				);
 			}
 			if (target instanceof ServerPlayer serverPlayer) {
@@ -483,13 +561,13 @@ public final class LimitlessHoldManager {
 	}
 
 	private static void applyRedPush(
-			ServerPlayer caster,
-			ServerLevel level,
-			Vec3 playerCenter,
-			Vec3 eyePos,
-			Vec3 look,
-			Vec3 handPos,
-			ChannelSession session
+		ServerPlayer caster,
+		ServerLevel level,
+		Vec3 playerCenter,
+		Vec3 eyePos,
+		Vec3 look,
+		Vec3 handPos,
+		ChannelSession session
 	) {
 		List<Entity> targets = findMobTargets(level, caster, playerCenter, EFFECT_RADIUS);
 		for (Entity target : targets) {
@@ -506,9 +584,9 @@ public final class LimitlessHoldManager {
 			Vec3 pushDir = dist > 1.0e-4 ? awayFromPlayer.scale(1.0 / dist) : look;
 			double falloff = Math.max(0.35, 1.0 - (dist / (EFFECT_RADIUS + 0.5)));
 			double power = RED_PUSH_STRENGTH * falloff;
-
 			Vec3 vel = target.getDeltaMovement();
 			double fall = fallFactor(vel.y);
+
 			double pushY;
 			if (target.onGround()) {
 				pushY = Math.max(0.025, pushDir.y * power + 0.04 * falloff);
@@ -517,9 +595,9 @@ public final class LimitlessHoldManager {
 			}
 
 			target.setDeltaMovement(
-					vel.x * 0.75 + pushDir.x * power,
-					vel.y * dampY(vel.y, 0.75, fall) + pushY,
-					vel.z * 0.75 + pushDir.z * power
+				vel.x * 0.75 + pushDir.x * power,
+				vel.y * dampY(vel.y, 0.75, fall) + pushY,
+				vel.z * 0.75 + pushDir.z * power
 			);
 			if (target instanceof ServerPlayer serverPlayer) {
 				serverPlayer.connection.send(new ClientboundSetEntityMotionPacket(serverPlayer));
@@ -558,17 +636,17 @@ public final class LimitlessHoldManager {
 
 	private static List<Entity> findMobTargets(ServerLevel level, ServerPlayer caster, Vec3 center, double radius) {
 		AABB searchBox = new AABB(
-				center.x - radius, center.y - radius, center.z - radius,
-				center.x + radius, center.y + radius, center.z + radius
+			center.x - radius, center.y - radius, center.z - radius,
+			center.x + radius, center.y + radius, center.z + radius
 		);
 		return level.getEntities(
-				caster,
-				searchBox,
-				e -> e != caster
-						&& e instanceof LivingEntity
-						&& !(e instanceof BlueOrbEntity)
-						&& !(e instanceof RedOrbEntity)
-						&& !e.isSpectator()
+			caster,
+			searchBox,
+			e -> e != caster
+				&& e instanceof LivingEntity
+				&& !(e instanceof BlueOrbEntity)
+				&& !(e instanceof RedOrbEntity)
+				&& !e.isSpectator()
 		);
 	}
 
@@ -595,8 +673,8 @@ public final class LimitlessHoldManager {
 	}
 
 	public static void stopAll(MinecraftServer server) {
-		for (UUID id : List.copyOf(ACTIVE_SESSIONS.keySet())) {
-			ServerPlayer player = server.getPlayerList().getPlayer(id);
+		for (UUID playerId : java.util.List.copyOf(ACTIVE_SESSIONS.keySet())) {
+			ServerPlayer player = server.getPlayerList().getPlayer(playerId);
 			if (player != null) {
 				stopForPlayer(player);
 			}
