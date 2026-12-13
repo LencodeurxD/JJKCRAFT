@@ -11,8 +11,12 @@ import java.util.EnumSet;
  * Pour l'instant seul Infinity (Gojo) est branché.
  */
 public final class ActionDefs {
-	/** Un coup de la chaîne M1 : démarrage 3, impact 2 ticks, récupération 5 ; enchaînable dès le tick 5. */
-	public static final ActionDef M1 = new ActionDef(ActionKind.M1, 3, 2, 5, 5,
+	/** Coups 1 et 2 (Bim / Bam) : démarrage 3, impact 2, récupération 5 ; enchaînable au tick 10 (0,50 s, même rythme que la preview). */
+	public static final ActionDef M1 = new ActionDef(ActionKind.M1, 3, 2, 5, 10,
+		EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
+
+	/** Coup 3 finisseur (Boum) : démarrage 4, impact 2, cooldown 10 ticks (0,50 s) après l'impact avant le combo suivant. */
+	public static final ActionDef M1_FINISHER = new ActionDef(ActionKind.M1, 4, 2, 10, 16,
 		EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
 
 	private ActionDefs() {}

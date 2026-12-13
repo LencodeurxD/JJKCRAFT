@@ -14,7 +14,6 @@ import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
 import com.jjkcraft.spell.MalevolentShrineManager;
-import com.jjkcraft.spell.MugenManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -54,12 +53,11 @@ public final class PlayerCharacterManager {
 		syncToPlayer(player, false);
 	}
 
-	public static void syncToPlayer(ServerPlayer player, boolean resetMugenOnRespawn) {
+	public static void syncToPlayer(ServerPlayer player, boolean resetFlightOnRespawn) {
 		JjkCharacter character = getCharacter(player);
 		ServerPlayNetworking.send(player, new CharacterStatePayload(character.id()));
 		broadcastEntityState(player, character);
-		MugenManager.syncForCharacter(player, character, resetMugenOnRespawn);
-		EagleFlightManager.syncForCharacter(player, character, resetMugenOnRespawn);
+		EagleFlightManager.syncForCharacter(player, character, resetFlightOnRespawn);
 	}
 
 	public static void syncAllToPlayer(ServerPlayer recipient) {
@@ -103,7 +101,6 @@ public final class PlayerCharacterManager {
 		LimitlessHoldManager.stopForPlayer(player);
 		GiantBlueOrbManager.stopForPlayer(player);
 		HollowPurpleManager.stopForPlayer(player);
-		MugenManager.stopForPlayer(player);
 		EagleAttackManager.stopForPlayer(player);
 		EagleFlightManager.stopForPlayer(player);
 		DomainExpansionManager.stopForPlayer(player);
@@ -120,7 +117,6 @@ public final class PlayerCharacterManager {
 		ActionManager.clear(playerId);
 		M1Manager.clear(playerId);
 		HitstunManager.clear(playerId);
-		MugenManager.forgetPlayer(playerId);
 		EagleAttackManager.forgetPlayer(playerId);
 		EagleFlightManager.forgetPlayer(playerId);
 	}

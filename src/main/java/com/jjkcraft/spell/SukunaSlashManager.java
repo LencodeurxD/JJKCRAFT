@@ -29,9 +29,9 @@ import java.util.Optional;
 /**
  * Pouvoirs tranchants de Sukuna :
  * - Dismantle : coupure en X ou projectile lancé au mouvement de souris.
- * - Cleave : coupe instantanément 40 % de la vie de la cible regardée (bloqué par Mugen).
+ * - Cleave : coupe instantanément 40 % de la vie de la cible regardée (dégâts directs).
  * - World Cutting Slash : immense lame verticale de 200 m qui tranche tout (y compris Bedrock)
- *   et perce l'Infini (Mugen) de Gojo.
+ *   sur sa trajectoire.
  */
 public final class SukunaSlashManager {
 	private static final double CLEAVE_RANGE = 22.0;
@@ -93,7 +93,7 @@ public final class SukunaSlashManager {
 
 	/**
 	 * Cleave : verrouille l'entité que regarde le joueur (jusqu'à 22 blocs) et coupe directement
-	 * 40 % de sa vie maximale (respecte le bouclier Mugen de Gojo).
+	 * 40 % de sa vie maximale (dégâts directs).
 	 */
 	public static void castCleave(ServerPlayer player) {
 		ServerLevel level = player.level();
@@ -126,8 +126,8 @@ public final class SukunaSlashManager {
 				if (d < bestDist) {
 					bestDist = d;
 					bestTarget = candidate;
-				}
-			}
+		}
+		}
 		}
 
 		broadcastAnim(player, SukunaAnimPayload.MODE_CROSS_X, 0.0f, false);
@@ -177,7 +177,7 @@ public final class SukunaSlashManager {
 
 	/**
 	 * World Cutting Slash : déchaîne un slash vertical colossal de 200 m qui coupe tous les blocs
-	 * (Bedrock incluse), toutes les entités, et perce le bouclier Mugen de Gojo.
+	 * (Bedrock incluse), toutes les entités, sur sa trajectoire.
 	 */
 	public static void castWorldCuttingSlash(ServerPlayer player) {
 		ServerLevel level = player.level();
@@ -203,7 +203,7 @@ public final class SukunaSlashManager {
 		for (ServerPlayer watcher : PlayerLookup.tracking(player)) {
 			if (watcher.distanceToSqr(player) <= 2304.0) {
 				ServerPlayNetworking.send(watcher, flashKa);
-			}
+		}
 		}
 	}
 
@@ -260,13 +260,13 @@ public final class SukunaSlashManager {
 		float remaining = hpBefore - cutDamage;
 		if (remaining <= 0.0f) {
 			boolean hurt = target.hurtServer(level, source, 50000.0f);
-			if (!hurt) {
-				return;
-			}
+		if (!hurt) {
+			return;
+		}
 			if (!(target instanceof ServerPlayer)) {
 				spawnSeveredCorpse(level, target);
 				target.discard();
-			}
+		}
 			return;
 		}
 
@@ -278,7 +278,7 @@ public final class SukunaSlashManager {
 			if (!(target instanceof ServerPlayer)) {
 				spawnSeveredCorpse(level, target);
 				target.discard();
-			}
+		}
 			return;
 		}
 
@@ -298,35 +298,33 @@ public final class SukunaSlashManager {
 			? level.damageSources().playerAttack(attacker)
 			: level.damageSources().magic();
 
-		MugenManager.runBypassingMugen(() -> {
-			float hpBefore = target.getHealth();
-			float remaining = hpBefore - damage;
-			if (remaining <= 0.0f) {
-				boolean hurt = target.hurtServer(level, source, 50000.0f);
-				if (!hurt) {
-					return;
-				}
-				if (!(target instanceof ServerPlayer)) {
-					spawnSeveredCorpse(level, target);
-					target.discard();
-				}
-				return;
-			}
+		float hpBefore = target.getHealth();
+		float remaining = hpBefore - damage;
+		if (remaining <= 0.0f) {
+			boolean hurt = target.hurtServer(level, source, 50000.0f);
+		if (!hurt) {
+			return;
+		}
+			if (!(target instanceof ServerPlayer)) {
+				spawnSeveredCorpse(level, target);
+				target.discard();
+		}
+			return;
+		}
 
-			boolean hurt = target.hurtServer(level, source, damage);
-			if (!hurt) {
-				return;
-			}
-			if (!target.isAlive()) {
-				if (!(target instanceof ServerPlayer)) {
-					spawnSeveredCorpse(level, target);
-					target.discard();
-				}
-				return;
-			}
+		boolean hurt = target.hurtServer(level, source, damage);
+		if (!hurt) {
+			return;
+		}
+		if (!target.isAlive()) {
+			if (!(target instanceof ServerPlayer)) {
+				spawnSeveredCorpse(level, target);
+				target.discard();
+		}
+			return;
+		}
 
-			target.setHealth(Math.min(target.getHealth(), remaining));
-		});
+		target.setHealth(Math.min(target.getHealth(), remaining));
 	}
 
 	private static void spawnSeveredCorpse(ServerLevel level, LivingEntity target) {

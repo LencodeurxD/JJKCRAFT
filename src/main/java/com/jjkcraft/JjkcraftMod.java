@@ -16,6 +16,7 @@ import com.jjkcraft.network.ActionRejectPayload;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.CharacterStatePayload;
 import com.jjkcraft.network.EntityCharacterStatePayload;
+import com.jjkcraft.network.GojoM1SyncPayload;
 import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.network.SukunaHoldPayload;
 import com.jjkcraft.network.SukunaSlashPayload;
@@ -28,7 +29,6 @@ import com.jjkcraft.network.EagleStatePayload;
 import com.jjkcraft.network.EntityEagleFlightPayload;
 import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
-import com.jjkcraft.network.MugenStatePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.ChannelWatchdog;
@@ -40,7 +40,6 @@ import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
 import com.jjkcraft.spell.MalevolentShrineManager;
-import com.jjkcraft.spell.MugenManager;
 import com.jjkcraft.spell.SukunaSlashManager;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -125,10 +124,6 @@ public class JjkcraftMod implements ModInitializer {
 			PlayerSpellChannelPayload.CODEC
 		);
 		PayloadTypeRegistry.clientboundPlay().register(
-			MugenStatePayload.TYPE,
-			MugenStatePayload.CODEC
-		);
-		PayloadTypeRegistry.clientboundPlay().register(
 			DomainStatePayload.TYPE,
 			DomainStatePayload.CODEC
 		);
@@ -157,6 +152,10 @@ public class JjkcraftMod implements ModInitializer {
 			SukunaAnimPayload.CODEC
 		);
 		PayloadTypeRegistry.clientboundPlay().register(
+			GojoM1SyncPayload.TYPE,
+			GojoM1SyncPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
 			EagleStatePayload.TYPE,
 			EagleStatePayload.CODEC
 		);
@@ -175,7 +174,6 @@ public class JjkcraftMod implements ModInitializer {
 			(payload, context) -> context.server().execute(() -> M1Manager.handle(context.player()))
 		);
 
-		MugenManager.registerDamageProtection();
 		EagleFlightManager.registerFallDamageProtection();
 
 		ServerPlayNetworking.registerGlobalReceiver(
@@ -283,12 +281,10 @@ public class JjkcraftMod implements ModInitializer {
 		);
 
 		ServerTickEvents.START_SERVER_TICK.register(server -> {
-			MugenManager.beginTick(server);
 			DomainExpansionManager.beginTick(server);
 		});
 
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
-			MugenManager.endTick(server);
 			DomainExpansionManager.endTick(server);
 			MalevolentShrineManager.tick(server);
 			LimitlessHoldManager.tick(server, PLAYER_COOLDOWN_UNTIL);
@@ -315,7 +311,6 @@ public class JjkcraftMod implements ModInitializer {
 			LimitlessHoldManager.stopForPlayer(player);
 			GiantBlueOrbManager.stopForPlayer(player);
 			HollowPurpleManager.stopForPlayer(player);
-			MugenManager.stopForPlayer(player);
 			EagleAttackManager.stopForPlayer(player);
 			EagleFlightManager.stopForPlayer(player);
 			DomainExpansionManager.stopForPlayer(player);
@@ -331,7 +326,6 @@ public class JjkcraftMod implements ModInitializer {
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			LimitlessHoldManager.stopAll(server);
-			MugenManager.stopAll(server);
 			EagleAttackManager.stopAll(server);
 			EagleFlightManager.stopAll(server);
 			DomainExpansionManager.stopAll(server);
@@ -343,7 +337,6 @@ public class JjkcraftMod implements ModInitializer {
 
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			LimitlessHoldManager.clearAll();
-			MugenManager.clearAll();
 			EagleAttackManager.clearAll();
 			EagleFlightManager.clearAll();
 			DomainExpansionManager.clearAll();

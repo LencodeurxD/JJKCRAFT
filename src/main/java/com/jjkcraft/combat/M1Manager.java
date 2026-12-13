@@ -4,7 +4,10 @@ import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.character.PlayerCharacterManager;
 import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.RedOrbEntity;
+import com.jjkcraft.network.GojoM1SyncPayload;
 import com.jjkcraft.spell.DomainExpansionManager;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -27,20 +30,20 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Chaîne M1 (clic gauche) : 4 coups, le 4e est un finisseur qui projette la cible.
+ * Chaîne M1 (clic gauche) : combo de 3 coups (Bim -> Bam -> Boum), le 3e est un finisseur plus puissant avec cooldown de 0,5 s.
  * Valeurs provisoires, à régler en jeu.
  */
 public final class M1Manager {
-	private static final int COMBO_LENGTH = 4;
+	private static final int COMBO_LENGTH = 3;
 	/** Après le démarrage d'un coup, on a ce délai pour lancer le suivant sans retomber au coup 1. */
-	private static final int COMBO_WINDOW_TICKS = 14;
+	private static final int COMBO_WINDOW_TICKS = 22;
 	private static final double REACH = 3.4;
 	private static final double MIN_DOT = 0.45;
 	private static final int MAX_TARGETS = 3;
 	private static final double LUNGE = 0.30;
 
 	private static final float DAMAGE = 1.6f;
-	private static final float FINISHER_DAMAGE = 3.0f;
+	private static final float FINISHER_DAMAGE = 3.8f;
 	private static final double KB = 0.22;
 	private static final double KB_UP = 0.05;
 	private static final int STUN = 8;
@@ -75,18 +78,21 @@ public final class M1Manager {
 		if (HitstunManager.isStunned(player.getUUID(), now)) {
 			return;
 		}
-		if (!ActionManager.tryStart(player, ActionDefs.M1, -1, now)) {
+		State state = STATES.computeIfAbsent(player.getUUID(), id -> new State());
+		int upcomingIndex = (now - state.lastStartTick > COMBO_WINDOW_TICKS) ? 0 : state.nextIndex;
+		ActionDef m1Def = (upcomingIndex == COMBO_LENGTH - 1) ? ActionDefs.M1_FINISHER : ActionDefs.M1;
+		if (!ActionManager.tryStart(player, m1Def, -1, now)) {
 			return;
 		}
-
-		State state = STATES.computeIfAbsent(player.getUUID(), id -> new State());
-		if (now - state.lastStartTick > COMBO_WINDOW_TICKS) {
-			state.nextIndex = 0;
-		}
-		state.pendingIndex = state.nextIndex;
-		state.nextIndex = (state.nextIndex + 1) % COMBO_LENGTH;
+		state.pendingIndex = upcomingIndex;
+		state.nextIndex = (upcomingIndex + 1) % COMBO_LENGTH;
 		state.lastStartTick = now;
-		state.pendingHitTick = now + ActionDefs.M1.startupTicks();
+		state.pendingHitTick = now + m1Def.startupTicks();
+
+		GojoM1SyncPayload syncPayload = new GojoM1SyncPayload(player.getId(), upcomingIndex, m1Def.totalTicks());
+		for (ServerPlayer watcher : PlayerLookup.tracking(player)) {
+			ServerPlayNetworking.send(watcher, syncPayload);
+		}
 
 		// Petit pas en avant : le M1 "colle" à la cible
 		Vec3 look = player.getLookAngle();

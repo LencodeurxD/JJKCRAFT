@@ -8,7 +8,6 @@ import java.util.List;
 
 public enum CombatSpell {
 	// INFINITY — 5 sorts Blox Fruits (Z, X, C, V, F)
-	// Mugen / Infinity est désormais actif par défaut avec sa propre jauge au-dessus de Mastery 600.
 	INFINITE_PULSE(
 		0, "spell.jjkcraft.infinity_z", "Z", 1, true, 16, 28, 0xFF38BDF8, JjkCharacter.GOJO
 	),

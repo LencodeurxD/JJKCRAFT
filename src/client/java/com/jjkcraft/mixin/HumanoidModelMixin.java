@@ -4,6 +4,7 @@ import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
+import com.jjkcraft.client.render.GojoAnimationHelper;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -22,6 +23,8 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 	@Shadow @Final public ModelPart leftArm;
 	@Shadow @Final public ModelPart body;
 	@Shadow @Final public ModelPart head;
+	@Shadow @Final public ModelPart rightLeg;
+	@Shadow @Final public ModelPart leftLeg;
 
 	@Inject(method = "setupAnim", at = @At("TAIL"))
 	private void jjkcraft$applyTwoHandedOrbPose(T state, CallbackInfo ci) {
@@ -63,6 +66,10 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 
 		float blend = duck.jjkcraft$getChannelBlend();
 		if (blend <= 0.02f) {
+			if (duck.jjkcraft$isGojo() && !avatarState.isCrouching && avatarState.swimAmount <= 0.01f) {
+				GojoAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
+				return;
+			}
 			if (duck.jjkcraft$isCharacter74()) {
 				float still = 1.0f - Mth.clamp(duck.jjkcraft$getMoveSpeed74() * 4.0f, 0.0f, 0.85f);
 				this.rightArm.xRot = Mth.lerp(0.35f * still, this.rightArm.xRot, -0.34f);

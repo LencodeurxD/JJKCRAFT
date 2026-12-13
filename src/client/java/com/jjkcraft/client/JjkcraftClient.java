@@ -17,7 +17,6 @@ import com.jjkcraft.client.combat.DomainWorldTour;
 import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.combat.ImpactFrameHud;
 import com.jjkcraft.client.combat.ImpactFrameState;
-import com.jjkcraft.client.combat.MugenClientState;
 import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
 import com.jjkcraft.client.render.DomainExpansionEntityRenderer;
@@ -25,6 +24,7 @@ import com.jjkcraft.client.render.DomainSlicedBlockClient;
 import com.jjkcraft.client.render.EagleFeatherEntityRenderer;
 import com.jjkcraft.client.render.EagleVfxEntityRenderer;
 import com.jjkcraft.client.render.EagleWingKinematics;
+import com.jjkcraft.client.render.GojoAnimationHelper;
 import com.jjkcraft.client.render.EagleWingsRenderLayer;
 import com.jjkcraft.client.render.GashedBlockEntityRenderer;
 import com.jjkcraft.client.render.Character74GownRenderLayer;
@@ -55,8 +55,8 @@ import com.jjkcraft.network.EagleStatePayload;
 import com.jjkcraft.network.EntityEagleFlightPayload;
 import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
-import com.jjkcraft.network.MugenStatePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
+import com.jjkcraft.network.GojoM1SyncPayload;
 import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.EagleMovementHelper;
@@ -272,6 +272,13 @@ public class JjkcraftClient implements ClientModInitializer {
 		);
 
 		ClientPlayNetworking.registerGlobalReceiver(
+				GojoM1SyncPayload.TYPE,
+				(payload, context) -> context.client().execute(() ->
+						ClientActionState.onRemoteM1(payload.entityId(), payload.comboIndex(), payload.totalTicks())
+				)
+		);
+
+		ClientPlayNetworking.registerGlobalReceiver(
 				SukunaAnimPayload.TYPE,
 				(payload, context) -> context.client().execute(() ->
 						ClientSukunaAnimState.onRemoteAnim(payload.entityId(), payload.animMode(), payload.rollAngle(), payload.holding())
@@ -285,21 +292,6 @@ public class JjkcraftClient implements ClientModInitializer {
 				)
 		);
 
-		ClientPlayNetworking.registerGlobalReceiver(
-				MugenStatePayload.TYPE,
-				(payload, context) -> context.client().execute(() -> {
-					boolean wasBroken = MugenClientState.isBroken();
-					boolean wasActive = MugenClientState.isActive();
-					MugenClientState.setState(payload.active(), payload.gauge(), payload.brokenTicks());
-					if (context.client().player != null) {
-						if (payload.brokenTicks() > 0 && !wasBroken) {
-							context.client().player.sendOverlayMessage(Component.translatable("hud.jjkcraft.mugen_broken"));
-						} else if (wasBroken && payload.active() && !wasActive) {
-							context.client().player.sendOverlayMessage(Component.translatable("hud.jjkcraft.mugen_on"));
-						}
-					}
-				})
-		);
 
 		ClientPlayNetworking.registerGlobalReceiver(
 				DomainStatePayload.TYPE,
@@ -547,9 +539,9 @@ public class JjkcraftClient implements ClientModInitializer {
 			AbilityState.reset();
 			ClientActionState.reset();
 			ClientHitstunState.reset();
-			MugenClientState.reset();
 			EagleClientState.reset();
 			EagleWingKinematics.clearAll();
+			GojoAnimationHelper.clearAll();
 			DomainClientState.reset();
 			DomainSlicedBlockClient.clear();
 			ImpactFrameState.reset();
@@ -635,7 +627,8 @@ public class JjkcraftClient implements ClientModInitializer {
 			}
 			ClientActionState.clearBuffer();
 			ClientPlayNetworking.send(new M1Payload());
-			client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+			InteractionHand swingHand = ClientActionState.getLocalM1ComboIndex() == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+			client.player.swing(swingHand, SwingAnimation.DEFAULT, true);
 			return;
 		}
 		CombatSpell spell = CombatSpell.byCharacterAndSlot(JjkCharacter.GOJO, slot);

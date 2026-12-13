@@ -1,5 +1,8 @@
 package com.jjkcraft.mixin;
 
+import com.jjkcraft.character.JjkCharacter;
+import com.jjkcraft.client.character.ClientCharacterState;
+import com.jjkcraft.client.combat.ClientActionState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
@@ -71,6 +74,51 @@ public abstract class ItemInHandRendererMixin {
 			renderSukunaFirstPersonHands(partialTick, poseStack, submitNodeCollector, playerState);
 			ci.cancel();
 			return;
+		}
+		if (ClientCharacterState.get() == JjkCharacter.GOJO) {
+			float m1 = ClientActionState.getLocalM1Progress(partialTick);
+			if (m1 >= 0.0f && m1 < 1.0f) {
+				int comboIdx = ClientActionState.getLocalM1ComboIndex();
+				boolean leftHook = comboIdx == 1;
+				boolean finisher = comboIdx == 2;
+				float prepEnd = finisher ? 0.25f : 0.28f;
+				float strikeEnd = finisher ? 0.44f : 0.56f;
+				float impactEnd = finisher ? 0.60f : 0.70f;
+				float[] pose;
+				float sideSign = leftHook ? -1.0f : 1.0f;
+				float windYaw = (finisher ? -0.30f : -0.22f) * sideSign;
+				float windPitch = finisher ? -0.88f : -0.35f;
+				float windRoll = (finisher ? 0.25f : 0.0f) * sideSign;
+				float peakYaw = (finisher ? 1.25f : 0.85f) * sideSign;
+				float peakPitch = finisher ? 1.05f : 0.45f;
+				float peakRoll = (finisher ? -0.42f : -0.18f) * sideSign;
+				if (m1 < prepEnd) {
+					float k = m1 / prepEnd;
+					k = k * k * (3.0f - 2.0f * k);
+					pose = new float[] { Mth.lerp(k, 0.0f, windYaw), Mth.lerp(k, 0.0f, windPitch), Mth.lerp(k, 0.0f, windRoll) };
+				} else if (m1 < strikeEnd) {
+					float u = (m1 - prepEnd) / (strikeEnd - prepEnd);
+					float k = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+					pose = new float[] { Mth.lerp(k, windYaw, peakYaw), Mth.lerp(k, windPitch, peakPitch), Mth.lerp(k, windRoll, peakRoll) };
+				} else if (m1 < impactEnd) {
+					pose = new float[] { peakYaw, peakPitch, peakRoll };
+				} else {
+					float k = (m1 - impactEnd) / (1.0f - impactEnd);
+					k = k * k * (3.0f - 2.0f * k);
+					pose = new float[] { Mth.lerp(k, peakYaw, 0.0f), Mth.lerp(k, peakPitch, 0.0f), Mth.lerp(k, peakRoll, 0.0f) };
+				}
+				jjkcraft$renderArmSwing(
+					poseStack,
+					submitNodeCollector,
+					playerState,
+					leftHook ? HumanoidArm.LEFT : HumanoidArm.RIGHT,
+					pose[0],
+					pose[1],
+					pose[2]
+				);
+				ci.cancel();
+				return;
+			}
 		}
 		if (!ClientSpellChannelState.isLocalVisible()) {
 			return;

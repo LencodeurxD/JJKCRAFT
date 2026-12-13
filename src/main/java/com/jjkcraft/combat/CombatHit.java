@@ -17,7 +17,7 @@ public final class CombatHit {
 
 	/**
 	 * @param horizDir direction horizontale du knockback (normalisée ici, l'axe Y est ignoré)
-	 * @return true si le coup a touché (pas annulé par Mugen, etc.)
+	 * @return true si le coup a touché (pas annulé)
 	 */
 	public static boolean hit(
 		ServerLevel level,

@@ -2,6 +2,7 @@ package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.BattleCameraController;
+import com.jjkcraft.client.combat.ClientActionState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
@@ -44,6 +45,19 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		float ageTicks = entity.tickCount + partialTick;
 		float moveSpeed = (float) Math.hypot(entity.getDeltaMovement().x, entity.getDeltaMovement().z);
 		duck.jjkcraft$setCharacter74State(active74, entity.getId(), bodyYawDeg, ageTicks, moveSpeed);
+		boolean activeGojo = !entity.isInvisible() && !entity.isPassenger() && !entity.isSwimming() && !entity.isFallFlying() && ClientCharacterState.isGojo(entity.getId(), isLocal);
+		float gojoM1 = -1.0f;
+		int gojoM1Combo = 0;
+		if (activeGojo) {
+			if (isLocal) {
+				gojoM1 = ClientActionState.getLocalM1Progress(partialTick);
+				gojoM1Combo = ClientActionState.getLocalM1ComboIndex();
+			} else {
+				gojoM1 = ClientActionState.getRemoteM1Progress(entity.getId(), partialTick);
+				gojoM1Combo = ClientActionState.getRemoteM1ComboIndex(entity.getId());
+			}
+		}
+		duck.jjkcraft$setGojoState(activeGojo, entity.getId(), entity.isSprinting(), entity.onGround(), ageTicks, moveSpeed, gojoM1, gojoM1Combo);
 
 		boolean activeEagle = !entity.isInvisible() && ClientCharacterState.isEagle(entity.getId(), isLocal);
 		int eagleActionMode = activeEagle ? EagleClientState.getEntityActionMode(entity.getId(), isLocal) : 0;

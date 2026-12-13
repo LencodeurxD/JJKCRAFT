@@ -13,7 +13,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 import java.util.List;
-import java.util.Locale;
 
 /**
  * HUD style Blox Fruits agrandi (+30%) et lisible :
@@ -32,14 +31,6 @@ public final class BloxFruitsHud {
 	private static final int EDGE_MARGIN = 6;
 	private static final float FONT_CAP_HEIGHT = 7.0f;
 
-	// Étoiles déterministes (x fraction, y fraction 0..1, phase, couleur de base)
-	private static final float[] STAR_X = {0.07f, 0.16f, 0.25f, 0.34f, 0.43f, 0.52f, 0.61f, 0.70f, 0.79f, 0.87f, 0.94f};
-	private static final float[] STAR_Y = {0.20f, 0.76f, 0.32f, 0.68f, 0.22f, 0.74f, 0.34f, 0.64f, 0.22f, 0.72f, 0.48f};
-	private static final float[] STAR_PHASE = {0.0f, 1.3f, 2.7f, 0.8f, 3.5f, 1.9f, 4.2f, 0.4f, 2.3f, 3.8f, 1.1f};
-	private static final int[] STAR_TINT = {
-		0xFFFFFF, 0xBAE6FD, 0xE9D5FF, 0xFFFFFF, 0x7DD3FC, 0xF5D0FE,
-		0xFFFFFF, 0xC4B5FD, 0xBAE6FD, 0xFFFFFF, 0xE9D5FF
-	};
 
 	private BloxFruitsHud() {
 	}
@@ -69,9 +60,8 @@ public final class BloxFruitsHud {
 		int panelWidth = Math.max(MIN_PANEL_WIDTH, maxNameWidth + 68);
 		int panelHeight = HEADER_HEIGHT + spells.size() * ROW_HEIGHT;
 
-		boolean showInfinityBar = character == JjkCharacter.GOJO;
 		boolean showFeatherBar = character == JjkCharacter.EAGLE;
-		int barsBlockHeight = (BAR_HEIGHT + 16) * ((showInfinityBar || showFeatherBar) ? 2 : 1) + 6;
+		int barsBlockHeight = (BAR_HEIGHT + 16) * (showFeatherBar ? 2 : 1) + 6;
 		int totalVirtualHeight = panelHeight + barsBlockHeight + EDGE_MARGIN * 2;
 
 		int screenW = graphics.guiWidth();
@@ -131,49 +121,6 @@ public final class BloxFruitsHud {
 			0xFFFFFFFF,
 			true
 		);
-
-		// 1b. Barre "Infinity" (dégradé spatial cosmique bleu -> mauve + étoiles scintillantes)
-		if (showInfinityBar) {
-			int infinityBarY = masteryTitleY - BAR_HEIGHT - 6;
-			int infinityTitleY = infinityBarY - titleVisualH - 4;
-			String infTitle;
-			int infTitleColor;
-			if (MugenClientState.isBroken()) {
-				int secs = Math.max(1, (MugenClientState.getBrokenTicks() + 19) / 20);
-				infTitle = String.format(Locale.ROOT, "Infinity · %d:%02d", secs / 60, secs % 60);
-				infTitleColor = 0xFFFCA5A5;
-			} else {
-				int pctInt = Math.round(MugenClientState.getGauge());
-				infTitle = pctInt >= 100 ? "Infinity" : "Infinity · " + pctInt + "%";
-				infTitleColor = 0xFFFFFFFF;
-			}
-			int infTitleW = Math.round(mc.font.width(infTitle) * titleScale);
-			drawScaledOutlinedText(
-				graphics,
-				mc.font,
-				infTitle,
-				panelX + (panelWidth - infTitleW) / 2,
-				infinityTitleY,
-				titleScale,
-				infTitleColor
-			);
-
-			graphics.fill(panelX - 1, infinityBarY - 1, panelX + panelWidth + 1, infinityBarY + BAR_HEIGHT + 1, 0xFF09090B);
-			graphics.fill(
-				panelX,
-				infinityBarY,
-				panelX + panelWidth,
-				infinityBarY + BAR_HEIGHT,
-				MugenClientState.isBroken() ? 0xFF3B1518 : 0xFF0D0B26
-			);
-
-			float pct = Mth.clamp(MugenClientState.getGauge() / 100.0f, 0.0f, 1.0f);
-			int fillW = Math.round(panelWidth * pct);
-			if (fillW > 0 && !MugenClientState.isBroken()) {
-				drawCosmicSpaceBar(graphics, panelX, infinityBarY, fillW, panelWidth, BAR_HEIGHT);
-			}
-			drawSegments(graphics, panelX, infinityBarY, panelWidth);
-		}
 
 		// 1c. Barre "Feather" (rouge uni sans dégradé pour le pouvoir Eagle)
 		if (showFeatherBar) {
@@ -299,83 +246,6 @@ public final class BloxFruitsHud {
 		}
 
 		graphics.pose().popMatrix();
-	}
-
-	private static void drawCosmicSpaceBar(
-		GuiGraphicsExtractor graphics,
-		int x,
-		int y,
-		int fillW,
-		int fullWidth,
-		int height
-	) {
-		float time = (System.currentTimeMillis() % 60000L) / 1000.0f;
-		int stepX = 2;
-
-		for (int py = 0; py < height; py++) {
-			float v = (float) py / Math.max(1, height - 1);
-			for (int px = 0; px < fillW; px += stepX) {
-				int sliceW = Math.min(stepX, fillW - px);
-				float u = (float) px / Math.max(1, fullWidth);
-
-				double swirl = Math.sin(u * 5.6 - v * 2.3 + time * 1.15) * 0.26
-					+ Math.cos(u * 9.4 + v * 3.1 - time * 0.85) * 0.16;
-				float mix = Mth.clamp(u * 0.66f + (1.0f - v) * 0.34f + (float) swirl, 0.0f, 1.0f);
-
-				int r;
-				int g;
-				int b;
-				if (mix < 0.35f) {
-					float k = mix / 0.35f;
-					r = Math.round(14 + (37 - 14) * k);
-					g = Math.round(24 + (99 - 24) * k);
-					b = Math.round(92 + (235 - 92) * k);
-				} else if (mix < 0.70f) {
-					float k = (mix - 0.35f) / 0.35f;
-					r = Math.round(37 + (124 - 37) * k);
-					g = Math.round(99 + (58 - 99) * k);
-					b = Math.round(235 + (237 - 235) * k);
-				} else {
-					float k = (mix - 0.70f) / 0.30f;
-					r = Math.round(124 + (192 - 124) * k);
-					g = Math.round(58 + (68 - 58) * k);
-					b = Math.round(237 + (242 - 237) * k);
-				}
-
-				double ribbonCenter = 0.5 + 0.34 * Math.sin(u * 6.4 + time * 0.95);
-				double dist = (v - ribbonCenter) * 2.7;
-				double ribbonGlow = Math.exp(-(dist * dist));
-				r = Mth.clamp(r + (int) Math.round(ribbonGlow * 48.0), 0, 255);
-				g = Mth.clamp(g + (int) Math.round(ribbonGlow * 86.0), 0, 255);
-				b = Mth.clamp(b + (int) Math.round(ribbonGlow * 62.0), 0, 255);
-
-				if (py == 0) {
-					r = Math.min(255, r + 22);
-					g = Math.min(255, g + 24);
-					b = Math.min(255, b + 28);
-				} else if (py == height - 1) {
-					r = Math.max(0, r - 18);
-					g = Math.max(0, g - 16);
-					b = Math.max(0, b - 14);
-				}
-
-				int argb = 0xFF000000 | (r << 16) | (g << 8) | b;
-				graphics.fill(x + px, y + py, x + px + sliceW, y + py + 1, argb);
-			}
-		}
-
-		for (int i = 0; i < STAR_X.length; i++) {
-			int sx = Math.round(STAR_X[i] * fullWidth);
-			int sy = Mth.clamp(Math.round(STAR_Y[i] * (height - 1)), 0, height - 1);
-			if (sx >= 0 && sx < fillW) {
-				float twinkle = 0.45f + 0.55f * (float) Math.sin(time * 2.5 + STAR_PHASE[i]);
-				if (twinkle > 0.35f) {
-					int alpha = Mth.clamp(Math.round(twinkle * 245.0f), 90, 250);
-					int starArgb = (alpha << 24) | STAR_TINT[i];
-					graphics.fill(x + sx, y + sy, x + sx + 1, y + sy + 1, starArgb);
-				}
-			}
-		}
 	}
 
 	private static void drawSegments(GuiGraphicsExtractor graphics, int x, int y, int width) {

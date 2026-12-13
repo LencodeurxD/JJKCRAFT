@@ -7,9 +7,9 @@ import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
-import com.jjkcraft.client.combat.MugenClientState;
 import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.render.EagleWingKinematics;
+import com.jjkcraft.client.render.GojoAnimationHelper;
 import com.jjkcraft.client.sixeyes.SixEyesState;
 
 import java.util.Map;
@@ -30,7 +30,6 @@ public final class ClientCharacterState {
 		current = next != null ? next : JjkCharacter.EMPTY;
 		if (current != JjkCharacter.GOJO) {
 			ClientSpellChannelState.reset();
-			MugenClientState.reset();
 			SixEyesState.reset();
 		}
 		if (current != JjkCharacter.SUKUNA) {
@@ -52,6 +51,7 @@ public final class ClientCharacterState {
 			ENTITY_CHARACTERS.remove(entityId);
 			Gown74ClothSimulation.forget(entityId);
 			EagleWingKinematics.forget(entityId);
+			GojoAnimationHelper.forget(entityId);
 			EagleClientState.setRemoteFlying(entityId, false);
 		} else {
 			JjkCharacter prev = ENTITY_CHARACTERS.put(entityId, resolved);
@@ -62,6 +62,9 @@ public final class ClientCharacterState {
 				EagleWingKinematics.forget(entityId);
 				EagleClientState.setRemoteFlying(entityId, false);
 			}
+			if (prev == JjkCharacter.GOJO && resolved != JjkCharacter.GOJO) {
+				GojoAnimationHelper.forget(entityId);
+			}
 		}
 	}
 
@@ -71,6 +74,14 @@ public final class ClientCharacterState {
 			return known == JjkCharacter.CHARACTER_74;
 		}
 		return isLocalPlayer && current == JjkCharacter.CHARACTER_74;
+	}
+
+	public static boolean isGojo(int entityId, boolean isLocalPlayer) {
+		JjkCharacter known = ENTITY_CHARACTERS.get(entityId);
+		if (known != null) {
+			return known == JjkCharacter.GOJO;
+		}
+		return isLocalPlayer && current == JjkCharacter.GOJO;
 	}
 
 	public static boolean isEagle(int entityId, boolean isLocalPlayer) {
@@ -86,6 +97,7 @@ public final class ClientCharacterState {
 		ENTITY_CHARACTERS.clear();
 		Gown74ClothSimulation.clearAll();
 		EagleWingKinematics.clearAll();
+		GojoAnimationHelper.clearAll();
 		EagleClientState.reset();
 		AbilityState.reset();
 		DomainClientState.reset();

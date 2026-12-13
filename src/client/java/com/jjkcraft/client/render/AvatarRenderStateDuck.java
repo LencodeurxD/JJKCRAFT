@@ -37,4 +37,14 @@ public interface AvatarRenderStateDuck {
 	float jjkcraft$getEagleStrafe();
 	int jjkcraft$getEagleActionMode();
 	void jjkcraft$setEagleState(boolean active, boolean flying, int entityId, float ageTicks, float moveSpeed, float forward, float strafe, int actionMode);
+
+	boolean jjkcraft$isGojo();
+	int jjkcraft$getGojoEntityId();
+	boolean jjkcraft$isGojoSprinting();
+	boolean jjkcraft$isGojoOnGround();
+	float jjkcraft$getGojoAgeTicks();
+	float jjkcraft$getGojoMoveSpeed();
+	float jjkcraft$getGojoM1Progress();
+	int jjkcraft$getGojoM1ComboIndex();
+	void jjkcraft$setGojoState(boolean active, int entityId, boolean sprinting, boolean onGround, float ageTicks, float moveSpeed, float m1Progress, int m1ComboIndex);
 }

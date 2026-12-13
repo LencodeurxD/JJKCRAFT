@@ -30,6 +30,14 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Unique private float jjkcraft$eagleForward = 0.0f;
 	@Unique private float jjkcraft$eagleStrafe = 0.0f;
 	@Unique private int jjkcraft$eagleActionMode = 0;
+	@Unique private boolean jjkcraft$isGojo = false;
+	@Unique private int jjkcraft$gojoEntityId = -1;
+	@Unique private boolean jjkcraft$gojoSprinting = false;
+	@Unique private boolean jjkcraft$gojoOnGround = true;
+	@Unique private float jjkcraft$gojoAgeTicks = 0.0f;
+	@Unique private float jjkcraft$gojoMoveSpeed = 0.0f;
+	@Unique private float jjkcraft$gojoM1Progress = -1.0f;
+	@Unique private int jjkcraft$gojoM1ComboIndex = 0;
 
 	@Override public float jjkcraft$getChannelBlend() { return this.jjkcraft$blend; }
 	@Override public boolean jjkcraft$isChannelRed() { return this.jjkcraft$red; }
@@ -100,5 +108,25 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 		this.jjkcraft$eagleForward = forward;
 		this.jjkcraft$eagleStrafe = strafe;
 		this.jjkcraft$eagleActionMode = actionMode;
+	}
+
+	@Override public boolean jjkcraft$isGojo() { return this.jjkcraft$isGojo; }
+	@Override public int jjkcraft$getGojoEntityId() { return this.jjkcraft$gojoEntityId; }
+	@Override public boolean jjkcraft$isGojoSprinting() { return this.jjkcraft$gojoSprinting; }
+	@Override public boolean jjkcraft$isGojoOnGround() { return this.jjkcraft$gojoOnGround; }
+	@Override public float jjkcraft$getGojoAgeTicks() { return this.jjkcraft$gojoAgeTicks; }
+	@Override public float jjkcraft$getGojoMoveSpeed() { return this.jjkcraft$gojoMoveSpeed; }
+	@Override public float jjkcraft$getGojoM1Progress() { return this.jjkcraft$gojoM1Progress; }
+	@Override public int jjkcraft$getGojoM1ComboIndex() { return this.jjkcraft$gojoM1ComboIndex; }
+	@Override
+	public void jjkcraft$setGojoState(boolean active, int entityId, boolean sprinting, boolean onGround, float ageTicks, float moveSpeed, float m1Progress, int m1ComboIndex) {
+		this.jjkcraft$isGojo = active;
+		this.jjkcraft$gojoEntityId = entityId;
+		this.jjkcraft$gojoSprinting = sprinting;
+		this.jjkcraft$gojoOnGround = onGround;
+		this.jjkcraft$gojoAgeTicks = ageTicks;
+		this.jjkcraft$gojoMoveSpeed = moveSpeed;
+		this.jjkcraft$gojoM1Progress = m1Progress;
+		this.jjkcraft$gojoM1ComboIndex = m1ComboIndex;
 	}
 }
