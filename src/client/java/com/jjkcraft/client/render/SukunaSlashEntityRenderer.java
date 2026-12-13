@@ -71,6 +71,7 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 		boolean isProj = state.slashMode == SukunaSlashEntity.MODE_PROJECTILE;
 		boolean isWorldCut = state.slashMode == SukunaSlashEntity.MODE_WORLD_CUTTING;
 		boolean isCleave = state.slashMode == SukunaSlashEntity.MODE_CLEAVE;
+		boolean isM1X = state.slashMode == SukunaSlashEntity.MODE_M1_X;
 		float maxTicks = isWorldCut
 			? SukunaSlashEntity.WORLD_SLASH_LIFE_TICKS
 			: (isProj
@@ -93,13 +94,13 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 			return;
 		}
 
-		float entityScale = isCleave ? Mth.clamp(state.slashScale, 0.5f, 3.0f) : 1.0f;
+		float entityScale = (isCleave || isM1X) ? Mth.clamp(state.slashScale, 0.5f, 3.0f) : 1.0f;
 		int alpha = Math.round(255.0f * (1.0f - life * (isWorldCut ? 0.28f : 0.52f)));
 		float scaleGrow = (isWorldCut ? 0.90f : 0.85f) + sweepHead * 0.22f;
-		float halfW = (isWorldCut ? 8.40f : (isCleave ? 1.48f * entityScale : (isProj ? 2.00f : 2.40f))) * scaleGrow;
+		float halfW = (isWorldCut ? 8.40f : (isCleave ? 1.48f * entityScale : (isM1X ? 2.40f * entityScale : (isProj ? 2.00f : 2.40f)))) * scaleGrow;
 		float thicknessPinch = 1.0f - life * (isWorldCut ? 0.24f : 0.42f);
-		float halfH = (isWorldCut ? 1.45f : (isCleave ? 0.44f * Mth.sqrt(entityScale) : 0.56f)) * thicknessPinch;
-		float arcDepth = isWorldCut ? 1.38f : (isCleave ? 0.38f * Mth.sqrt(entityScale) : 0.36f);
+		float halfH = (isWorldCut ? 1.45f : (isCleave ? 0.44f * Mth.sqrt(entityScale) : (isM1X ? 0.56f * Mth.sqrt(entityScale) : 0.56f))) * thicknessPinch;
+		float arcDepth = isWorldCut ? 1.38f : (isCleave || isM1X ? 0.38f * Mth.sqrt(entityScale) : 0.36f);
 		float forwardSnap = (isProj || isWorldCut) ? 0.0f : sweepHead * 0.24f;
 		int segs = isWorldCut ? 24 : 16;
 

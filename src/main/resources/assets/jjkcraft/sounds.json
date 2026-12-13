@@ -204,5 +204,43 @@
         "stream": true
       }
     ]
+  },
+  "sukuna_theme": {
+    "sounds": [
+      {
+        "name": "jjkcraft:sukuna_theme",
+        "stream": true
+      }
+    ]
+  },
+  "sukuna_swing_1": {
+    "sounds": [
+      "jjkcraft:sukuna_swing_1"
+    ]
+  },
+  "sukuna_swing_2": {
+    "sounds": [
+      "jjkcraft:sukuna_swing_2"
+    ]
+  },
+  "sukuna_swing_3": {
+    "sounds": [
+      "jjkcraft:sukuna_swing_3"
+    ]
+  },
+  "sukuna_swing_finisher": {
+    "sounds": [
+      "jjkcraft:sukuna_swing_finisher"
+    ]
+  },
+  "sukuna_hit_light": {
+    "sounds": [
+      "jjkcraft:sukuna_hit_light"
+    ]
+  },
+  "sukuna_hit_heavy": {
+    "sounds": [
+      "jjkcraft:sukuna_hit_heavy"
+    ]
   }
 }

@@ -57,6 +57,12 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 			ci.cancel();
 			return;
 		}
+		if (state instanceof AvatarRenderStateDuck duck && duck.jjkcraft$isSukuna()) {
+			Identifier playerSkin = this.getTextureLocation(state);
+			if (playerSkin != null) {
+				duck.jjkcraft$setSukunaSkinTexture(playerSkin);
+			}
+		}
 		if (state.entityType == null) {
 			return;
 		}

@@ -9,8 +9,10 @@ import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.combat.SukunaDragState;
+import com.jjkcraft.client.combat.SukunaIntroState;
 import com.jjkcraft.client.render.EagleWingKinematics;
 import com.jjkcraft.client.render.GojoAnimationHelper;
+import com.jjkcraft.client.render.SukunaAnimationHelper;
 import com.jjkcraft.client.sixeyes.SixEyesState;
 
 import java.util.ArrayList;
@@ -32,6 +34,7 @@ public final class ClientCharacterState {
 		JjkCharacter previous = current;
 		current = next != null ? next : JjkCharacter.EMPTY;
 		GojoIntroState.onCharacterSet(previous, current);
+		SukunaIntroState.onCharacterSet(previous, current);
 		if (current != JjkCharacter.GOJO) {
 			ClientSpellChannelState.reset();
 			SixEyesState.reset();
@@ -49,16 +52,25 @@ public final class ClientCharacterState {
 		}
 	}
 
-	public static void setEntityCharacter(int entityId, JjkCharacter next) {
+	/**
+	 * @param intro vrai si le serveur annonce un VRAI changement de personnage (et non une simple synchronisation) :
+	 *              l'animation d'entree est alors jouee, y compris pour les autres joueurs en multijoueur.
+	 */
+	public static void setEntityCharacter(int entityId, JjkCharacter next, boolean intro) {
 		JjkCharacter resolved = next != null ? next : JjkCharacter.EMPTY;
 		if (resolved == JjkCharacter.EMPTY) {
 			ENTITY_CHARACTERS.remove(entityId);
+			GojoIntroState.forgetRemote(entityId);
 			Gown74ClothSimulation.forget(entityId);
 			EagleWingKinematics.forget(entityId);
 			GojoAnimationHelper.forget(entityId);
+			SukunaIntroState.forget(entityId);
+			SukunaAnimationHelper.forget(entityId);
 			EagleClientState.setRemoteFlying(entityId, false);
 		} else {
 			JjkCharacter prev = ENTITY_CHARACTERS.put(entityId, resolved);
+			SukunaIntroState.onEntityCharacterSet(entityId, prev, resolved, intro);
+			GojoIntroState.onEntityCharacterSet(entityId, prev, resolved, intro);
 			if (prev == JjkCharacter.CHARACTER_74 && resolved != JjkCharacter.CHARACTER_74) {
 				Gown74ClothSimulation.forget(entityId);
 			}
@@ -68,6 +80,9 @@ public final class ClientCharacterState {
 			}
 			if (prev == JjkCharacter.GOJO && resolved != JjkCharacter.GOJO) {
 				GojoAnimationHelper.forget(entityId);
+			}
+			if (prev == JjkCharacter.SUKUNA && resolved != JjkCharacter.SUKUNA) {
+				SukunaAnimationHelper.forget(entityId);
 			}
 		}
 	}
@@ -88,15 +103,38 @@ public final class ClientCharacterState {
 		return isLocalPlayer && current == JjkCharacter.GOJO;
 	}
 
-	/** Identifiants de toutes les entites (hors joueur local) que le serveur a annoncees comme etant Gojo. */
-	public static List<Integer> getOtherGojoEntityIds() {
+	public static boolean isSukuna(int entityId, boolean isLocalPlayer) {
+		JjkCharacter known = ENTITY_CHARACTERS.get(entityId);
+		if (known != null) {
+			return known == JjkCharacter.SUKUNA;
+		}
+		return isLocalPlayer && current == JjkCharacter.SUKUNA;
+	}
+
+	/** Identifiants de toutes les entites (hors joueur local) que le serveur a annoncees comme incarnant ce personnage. */
+	public static List<Integer> getOtherEntityIds(JjkCharacter character) {
 		List<Integer> ids = new ArrayList<>();
 		for (Map.Entry<Integer, JjkCharacter> entry : ENTITY_CHARACTERS.entrySet()) {
-			if (entry.getValue() == JjkCharacter.GOJO) {
+			if (entry.getValue() == character) {
 				ids.add(entry.getKey());
 			}
 		}
 		return ids;
+	}
+
+	/** Ancien nom, conserve pour compatibilite avec l'ancien GojoThemeClient (remplace par CharacterThemeClient). */
+	@Deprecated
+	public static List<Integer> getOtherGojoEntityIds() {
+		return getOtherEntityIds(JjkCharacter.GOJO);
+	}
+
+	/** Personnage d'une entite (le joueur local utilise son propre etat tant que le serveur n'a rien annonce). */
+	public static JjkCharacter getEntityCharacter(int entityId, boolean isLocalPlayer) {
+		JjkCharacter known = ENTITY_CHARACTERS.get(entityId);
+		if (known != null) {
+			return known;
+		}
+		return isLocalPlayer ? current : JjkCharacter.EMPTY;
 	}
 
 	public static boolean isEagle(int entityId, boolean isLocalPlayer) {
@@ -110,10 +148,12 @@ public final class ClientCharacterState {
 	public static void reset() {
 		current = JjkCharacter.EMPTY;
 		GojoIntroState.reset();
+		SukunaIntroState.reset();
 		ENTITY_CHARACTERS.clear();
 		Gown74ClothSimulation.clearAll();
 		EagleWingKinematics.clearAll();
 		GojoAnimationHelper.clearAll();
+		SukunaAnimationHelper.clearAll();
 		EagleClientState.reset();
 		AbilityState.reset();
 		DomainClientState.reset();

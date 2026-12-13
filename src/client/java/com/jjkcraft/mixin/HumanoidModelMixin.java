@@ -7,6 +7,7 @@ import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.combat.GuardClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import com.jjkcraft.client.render.GojoAnimationHelper;
+import com.jjkcraft.client.render.SukunaAnimationHelper;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -67,6 +68,9 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 				this.leftArm.xRot = Mth.lerp(domainBlend, this.leftArm.xRot, 0.14f);
 				this.head.xRot = Mth.lerp(domainBlend, this.head.xRot, -0.08f);
 			}
+			if (duck.jjkcraft$isSukuna()) {
+				SukunaAnimationHelper.syncAuxiliaryPose(duck, domainBlend, false);
+			}
 			return;
 		}
 
@@ -74,6 +78,9 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 		float sukunaHoldBlend = duck.jjkcraft$getSukunaHoldBlend();
 		if (sukunaMode >= 0 || sukunaHoldBlend > 0.02f) {
 			applySukunaThirdPersonPose(avatarState, duck, sukunaMode, sukunaHoldBlend);
+			if (duck.jjkcraft$isSukuna()) {
+				SukunaAnimationHelper.syncActiveSkillArms(avatarState, duck, sukunaMode, duck.jjkcraft$getSukunaProgress(), sukunaHoldBlend, this.body);
+			}
 			return;
 		}
 
@@ -83,6 +90,14 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 			if (duck.jjkcraft$isGojo() && (gojoSkillActive || (!avatarState.isCrouching && avatarState.swimAmount <= 0.01f))) {
 				GojoAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
 				applyGojoIntroPose(duck);
+				return;
+			}
+			if (duck.jjkcraft$isSukuna()) {
+				if (!avatarState.isCrouching && avatarState.swimAmount <= 0.01f) {
+					SukunaAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
+				} else {
+					SukunaAnimationHelper.syncAuxiliaryPose(duck, 0.0f, avatarState.isCrouching);
+				}
 				return;
 			}
 			if (duck.jjkcraft$isCharacter74()) {
@@ -109,7 +124,7 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 	}
 
 	/**
-	 * Pose de l'animation d'entree de Gojo (« Nah, I'd win. ») : uniquement pour le joueur local.
+	 * Pose de l'animation d'entree de Gojo (« Nah, I'd win. ») : le joueur local et les autres joueurs (multijoueur).
 	 * Deux poses se fondent l'une dans l'autre :
 	 *  - pose FLOTTANTE pendant la descente : mains dans les poches, corps droit, menton legerement baisse ;
 	 *  - pose FINALE a l'atterrissage : main gauche dans la poche, main droite levee, tete penchee.
@@ -127,7 +142,7 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 			return;
 		}
 		float salute = GojoIntroState.getSaluteBlend(id, age);
-		float poseAge = GojoIntroState.getPoseAge(age);
+		float poseAge = GojoIntroState.getPoseAge(id, age);
 		float wave = Mth.sin(poseAge * 0.30f) * 0.04f * salute;
 		float sway = Mth.sin(poseAge * 0.18f) * (1.0f - salute);
 

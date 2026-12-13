@@ -46,7 +46,8 @@ public final class PlayerCharacterManager {
 		} else {
 			PLAYER_CHARACTERS.put(playerId, character);
 		}
-		syncToPlayer(player);
+		// Vrai changement de personnage : tous les joueurs voient l'animation d'entree
+		syncToPlayer(player, false, previous != character && character != JjkCharacter.EMPTY);
 	}
 
 	public static void syncToPlayer(ServerPlayer player) {
@@ -54,9 +55,13 @@ public final class PlayerCharacterManager {
 	}
 
 	public static void syncToPlayer(ServerPlayer player, boolean resetFlightOnRespawn) {
+		syncToPlayer(player, resetFlightOnRespawn, false);
+	}
+
+	private static void syncToPlayer(ServerPlayer player, boolean resetFlightOnRespawn, boolean playIntro) {
 		JjkCharacter character = getCharacter(player);
 		ServerPlayNetworking.send(player, new CharacterStatePayload(character.id()));
-		broadcastEntityState(player, character);
+		broadcastEntityState(player, character, playIntro);
 		EagleFlightManager.syncForCharacter(player, character, resetFlightOnRespawn);
 	}
 
@@ -67,7 +72,7 @@ public final class PlayerCharacterManager {
 		}
 		for (ServerPlayer other : server.getPlayerList().getPlayers()) {
 			JjkCharacter ch = getCharacter(other);
-			ServerPlayNetworking.send(recipient, new EntityCharacterStatePayload(other.getId(), ch.id()));
+			ServerPlayNetworking.send(recipient, new EntityCharacterStatePayload(other.getId(), ch.id(), false));
 		}
 		EagleFlightManager.syncAllToPlayer(recipient);
 	}
@@ -77,7 +82,7 @@ public final class PlayerCharacterManager {
 		if (server == null) {
 			return;
 		}
-		EntityCharacterStatePayload payload = new EntityCharacterStatePayload(player.getId(), JjkCharacter.EMPTY.id());
+		EntityCharacterStatePayload payload = new EntityCharacterStatePayload(player.getId(), JjkCharacter.EMPTY.id(), false);
 		for (ServerPlayer other : server.getPlayerList().getPlayers()) {
 			if (other != player) {
 				ServerPlayNetworking.send(other, payload);
@@ -85,12 +90,12 @@ public final class PlayerCharacterManager {
 		}
 	}
 
-	private static void broadcastEntityState(ServerPlayer subject, JjkCharacter character) {
+	private static void broadcastEntityState(ServerPlayer subject, JjkCharacter character, boolean playIntro) {
 		MinecraftServer server = subject.level().getServer();
 		if (server == null) {
 			return;
 		}
-		EntityCharacterStatePayload payload = new EntityCharacterStatePayload(subject.getId(), character.id());
+		EntityCharacterStatePayload payload = new EntityCharacterStatePayload(subject.getId(), character.id(), playIntro);
 		for (ServerPlayer recipient : server.getPlayerList().getPlayers()) {
 			ServerPlayNetworking.send(recipient, payload);
 		}

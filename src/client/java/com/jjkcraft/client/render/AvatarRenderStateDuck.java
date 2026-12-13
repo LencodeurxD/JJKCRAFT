@@ -1,5 +1,7 @@
 package com.jjkcraft.client.render;
 
+import net.minecraft.resources.Identifier;
+
 /**
  * Interface injectée sur AvatarRenderState pour transporter l'état d'animation
  * des 8 techniques Gojo, de Sukuna, d'Eagle et du personnage 74.
@@ -20,6 +22,18 @@ public interface AvatarRenderStateDuck {
 	float jjkcraft$getSukunaHoldBlend();
 	float jjkcraft$getSukunaHoldTicks();
 	void jjkcraft$setSukunaState(int mode, float progress, float roll, float holdBlend, float holdTicks);
+
+	boolean jjkcraft$isSukuna();
+	int jjkcraft$getSukunaEntityId();
+	boolean jjkcraft$isSukunaSprinting();
+	boolean jjkcraft$isSukunaOnGround();
+	float jjkcraft$getSukunaAgeTicks();
+	float jjkcraft$getSukunaMoveSpeed();
+	float jjkcraft$getSukunaM1Progress();
+	int jjkcraft$getSukunaM1ComboIndex();
+	void jjkcraft$setSukunaAnimState(boolean active, int entityId, boolean sprinting, boolean onGround, float ageTicks, float moveSpeed, float m1Progress, int m1ComboIndex);
+	Identifier jjkcraft$getSukunaSkinTexture();
+	void jjkcraft$setSukunaSkinTexture(Identifier texture);
 
 	boolean jjkcraft$isCharacter74();
 	int jjkcraft$getEntityId74();

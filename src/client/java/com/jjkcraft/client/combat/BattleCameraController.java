@@ -8,7 +8,7 @@ import net.minecraft.client.player.LocalPlayer;
 
 /**
  * Caméra "Battleground" : 3e personne dos au joueur (légèrement décalée sur le côté et surélevée, voir
- * CameraShoulderMixin), imposée tant qu'un perso en mode Battleground (Gojo pour l'instant) est en jeu. Le regard passe par les yeux du joueur : la visée des sorts (qui part des yeux) est donc
+ * CameraShoulderMixin), imposée tant qu'un perso en mode Battleground (Gojo et Sukuna) est en jeu. Le regard passe par les yeux du joueur : la visée des sorts (qui part des yeux) est donc
  * exactement alignée avec le réticule du centre de l'écran, sans calcul supplémentaire.
  *
  * La vue d'origine du joueur est rétablie dès qu'on quitte le mode.
@@ -43,7 +43,8 @@ public final class BattleCameraController {
 			return false;
 		}
 		LocalPlayer player = mc.player;
-		return ClientCharacterState.get() == JjkCharacter.GOJO
+		JjkCharacter active = ClientCharacterState.get();
+		return (active == JjkCharacter.GOJO || active == JjkCharacter.SUKUNA)
 			&& player.isAlive()
 			&& !player.isSpectator()
 			&& !DomainWorldTour.isActive()

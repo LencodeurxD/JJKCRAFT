@@ -9,11 +9,17 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Entree de Gojo (« Nah, I'd win. »), entierement cote client : rien n'est teleporte, le serveur n'est pas au courant.
+ * Entree de Gojo (« Nah, I'd win. »), entierement cote client : rien n'est teleporte.
+ * En multijoueur, le serveur annonce a tous les joueurs qu'un joueur vient de passer a Gojo : chaque client dessine
+ * alors la meme entree (descente, pose, bulle) sur son avatar. Seuls les bandes noires, le verrouillage des touches
+ * et la camera restent reserves au joueur concerne.
  *
  * Le vrai joueur reste a sa position finale et la camera reste totalement immobile en 3eme personne (position de combat
  * deja en place). Seul son AVATAR est dessine plus haut (voir PlayerRendererMixin) et descend du ciel dans le champ
@@ -72,6 +78,19 @@ public final class GojoIntroState {
 	private static float lockPitch = 0.0f;
 	private static int lastParticleTick = -1;
 
+	/** Entree d'un AUTRE joueur, vue en multijoueur. */
+	private static final class RemoteIntro {
+		/** Age de l'entite (en ticks) au premier affichage de l'entree. */
+		float startAge = -1.0f;
+		/** Temps du monde a l'annonce du serveur : une entree deja terminee n'est pas rejouee. */
+		long createdGameTime = 0L;
+		int lastParticleTick = -1;
+	}
+
+	/** Un autre joueur n'est plus montre en pleine descente si on le voit plus de 2 s apres l'annonce. */
+	private static final long REMOTE_MAX_DELAY_TICKS = 40L;
+	private static final Map<Integer, RemoteIntro> REMOTE = new ConcurrentHashMap<>();
+
 	private GojoIntroState() {}
 
 	/** Appele par ClientCharacterState.setCharacter a chaque message de pouvoir recu du serveur. */
@@ -105,6 +124,39 @@ public final class GojoIntroState {
 		mc.player.yBodyRotO = lockYaw;
 		BattleCameraController.tick(mc);
 		lastParticleTick = -1;
+	}
+
+	/**
+	 * Annonce du serveur pour un AUTRE joueur. {@code intro} est vrai seulement quand il vient de passer a Gojo :
+	 * tous les joueurs voient alors son entree. Une simple synchronisation (connexion, respawn) ne rejoue rien.
+	 */
+	public static void onEntityCharacterSet(int entityId, JjkCharacter previous, JjkCharacter next, boolean intro) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && mc.player.getId() == entityId) {
+			return;
+		}
+		if (next != JjkCharacter.GOJO || !intro || previous == JjkCharacter.GOJO) {
+			if (next != JjkCharacter.GOJO) {
+				REMOTE.remove(entityId);
+			}
+			return;
+		}
+		RemoteIntro remote = new RemoteIntro();
+		remote.createdGameTime = mc.level != null ? mc.level.getGameTime() : 0L;
+		REMOTE.put(entityId, remote);
+	}
+
+	public static void forgetRemote(int entityId) {
+		REMOTE.remove(entityId);
+	}
+
+	/** Vrai si l'avatar de cette entite joue l'entree de Gojo (le joueur local ou un autre joueur). */
+	public static boolean isEntityIntroPlaying(int entityId) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && mc.player.getId() == entityId) {
+			return isPlaying();
+		}
+		return REMOTE.containsKey(entityId);
 	}
 
 	// ------------------------------------------------------------------
@@ -226,8 +278,13 @@ public final class GojoIntroState {
 		return smooth((elapsed - SALUTE_START) / (SALUTE_END - SALUTE_START));
 	}
 
-	public static float getPoseAge(float entityAgeTicks) {
-		return Math.max(0.0f, entityAgeTicks - startTick);
+	public static float getPoseAge(int entityId, float entityAgeTicks) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && mc.player.getId() == entityId) {
+			return Math.max(0.0f, entityAgeTicks - startTick);
+		}
+		RemoteIntro remote = REMOTE.get(entityId);
+		return remote != null && remote.startAge >= 0.0f ? Math.max(0.0f, entityAgeTicks - remote.startAge) : 0.0f;
 	}
 
 	public static float getEntityElapsed(int entityId, float entityAgeTicks) {
@@ -236,15 +293,43 @@ public final class GojoIntroState {
 
 	private static float entityElapsed(int entityId, float entityAgeTicks) {
 		Minecraft mc = Minecraft.getInstance();
-		if (introPlayer == null || mc.player != introPlayer || mc.player.getId() != entityId
-				|| ClientCharacterState.get() != JjkCharacter.GOJO) {
+		if (mc.player != null && mc.player.getId() == entityId) {
+			if (introPlayer == null || mc.player != introPlayer || ClientCharacterState.get() != JjkCharacter.GOJO) {
+				return -1.0f;
+			}
+			float elapsed = entityAgeTicks - startTick;
+			if (elapsed < 0.0f || elapsed >= TOTAL_TICKS) {
+				return -1.0f;
+			}
+			return elapsed;
+		}
+		return remoteElapsed(mc, entityId, entityAgeTicks);
+	}
+
+	/** Temps ecoule de l'entree d'un autre joueur, ou -1 si elle ne joue pas (ou plus). */
+	private static float remoteElapsed(Minecraft mc, int entityId, float entityAgeTicks) {
+		RemoteIntro remote = REMOTE.get(entityId);
+		if (remote == null) {
 			return -1.0f;
 		}
-		float elapsed = entityAgeTicks - startTick;
-		if (elapsed < 0.0f || elapsed >= TOTAL_TICKS) {
+		if (remote.startAge < 0.0f) {
+			if (mc.level != null && mc.level.getGameTime() - remote.createdGameTime > REMOTE_MAX_DELAY_TICKS) {
+				REMOTE.remove(entityId);
+				return -1.0f;
+			}
+			remote.startAge = entityAgeTicks;
+		}
+		float elapsed = entityAgeTicks - remote.startAge;
+		if (elapsed < -1.0f) {
+			// entite recreee (sortie puis revenue dans la distance de rendu) : on ne rejoue pas l'entree
+			REMOTE.remove(entityId);
 			return -1.0f;
 		}
-		return elapsed;
+		if (elapsed >= TOTAL_TICKS) {
+			REMOTE.remove(entityId);
+			return -1.0f;
+		}
+		return Math.max(0.0f, elapsed);
 	}
 
 	// ------------------------------------------------------------------
@@ -252,19 +337,35 @@ public final class GojoIntroState {
 	// ------------------------------------------------------------------
 
 	public static void tick(Minecraft mc) {
-		if (mc.level == null || mc.player == null || !isPlaying()) {
+		if (mc.level == null || mc.player == null) {
 			return;
 		}
-		int t = mc.player.tickCount - startTick;
-		if (t == lastParticleTick) {
-			return;
+		// Joueur local
+		if (isPlaying()) {
+			int t = mc.player.tickCount - startTick;
+			if (t != lastParticleTick) {
+				lastParticleTick = t;
+				emitParticles(mc, mc.player.getX(), mc.player.getY(), mc.player.getZ(), t);
+			}
 		}
-		lastParticleTick = t;
+		// Autres joueurs
+		for (Map.Entry<Integer, RemoteIntro> entry : REMOTE.entrySet()) {
+			RemoteIntro remote = entry.getValue();
+			Entity entity = mc.level.getEntity(entry.getKey());
+			if (entity == null || remote.startAge < 0.0f) {
+				continue;
+			}
+			int t = (int) (entity.tickCount - remote.startAge);
+			if (t < 0 || t >= TOTAL_TICKS || t == remote.lastParticleTick) {
+				continue;
+			}
+			remote.lastParticleTick = t;
+			emitParticles(mc, entity.getX(), entity.getY(), entity.getZ(), t);
+		}
+	}
 
-		double fx = mc.player.getX();
-		double fy = mc.player.getY();
-		double fz = mc.player.getZ();
-
+	/** Particules de l'entree au tick t, autour de la position finale (fx, fy, fz) de l'avatar. */
+	private static void emitParticles(Minecraft mc, double fx, double fy, double fz, int t) {
 		// Scintillements de l'Infini autour de l'avatar pendant la descente
 		if (t >= HOVER_TICKS - 2 && t < DESCENT_END) {
 			float lift = liftAt(t);
@@ -299,6 +400,7 @@ public final class GojoIntroState {
 	public static void reset() {
 		sawFirstMessage = false;
 		introPlayer = null;
+		REMOTE.clear();
 	}
 
 	private static float smooth(float x) {

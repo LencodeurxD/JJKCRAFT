@@ -64,12 +64,18 @@ public final class M1Manager {
 
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(M1Manager::tick);
+		ServerTickEvents.END_SERVER_TICK.register(SukunaM1Manager::tick);
 	}
 
 	/** Clic gauche reçu du client. */
 	public static void handle(ServerPlayer player) {
+		JjkCharacter character = PlayerCharacterManager.getCharacter(player);
+		if (character == JjkCharacter.SUKUNA) {
+			SukunaM1Manager.handle(player);
+			return;
+		}
 		if (player.isSpectator() || !player.isAlive()
-			|| PlayerCharacterManager.getCharacter(player) != JjkCharacter.GOJO
+			|| character != JjkCharacter.GOJO
 			|| DomainExpansionManager.isCapturedVictim(player.getUUID())) {
 			return;
 		}
@@ -197,9 +203,11 @@ public final class M1Manager {
 
 	public static void clear(UUID playerId) {
 		STATES.remove(playerId);
+		SukunaM1Manager.clear(playerId);
 	}
 
 	public static void clearAll() {
 		STATES.clear();
+		SukunaM1Manager.clearAll();
 	}
 }

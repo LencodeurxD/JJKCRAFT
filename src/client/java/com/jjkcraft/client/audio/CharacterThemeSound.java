@@ -1,5 +1,6 @@
 package com.jjkcraft.client.audio;
 
+import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.character.ClientCharacterState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
@@ -10,18 +11,20 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Musique de fond d'un joueur Gojo : boucle, suit le joueur, volume 30 %.
+ * Musique de fond d'un joueur (Gojo ou Sukuna) : boucle, suit le joueur, volume 30 %.
  * Tout joueur proche (ami ou ennemi) l'entend, et elle s'affaiblit avec la distance.
- * S'arrete des que le joueur n'est plus Gojo, meurt ou disparait.
+ * S'arrete des que le joueur n'est plus ce personnage, meurt ou disparait.
  */
-public final class GojoThemeSound extends AbstractTickableSoundInstance {
+public final class CharacterThemeSound extends AbstractTickableSoundInstance {
 	public static final float VOLUME = 0.30f;
 
 	private final int entityId;
+	private final JjkCharacter character;
 
-	public GojoThemeSound(int entityId, SoundEvent event, double startX, double startY, double startZ) {
+	public CharacterThemeSound(int entityId, JjkCharacter character, SoundEvent event, double startX, double startY, double startZ) {
 		super(event, SoundSource.RECORDS, RandomSource.create());
 		this.entityId = entityId;
+		this.character = character;
 		this.looping = true;
 		this.delay = 0;
 		this.relative = false;
@@ -35,6 +38,10 @@ public final class GojoThemeSound extends AbstractTickableSoundInstance {
 
 	public int getEntityId() {
 		return entityId;
+	}
+
+	public JjkCharacter getCharacter() {
+		return character;
 	}
 
 	/** Arrete la musique (stop() est protege : cette methode permet de l'appeler depuis l'exterieur). */
@@ -52,7 +59,7 @@ public final class GojoThemeSound extends AbstractTickableSoundInstance {
 		Minecraft mc = Minecraft.getInstance();
 		Entity entity = mc.level != null ? mc.level.getEntity(entityId) : null;
 		boolean isLocal = mc.player != null && mc.player.getId() == entityId;
-		if (entity == null || !entity.isAlive() || !ClientCharacterState.isGojo(entityId, isLocal)) {
+		if (entity == null || !entity.isAlive() || ClientCharacterState.getEntityCharacter(entityId, isLocal) != character) {
 			this.stop();
 			return;
 		}

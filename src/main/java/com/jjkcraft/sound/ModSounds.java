@@ -33,6 +33,7 @@ public final class ModSounds {
 	public static final SoundEvent DOMAIN_COLLAPSE = register("domain_collapse");
 	public static final SoundEvent SUKUNA_DOMAIN = register("sukuna_domain");
 	public static final SoundEvent GOJO_THEME = register("gojo_theme");
+	public static final SoundEvent SUKUNA_THEME = register("sukuna_theme");
 
 	// Sons Eagle (synthétisés, 100 % originaux)
 	public static final SoundEvent EAGLE_FEATHER_SHOT = register("eagle_feather_shot"); // 3 variantes aléatoires
@@ -51,6 +52,14 @@ public final class ModSounds {
 	public static final SoundEvent EAGLE_DIVE_HIT = register("eagle_dive_hit");
 	public static final SoundEvent EAGLE_DIVE_END = register("eagle_dive_end");
 	public static final SoundEvent EAGLE_FLIGHT_START = register("eagle_flight_start");
+
+	// Sons du combo M1 de Sukuna
+	public static final SoundEvent SUKUNA_SWING_1 = register("sukuna_swing_1");
+	public static final SoundEvent SUKUNA_SWING_2 = register("sukuna_swing_2");
+	public static final SoundEvent SUKUNA_SWING_3 = register("sukuna_swing_3");
+	public static final SoundEvent SUKUNA_SWING_FINISHER = register("sukuna_swing_finisher");
+	public static final SoundEvent SUKUNA_HIT_LIGHT = register("sukuna_hit_light");
+	public static final SoundEvent SUKUNA_HIT_HEAVY = register("sukuna_hit_heavy");
 
 	private ModSounds() {}
 

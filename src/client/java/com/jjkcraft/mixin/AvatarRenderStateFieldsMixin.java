@@ -2,6 +2,7 @@ package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
@@ -17,6 +18,15 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Unique private float jjkcraft$sukunaRoll = 0.0f;
 	@Unique private float jjkcraft$sukunaHoldBlend = 0.0f;
 	@Unique private float jjkcraft$sukunaHoldTicks = 0.0f;
+	@Unique private boolean jjkcraft$isSukuna = false;
+	@Unique private int jjkcraft$sukunaEntityId = -1;
+	@Unique private boolean jjkcraft$sukunaSprinting = false;
+	@Unique private boolean jjkcraft$sukunaOnGround = true;
+	@Unique private float jjkcraft$sukunaAgeTicks = 0.0f;
+	@Unique private float jjkcraft$sukunaMoveSpeed = 0.0f;
+	@Unique private float jjkcraft$sukunaM1Progress = -1.0f;
+	@Unique private int jjkcraft$sukunaM1ComboIndex = 0;
+	@Unique private Identifier jjkcraft$sukunaSkinTexture = null;
 	@Unique private boolean jjkcraft$is74 = false;
 	@Unique private int jjkcraft$entityId74 = -1;
 	@Unique private float jjkcraft$bodyYawDeg74 = 0.0f;
@@ -86,6 +96,30 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 		this.jjkcraft$sukunaHoldBlend = holdBlend;
 		this.jjkcraft$sukunaHoldTicks = holdTicks;
 	}
+
+	@Override public boolean jjkcraft$isSukuna() { return this.jjkcraft$isSukuna; }
+	@Override public int jjkcraft$getSukunaEntityId() { return this.jjkcraft$sukunaEntityId; }
+	@Override public boolean jjkcraft$isSukunaSprinting() { return this.jjkcraft$sukunaSprinting; }
+	@Override public boolean jjkcraft$isSukunaOnGround() { return this.jjkcraft$sukunaOnGround; }
+	@Override public float jjkcraft$getSukunaAgeTicks() { return this.jjkcraft$sukunaAgeTicks; }
+	@Override public float jjkcraft$getSukunaMoveSpeed() { return this.jjkcraft$sukunaMoveSpeed; }
+	@Override public float jjkcraft$getSukunaM1Progress() { return this.jjkcraft$sukunaM1Progress; }
+	@Override public int jjkcraft$getSukunaM1ComboIndex() { return this.jjkcraft$sukunaM1ComboIndex; }
+
+	@Override
+	public void jjkcraft$setSukunaAnimState(boolean active, int entityId, boolean sprinting, boolean onGround, float ageTicks, float moveSpeed, float m1Progress, int m1ComboIndex) {
+		this.jjkcraft$isSukuna = active;
+		this.jjkcraft$sukunaEntityId = entityId;
+		this.jjkcraft$sukunaSprinting = sprinting;
+		this.jjkcraft$sukunaOnGround = onGround;
+		this.jjkcraft$sukunaAgeTicks = ageTicks;
+		this.jjkcraft$sukunaMoveSpeed = moveSpeed;
+		this.jjkcraft$sukunaM1Progress = m1Progress;
+		this.jjkcraft$sukunaM1ComboIndex = m1ComboIndex;
+	}
+
+	@Override public Identifier jjkcraft$getSukunaSkinTexture() { return this.jjkcraft$sukunaSkinTexture; }
+	@Override public void jjkcraft$setSukunaSkinTexture(Identifier texture) { this.jjkcraft$sukunaSkinTexture = texture; }
 
 	@Override public boolean jjkcraft$isCharacter74() { return this.jjkcraft$is74; }
 	@Override public int jjkcraft$getEntityId74() { return this.jjkcraft$entityId74; }

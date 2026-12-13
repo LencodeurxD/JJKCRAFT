@@ -40,6 +40,7 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	public static final int MODE_PROJECTILE = 1;
 	public static final int MODE_WORLD_CUTTING = 2;
 	public static final int MODE_CLEAVE = 3;
+	public static final int MODE_M1_X = 4;
 
 	public static final double SPEED_BLOCKS_PER_TICK = 10.0;       // 200 blocs / seconde (20 TPS)
 	public static final int PROJECTILE_LIFE_TICKS = 20;            // 1.0 seconde = 200 blocs

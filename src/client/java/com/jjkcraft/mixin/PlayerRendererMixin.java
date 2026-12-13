@@ -41,16 +41,15 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		Minecraft mc = Minecraft.getInstance();
 		boolean isLocal = mc.player != null && entity.getId() == mc.player.getId();
 
-		// Entree de Gojo : seul l'AVATAR est dessine plus haut (le vrai joueur n'est pas teleporte)
-		float introElapsed = (isLocal && !entity.isInvisible())
+		// Entree de Gojo (joueur local ET autres joueurs en multijoueur) :
+		// seul l'AVATAR est dessine plus haut (le vrai joueur n'est pas teleporte)
+		float introElapsed = !entity.isInvisible()
 			? GojoIntroState.getEntityElapsed(entity.getId(), entity.tickCount + partialTick)
 			: -1.0f;
 		duck.jjkcraft$setGojoIntroElapsed(introElapsed);
-		if (isLocal) {
-			float introLift = GojoIntroState.getLift(entity.getId(), entity.tickCount + partialTick);
-			if (introLift > 0.0f) {
-				state.y += introLift;
-			}
+		float introLift = GojoIntroState.getLift(entity.getId(), entity.tickCount + partialTick);
+		if (introLift > 0.0f) {
+			state.y += introLift;
 		}
 
 		// Mode infini : on ne voit rien dans les mains du joueur
@@ -142,6 +141,19 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 			eagleStrafe = Mth.clamp((float) (str / 0.45), -1.0f, 1.0f);
 		}
 		duck.jjkcraft$setEagleState(activeEagle, eagleFlying, entity.getId(), ageTicks, moveSpeed, eagleForward, eagleStrafe, eagleActionMode);
+
+		boolean activeSukuna = !entity.isInvisible() && !entity.isPassenger() && !entity.isSwimming() && !entity.isFallFlying()
+			&& ClientCharacterState.isSukuna(entity.getId(), isLocal);
+		float sukunaM1 = -1.0f;
+		int sukunaM1Combo = 0;
+		if (activeSukuna && isLocal) {
+			sukunaM1 = ClientSukunaAnimState.getLocalM1Progress(partialTick);
+			sukunaM1Combo = ClientSukunaAnimState.getLocalM1ComboIndex();
+		} else if (activeSukuna) {
+			sukunaM1 = ClientSukunaAnimState.getRemoteM1Progress(entity.getId(), partialTick);
+			sukunaM1Combo = ClientSukunaAnimState.getRemoteM1ComboIndex(entity.getId());
+		}
+		duck.jjkcraft$setSukunaAnimState(activeSukuna, entity.getId(), entity.isSprinting(), entity.onGround(), ageTicks, moveSpeed, sukunaM1, sukunaM1Combo);
 
 		if (isLocal) {
 			duck.jjkcraft$setChannelState(

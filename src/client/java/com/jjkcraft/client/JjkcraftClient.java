@@ -2,7 +2,7 @@ package com.jjkcraft.client;
 
 import com.jjkcraft.JjkcraftMod;
 import com.jjkcraft.character.JjkCharacter;
-import com.jjkcraft.client.audio.GojoThemeClient;
+import com.jjkcraft.client.audio.CharacterThemeClient;
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.AbilityState;
 import com.jjkcraft.client.combat.BattleCameraController;
@@ -22,6 +22,7 @@ import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.combat.ImpactFrameHud;
 import com.jjkcraft.client.combat.ImpactFrameState;
 import com.jjkcraft.client.combat.SukunaDragState;
+import com.jjkcraft.client.combat.SukunaIntroState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
 import com.jjkcraft.client.render.Character74GownRenderLayer;
 import com.jjkcraft.client.render.DomainExpansionEntityRenderer;
@@ -39,7 +40,9 @@ import com.jjkcraft.client.render.MalevolentShrineEntityRenderer;
 import com.jjkcraft.client.render.RedOrbEntityRenderer;
 import com.jjkcraft.client.render.SeveredCorpseEntityRenderer;
 import com.jjkcraft.client.render.SlicedBlockEntityRenderer;
+import com.jjkcraft.client.render.SukunaAnimationHelper;
 import com.jjkcraft.client.render.SukunaDomainSlashEntityRenderer;
+import com.jjkcraft.client.render.SukunaHeianRenderLayer;
 import com.jjkcraft.client.render.SukunaSlashEntityRenderer;
 import com.jjkcraft.client.sixeyes.SixEyesHud;
 import com.jjkcraft.client.sixeyes.SixEyesState;
@@ -61,6 +64,8 @@ import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.M1Payload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.network.SukunaAnimPayload;
+import com.jjkcraft.network.SukunaM1ImpactPayload;
+import com.jjkcraft.network.SukunaM1SyncPayload;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.EagleMovementHelper;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -119,6 +124,7 @@ public class JjkcraftClient implements ClientModInitializer {
 	private static final int[] gojoHotbarClicks = new int[GOJO_SKILL_COUNT];
 
 	private static boolean slashDragHolding = false;
+	private static boolean sukunaPrevAttackDown = false;
 	private static int holdHeartbeatTicks = 0;
 	private static Object lastLocalPlayer = null;
 
@@ -148,6 +154,7 @@ public class JjkcraftClient implements ClientModInitializer {
 		for (int i = 0; i < GOJO_SKILL_COUNT; i++) {
 			gojoHotbarClicks[i] = 0;
 		}
+		sukunaPrevAttackDown = false;
 		holdHeartbeatTicks = 0;
 		ClientActionState.clearBuffer();
 	}
@@ -186,6 +193,7 @@ public class JjkcraftClient implements ClientModInitializer {
 					registrationHelper.register(new HandOrbRenderLayer(typedRenderer));
 					registrationHelper.register(new Character74GownRenderLayer(typedRenderer));
 					registrationHelper.register(new EagleWingsRenderLayer(typedRenderer));
+					registrationHelper.register(new SukunaHeianRenderLayer(typedRenderer));
 				}
 			}
 		);
@@ -253,7 +261,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			EntityCharacterStatePayload.TYPE,
 			(payload, context) -> context.client().execute(() -> {
 				JjkCharacter character = JjkCharacter.fromId(payload.characterId());
-				ClientCharacterState.setEntityCharacter(payload.entityId(), character != null ? character : JjkCharacter.EMPTY);
+				ClientCharacterState.setEntityCharacter(payload.entityId(), character != null ? character : JjkCharacter.EMPTY, payload.intro());
 			})
 		);
 
@@ -268,6 +276,20 @@ public class JjkcraftClient implements ClientModInitializer {
 			GojoM1SyncPayload.TYPE,
 			(payload, context) -> context.client().execute(() ->
 				ClientActionState.onRemoteM1(payload.entityId(), payload.comboIndex(), payload.totalTicks())
+			)
+		);
+
+		ClientPlayNetworking.registerGlobalReceiver(
+			SukunaM1SyncPayload.TYPE,
+			(payload, context) -> context.client().execute(() ->
+				ClientSukunaAnimState.onRemoteM1(payload.entityId(), payload.comboIndex(), payload.duration())
+			)
+		);
+
+		ClientPlayNetworking.registerGlobalReceiver(
+			SukunaM1ImpactPayload.TYPE,
+			(payload, context) -> context.client().execute(() ->
+				ClientGojoActionState.addCameraShake(payload.strength())
 			)
 		);
 
@@ -508,6 +530,19 @@ public class JjkcraftClient implements ClientModInitializer {
 				}
 			}
 
+			if (activeChar == JjkCharacter.SUKUNA) {
+				boolean attackDown = client.options.keyAttack.isDown();
+				if (attackDown && !sukunaPrevAttackDown) {
+					// Le clic est garde en memoire quelques ticks : un clic un peu en avance part tout seul.
+					ClientSukunaAnimState.queueLocalM1();
+				}
+				if (ClientSukunaAnimState.pollLocalM1()) {
+					ClientPlayNetworking.send(new M1Payload());
+				}
+				sukunaPrevAttackDown = attackDown;
+			} else {
+				sukunaPrevAttackDown = false;
+			}
 			SukunaDragState.tick(client, slashDragHolding);
 		});
 
@@ -525,6 +560,10 @@ public class JjkcraftClient implements ClientModInitializer {
 		AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
 			if (level.isClientSide() && DomainClientState.isLocalParalyzed()) {
 				return InteractionResult.FAIL;
+			}
+			if (level.isClientSide() && player == Minecraft.getInstance().player
+					&& ClientCharacterState.get() == JjkCharacter.SUKUNA) {
+				return InteractionResult.SUCCESS;
 			}
 			return InteractionResult.PASS;
 		});
@@ -545,6 +584,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			EagleClientState.reset();
 			EagleWingKinematics.clearAll();
 			GojoAnimationHelper.clearAll();
+			SukunaAnimationHelper.clearAll();
 			DomainClientState.reset();
 			DomainSlicedBlockClient.clear();
 			ImpactFrameState.reset();
@@ -562,8 +602,9 @@ public class JjkcraftClient implements ClientModInitializer {
 			ClientGojoActionState.tick(client);
 			ClientSukunaAnimState.tick();
 			DomainClientState.tick();
-			GojoThemeClient.tick(client);
+			CharacterThemeClient.tick(client);
 			GojoIntroState.tick(client);
+			SukunaIntroState.tick(client);
 		});
 	}
 

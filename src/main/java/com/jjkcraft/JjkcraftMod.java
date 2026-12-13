@@ -23,6 +23,8 @@ import com.jjkcraft.network.GojoM1SyncPayload;
 import com.jjkcraft.network.GojoSkillAnimPayload;
 import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.network.SukunaHoldPayload;
+import com.jjkcraft.network.SukunaM1ImpactPayload;
+import com.jjkcraft.network.SukunaM1SyncPayload;
 import com.jjkcraft.network.SukunaSlashPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
@@ -163,6 +165,14 @@ public class JjkcraftMod implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(
 			GojoM1SyncPayload.TYPE,
 			GojoM1SyncPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			SukunaM1SyncPayload.TYPE,
+			SukunaM1SyncPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			SukunaM1ImpactPayload.TYPE,
+			SukunaM1ImpactPayload.CODEC
 		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			GojoSkillAnimPayload.TYPE,

@@ -164,6 +164,13 @@ public final class ClientGojoActionState {
 		}
 	}
 
+	/** Ajoute une secousse de camera (utilisee aussi par les impacts de M1 de Sukuna). */
+	public static void addCameraShake(float strength) {
+		if (strength > 0.0f) {
+			cameraShakeStrength = Math.max(cameraShakeStrength, strength);
+		}
+	}
+
 	public static float getCameraShakeYaw(float partialTick) {
 		if (cameraShakeStrength <= 0.005f) {
 			return 0.0f;
