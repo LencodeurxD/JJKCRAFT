@@ -2,6 +2,7 @@ package com.jjkcraft.client.combat;
 
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.character.ClientCharacterState;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
@@ -14,46 +15,50 @@ import java.util.Random;
 /**
  * Entree de Gojo (« Nah, I'd win. »), entierement cote client : rien n'est teleporte, le serveur n'est pas au courant.
  *
- * Le vrai joueur reste a sa position finale. Seul son AVATAR est dessine plus haut (voir PlayerRendererMixin) et
- * descend du ciel ; la camera (GojoIntroCamera) l'accompagne. Le temps est mesure avec l'age du joueur local
- * (tickCount), donc aucun compteur a faire avancer a la main.
+ * Le vrai joueur reste a sa position finale et la camera reste totalement immobile en 3eme personne (position de combat
+ * deja en place). Seul son AVATAR est dessine plus haut (voir PlayerRendererMixin) et descend du ciel dans le champ
+ * de vision de la camera ; la bulle « Nah, I'd win. » flotte en 3D au-dessus de lui (voir GojoIntroBubbleRenderer).
  *
  * Chronologie (en ticks, 20 = 1 s) :
- *   0 -  6  l'avatar flotte tres haut, plan large depuis le sol (temps de respiration)
- *   6 - 60  descente calme, la camera monte en travelling et suit en panoramique vers le bas
- *  56 -104  la camera contourne Gojo (de face vers derriere l'epaule) pendant qu'il se pose et prend sa pose
- *  64 - 82  bandes noires : haut gauche->droite, bas droite->gauche
- *  88 -154  panneau manga (voir GojoIntroHud)
- * 150 -166  bandes noires repartent dans le meme sens ; le controle revient au joueur a 150
+ *   0 -  3  l'avatar flotte tres haut, hors/haut du cadre (temps de respiration)
+ *   3 - 30  descente rapide (-50 %) dans le champ de vision de la camera fixe
+ *  32 - 52  prise de pose finale (salut decontracte)
+ *  34 - 54  bandes noires : haut gauche->droite, bas droite->gauche
+ *  58 -124  bulle de dialogue 3D au-dessus de Gojo (voir GojoIntroBubbleRenderer)
+ * 120 -136  bandes noires repartent dans le meme sens ; le controle revient au joueur a 120
  */
 public final class GojoIntroState {
-	public static final int TOTAL_TICKS = 166;
+	public static final int TOTAL_TICKS = 136;
 
 	// --- descente
-	public static final float HOVER_TICKS = 6.0f;
-	public static final float DESCENT_END = 60.0f;
+	public static final float HOVER_TICKS = 3.0f;
+	public static final float DESCENT_END = 30.0f;
 	/** Hauteur de depart de l'avatar au-dessus de sa position finale, en blocs. */
 	public static final float START_HEIGHT = 24.0f;
 
-	// --- camera
+	// --- camera (conserves pour compatibilite)
 	public static final float ORBIT_START = 56.0f;
 	public static final float ORBIT_END = 104.0f;
 	public static final float CAM_BLEND_START = 84.0f;
 	public static final float CAM_BLEND_END = 110.0f;
 
 	// --- pose
-	public static final float SALUTE_START = 62.0f;
-	public static final float SALUTE_END = 82.0f;
-	public static final float POSE_OUT_START = 150.0f;
+	public static final float SALUTE_START = 32.0f;
+	public static final float SALUTE_END = 52.0f;
+	public static final float POSE_OUT_START = 120.0f;
+
+	// --- bulle 3D dans le monde
+	public static final float BUBBLE_START = 58.0f;
+	public static final float BUBBLE_END = 124.0f;
 
 	// --- bandes noires
-	public static final float BARS_IN_START = 64.0f;
-	public static final float BARS_IN_END = 84.0f;
-	public static final float BARS_OUT_START = 150.0f;
-	public static final float BARS_OUT_END = 166.0f;
+	public static final float BARS_IN_START = 34.0f;
+	public static final float BARS_IN_END = 54.0f;
+	public static final float BARS_OUT_START = 120.0f;
+	public static final float BARS_OUT_END = 136.0f;
 
 	/** Le joueur ne peut ni bouger ni tourner la camera avant ce tick. */
-	public static final float LOCK_END = 150.0f;
+	public static final float LOCK_END = 120.0f;
 
 	private static final DustParticleOptions BLUE_DUST = new DustParticleOptions(0x7DD3FC, 1.2f);
 	private static final DustParticleOptions WHITE_DUST = new DustParticleOptions(0xFFFFFF, 1.0f);
@@ -90,8 +95,15 @@ public final class GojoIntroState {
 		introPlayer = mc.player;
 		startTick = mc.player.tickCount;
 		lockYaw = mc.player.getYRot();
-		// pitch fige : la camera de fin (epaule) en depend, on le garde modere pour une belle composition
+		// pitch fige : la camera 3eme personne est deja en place des la premiere frame
 		lockPitch = Mth.clamp(mc.player.getXRot(), 0.0f, 15.0f);
+		mc.player.setYRot(lockYaw);
+		mc.player.setXRot(lockPitch);
+		mc.player.yRotO = lockYaw;
+		mc.player.xRotO = lockPitch;
+		mc.player.setYBodyRot(lockYaw);
+		mc.player.yBodyRotO = lockYaw;
+		BattleCameraController.tick(mc);
 		lastParticleTick = -1;
 	}
 
@@ -154,6 +166,9 @@ public final class GojoIntroState {
 		for (int i = 0; i < o.keyHotbarSlots.length; i++) {
 			while (o.keyHotbarSlots[i].consumeClick()) { }
 		}
+		if (o.getCameraType() != CameraType.THIRD_PERSON_BACK) {
+			o.setCameraType(CameraType.THIRD_PERSON_BACK);
+		}
 		LocalPlayer p = mc.player;
 		p.setYRot(lockYaw);
 		p.setXRot(lockPitch);
@@ -213,6 +228,10 @@ public final class GojoIntroState {
 
 	public static float getPoseAge(float entityAgeTicks) {
 		return Math.max(0.0f, entityAgeTicks - startTick);
+	}
+
+	public static float getEntityElapsed(int entityId, float entityAgeTicks) {
+		return entityElapsed(entityId, entityAgeTicks);
 	}
 
 	private static float entityElapsed(int entityId, float entityAgeTicks) {

@@ -42,6 +42,10 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		boolean isLocal = mc.player != null && entity.getId() == mc.player.getId();
 
 		// Entree de Gojo : seul l'AVATAR est dessine plus haut (le vrai joueur n'est pas teleporte)
+		float introElapsed = (isLocal && !entity.isInvisible())
+			? GojoIntroState.getEntityElapsed(entity.getId(), entity.tickCount + partialTick)
+			: -1.0f;
+		duck.jjkcraft$setGojoIntroElapsed(introElapsed);
 		if (isLocal) {
 			float introLift = GojoIntroState.getLift(entity.getId(), entity.tickCount + partialTick);
 			if (introLift > 0.0f) {

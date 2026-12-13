@@ -39,6 +39,7 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Unique private float jjkcraft$gojoM1Progress = -1.0f;
 	@Unique private int jjkcraft$gojoM1ComboIndex = 0;
 
+	@Unique private float jjkcraft$gojoIntroElapsed = -1.0f;
 	@Unique private int jjkcraft$gojoSkillId = 0;
 	@Unique private int jjkcraft$gojoSkillPhase = 0;
 	@Unique private float jjkcraft$gojoSkillAge = 0.0f;
@@ -142,6 +143,9 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 		this.jjkcraft$gojoM1Progress = m1Progress;
 		this.jjkcraft$gojoM1ComboIndex = m1ComboIndex;
 	}
+
+	@Override public float jjkcraft$getGojoIntroElapsed() { return this.jjkcraft$gojoIntroElapsed; }
+	@Override public void jjkcraft$setGojoIntroElapsed(float elapsed) { this.jjkcraft$gojoIntroElapsed = elapsed; }
 
 	@Override public int jjkcraft$getGojoSkillId() { return this.jjkcraft$gojoSkillId; }
 	@Override public int jjkcraft$getGojoSkillPhase() { return this.jjkcraft$gojoSkillPhase; }

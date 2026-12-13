@@ -59,6 +59,9 @@ public interface AvatarRenderStateDuck {
 	float jjkcraft$getGojoOriginRelX();
 	float jjkcraft$getGojoOriginRelY();
 	float jjkcraft$getGojoOriginRelZ();
+	float jjkcraft$getGojoIntroElapsed();
+	void jjkcraft$setGojoIntroElapsed(float elapsed);
+
 	void jjkcraft$setGojoSkillState(
 		int skillId,
 		int phase,

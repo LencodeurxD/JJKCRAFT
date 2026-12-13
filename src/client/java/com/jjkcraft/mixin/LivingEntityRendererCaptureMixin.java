@@ -2,7 +2,9 @@ package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
+import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import com.jjkcraft.client.render.ClientMobRigCache;
+import com.jjkcraft.client.render.GojoIntroBubbleRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
@@ -62,6 +64,22 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 		Identifier texture = this.getTextureLocation(state);
 		if (model != null && texture != null) {
 			ClientMobRigCache.record(state.entityType, texture, model);
+		}
+	}
+
+	@Inject(method = "submit", at = @At("TAIL"))
+	private void jjkcraft$renderGojoIntroBubble(
+		S state,
+		PoseStack poseStack,
+		SubmitNodeCollector collector,
+		CameraRenderState cameraState,
+		CallbackInfo ci
+	) {
+		if (state instanceof AvatarRenderStateDuck duck) {
+			float elapsed = duck.jjkcraft$getGojoIntroElapsed();
+			if (elapsed >= 0.0f && cameraState != null && cameraState.orientation != null) {
+				GojoIntroBubbleRenderer.submit(poseStack, collector, cameraState, elapsed);
+			}
 		}
 	}
 }
