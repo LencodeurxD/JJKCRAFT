@@ -124,5 +124,87 @@
     "sounds": [
       "jjkcraft:combat_epic"
     ]
+  },
+  "eagle_feather_hit": {
+    "sounds": [
+      "jjkcraft:eagle_feather_hit"
+    ]
+  },
+  "eagle_feather_stick": {
+    "sounds": [
+      "jjkcraft:eagle_feather_stick"
+    ]
+  },
+  "eagle_screech": {
+    "sounds": [
+      "jjkcraft:eagle_screech"
+    ]
+  },
+  "eagle_screech_short": {
+    "sounds": [
+      "jjkcraft:eagle_screech_short"
+    ]
+  },
+  "eagle_storm_start": {
+    "sounds": [
+      "jjkcraft:eagle_storm_start"
+    ]
+  },
+  "eagle_storm_whirl": {
+    "sounds": [
+      "jjkcraft:eagle_storm_whirl"
+    ]
+  },
+  "eagle_storm_tick": {
+    "sounds": [
+      "jjkcraft:eagle_storm_tick"
+    ]
+  },
+  "eagle_storm_burst": {
+    "sounds": [
+      "jjkcraft:eagle_storm_burst"
+    ]
+  },
+  "eagle_claw_lunge": {
+    "sounds": [
+      "jjkcraft:eagle_claw_lunge"
+    ]
+  },
+  "eagle_claw_ascend": {
+    "sounds": [
+      "jjkcraft:eagle_claw_ascend"
+    ]
+  },
+  "eagle_claw_slam": {
+    "sounds": [
+      "jjkcraft:eagle_claw_slam"
+    ]
+  },
+  "eagle_dive_launch": {
+    "sounds": [
+      "jjkcraft:eagle_dive_launch"
+    ]
+  },
+  "eagle_dive_hit": {
+    "sounds": [
+      "jjkcraft:eagle_dive_hit"
+    ]
+  },
+  "eagle_dive_end": {
+    "sounds": [
+      "jjkcraft:eagle_dive_end"
+    ]
+  },
+  "eagle_flight_start": {
+    "sounds": [
+      "jjkcraft:eagle_flight_start"
+    ]
+  },
+  "eagle_feather_shot": {
+    "sounds": [
+      "jjkcraft:eagle_feather_shot_1",
+      "jjkcraft:eagle_feather_shot_2",
+      "jjkcraft:eagle_feather_shot_3"
+    ]
   }
 }

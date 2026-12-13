@@ -3,6 +3,7 @@ package com.jjkcraft.mixin;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
+import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.render.HandOrbRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
@@ -42,6 +43,10 @@ public abstract class ItemInHandRendererMixin {
 		FirstPersonHandsAndItemsRenderState handState,
 		CallbackInfo ci
 	) {
+		if (EagleClientState.isLocalVortexActive()) {
+			ci.cancel();
+			return;
+		}
 		if (DomainClientState.isLocalHandSignVisible()) {
 			float blend = DomainClientState.getLocalSignBlend();
 			float ageTicks = DomainClientState.getLocalSignTicks() + partialTick;

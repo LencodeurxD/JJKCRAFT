@@ -20,10 +20,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LocalPlayerEagleFlightMixin {
 	@Inject(method = "aiStep", at = @At("HEAD"))
 	private void jjkcraft$eaglePreAiStep(CallbackInfo ci) {
+		LocalPlayer self = (LocalPlayer) (Object) this;
+		if (EagleClientState.isActionMotionControlled()) {
+			self.setNoGravity(true);
+			self.setSprinting(false);
+			Abilities abilities = ((Player) (Object) this).getAbilities();
+			abilities.flying = false;
+			return;
+		}
+		if (EagleClientState.consumeWasMotionControlled()) {
+			self.setNoGravity(false);
+		}
 		if (!EagleClientState.isLocalEagleFlying()) {
 			return;
 		}
-		LocalPlayer self = (LocalPlayer) (Object) this;
+		self.setNoGravity(false);
 		self.setSprinting(false);
 		Abilities abilities = ((Player) (Object) this).getAbilities();
 		abilities.mayfly = true;
@@ -33,10 +44,18 @@ public abstract class LocalPlayerEagleFlightMixin {
 
 	@Inject(method = "aiStep", at = @At("TAIL"))
 	private void jjkcraft$eaglePostAiStep(CallbackInfo ci) {
+		if (EagleClientState.isActionMotionControlled()) {
+			LocalPlayer self = (LocalPlayer) (Object) this;
+			self.setNoGravity(true);
+			self.setSprinting(false);
+			((Player) (Object) this).getAbilities().flying = false;
+			return;
+		}
 		if (!EagleClientState.isLocalEagleFlying()) {
 			return;
 		}
 		LocalPlayer self = (LocalPlayer) (Object) this;
+		self.setNoGravity(false);
 		self.setSprinting(false);
 		Abilities abilities = ((Player) (Object) this).getAbilities();
 		abilities.mayfly = true;
@@ -46,6 +65,10 @@ public abstract class LocalPlayerEagleFlightMixin {
 
 	@Inject(method = "onUpdateAbilities", at = @At("HEAD"))
 	private void jjkcraft$eagleKeepAbilitiesOnUpdate(CallbackInfo ci) {
+		if (EagleClientState.isActionMotionControlled()) {
+			((Player) (Object) this).getAbilities().flying = false;
+			return;
+		}
 		if (!EagleClientState.isLocalEagleFlying()) {
 			return;
 		}

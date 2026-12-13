@@ -7,6 +7,12 @@ import com.jjkcraft.entity.HollowPurpleEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.OrbSafety;
 import com.jjkcraft.entity.RedOrbEntity;
+import com.jjkcraft.combat.ActionManager;
+import com.jjkcraft.combat.HitstunManager;
+import com.jjkcraft.combat.M1Manager;
+import com.jjkcraft.network.HitstunPayload;
+import com.jjkcraft.network.M1Payload;
+import com.jjkcraft.network.ActionRejectPayload;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.CharacterStatePayload;
 import com.jjkcraft.network.EntityCharacterStatePayload;
@@ -17,6 +23,7 @@ import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
 import com.jjkcraft.network.DomainBlockCutPayload;
 import com.jjkcraft.network.DomainStatePayload;
+import com.jjkcraft.network.EagleActionPayload;
 import com.jjkcraft.network.EagleStatePayload;
 import com.jjkcraft.network.EntityEagleFlightPayload;
 import com.jjkcraft.network.HoldHeartbeatPayload;
@@ -27,6 +34,7 @@ import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.DomainExpansionManager;
+import com.jjkcraft.spell.EagleAttackManager;
 import com.jjkcraft.spell.EagleFlightManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
@@ -96,6 +104,18 @@ public class JjkcraftMod implements ModInitializer {
 			HoldHeartbeatPayload.TYPE,
 			HoldHeartbeatPayload.CODEC
 		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			M1Payload.TYPE,
+			M1Payload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			HitstunPayload.TYPE,
+			HitstunPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			ActionRejectPayload.TYPE,
+			ActionRejectPayload.CODEC
+		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			ImpactFramePayload.TYPE,
 			ImpactFramePayload.CODEC
@@ -143,6 +163,16 @@ public class JjkcraftMod implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(
 			EntityEagleFlightPayload.TYPE,
 			EntityEagleFlightPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			EagleActionPayload.TYPE,
+			EagleActionPayload.CODEC
+		);
+
+		M1Manager.register();
+		ServerPlayNetworking.registerGlobalReceiver(
+			M1Payload.TYPE,
+			(payload, context) -> context.server().execute(() -> M1Manager.handle(context.player()))
 		);
 
 		MugenManager.registerDamageProtection();
@@ -264,6 +294,7 @@ public class JjkcraftMod implements ModInitializer {
 			LimitlessHoldManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
+			EagleAttackManager.tick(server);
 			EagleFlightManager.tick(server);
 			tickDashFallProtection(server);
 		});
@@ -285,6 +316,7 @@ public class JjkcraftMod implements ModInitializer {
 			GiantBlueOrbManager.stopForPlayer(player);
 			HollowPurpleManager.stopForPlayer(player);
 			MugenManager.stopForPlayer(player);
+			EagleAttackManager.stopForPlayer(player);
 			EagleFlightManager.stopForPlayer(player);
 			DomainExpansionManager.stopForPlayer(player);
 			MalevolentShrineManager.stopForPlayer(player);
@@ -300,6 +332,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			LimitlessHoldManager.stopAll(server);
 			MugenManager.stopAll(server);
+			EagleAttackManager.stopAll(server);
 			EagleFlightManager.stopAll(server);
 			DomainExpansionManager.stopAll(server);
 			MalevolentShrineManager.stopAll(server);
@@ -311,6 +344,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			LimitlessHoldManager.clearAll();
 			MugenManager.clearAll();
+			EagleAttackManager.clearAll();
 			EagleFlightManager.clearAll();
 			DomainExpansionManager.clearAll();
 			MalevolentShrineManager.clearAll();
@@ -496,12 +530,23 @@ public class JjkcraftMod implements ModInitializer {
 		}
 		ServerLevel level = player.level();
 		long nowTick = level.getGameTime();
+		if (HitstunManager.isStunned(player.getUUID(), nowTick)) {
+			return;
+		}
 		long[] cooldowns = PLAYER_COOLDOWN_UNTIL.computeIfAbsent(player.getUUID(), ignored -> new long[9]);
 		boolean isDomainSpell = spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN;
+		boolean isEagleManeuver = spell == CombatSpell.EAGLE_X || spell == CombatSpell.EAGLE_C || spell == CombatSpell.EAGLE_V;
+		if (isEagleManeuver && EagleAttackManager.hasActiveAction(player)) {
+			return;
+		}
 		if (nowTick < cooldowns[slot] && !isDomainSpell) {
 			return;
 		}
-		if (!isDomainSpell) {
+		// Machine à états d'action : refuse un sort qui chevauche l'action en cours (le cooldown n'est pas consommé).
+		if (!ActionManager.tryStart(player, spell, nowTick)) {
+			return;
+		}
+		if (!isDomainSpell && spell != CombatSpell.EAGLE_Z && spell != CombatSpell.EAGLE_FLIGHT) {
 			int cd = spell.cooldownTicks(leftClick);
 			if (DomainExpansionManager.isOwnerInActiveDomain(player.getUUID())) {
 				cd = Math.max(2, cd / 2);
@@ -571,6 +616,10 @@ public class JjkcraftMod implements ModInitializer {
 					MalevolentShrineManager.tryActivate(player, PLAYER_COOLDOWN_UNTIL);
 				}
 			}
+			case EAGLE_Z -> EagleAttackManager.castFeatherShot(player);
+			case EAGLE_X -> EagleAttackManager.castVortex(player);
+			case EAGLE_C -> EagleAttackManager.castClawSlam(player);
+			case EAGLE_V -> EagleAttackManager.castSupersonicDash(player);
 			case EAGLE_FLIGHT -> EagleFlightManager.toggleFlight(player);
 		}
 	}

@@ -64,6 +64,15 @@ public final class AbilityState {
 		return true;
 	}
 
+	/** Annule le cooldown prédit d'un slot (sort refusé par le serveur). */
+	public static void clearSlotCooldown(int slotIndex) {
+		if (slotIndex < 0 || slotIndex >= SLOT_COUNT) {
+			return;
+		}
+		slotCooldownTicks[slotIndex] = 0;
+		slotCooldownTotalTicks[slotIndex] = 0;
+	}
+
 	public static void applyChannelReleaseCooldown(int slotIndex, boolean shortTapRed) {
 		if (slotIndex < 0 || slotIndex >= SLOT_COUNT) {
 			return;

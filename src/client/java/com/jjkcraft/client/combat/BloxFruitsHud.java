@@ -3,6 +3,7 @@ package com.jjkcraft.client.combat;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.JjkcraftClient;
 import com.jjkcraft.client.character.ClientCharacterState;
+import com.jjkcraft.network.EagleActionPayload;
 import com.jjkcraft.spell.CombatSpell;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -230,7 +231,10 @@ public final class BloxFruitsHud {
 
 			boolean activeHighlight = ((spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN)
 				&& DomainClientState.isLocalDomainActive())
-				|| (spell == CombatSpell.EAGLE_FLIGHT && EagleClientState.isFlying());
+				|| (spell == CombatSpell.EAGLE_FLIGHT && EagleClientState.isFlying())
+				|| (spell == CombatSpell.EAGLE_X && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_VORTEX_X)
+				|| (spell == CombatSpell.EAGLE_C && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_CLAW_C)
+				|| (spell == CombatSpell.EAGLE_V && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_PIERCE_V);
 			if (activeHighlight) {
 				int rgb = spell.accentArgb() & 0x00FFFFFF;
 				graphics.fill(panelX, rowY + 1, panelX + panelWidth, rowY + ROW_HEIGHT, 0x38000000 | rgb);

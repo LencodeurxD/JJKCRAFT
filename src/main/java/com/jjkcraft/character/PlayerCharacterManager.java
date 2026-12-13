@@ -1,10 +1,14 @@
 package com.jjkcraft.character;
 
+import com.jjkcraft.combat.ActionManager;
+import com.jjkcraft.combat.HitstunManager;
+import com.jjkcraft.combat.M1Manager;
 import com.jjkcraft.entity.OrbSafety;
 import com.jjkcraft.network.CharacterStatePayload;
 import com.jjkcraft.network.EntityCharacterStatePayload;
 import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.DomainExpansionManager;
+import com.jjkcraft.spell.EagleAttackManager;
 import com.jjkcraft.spell.EagleFlightManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.HollowPurpleManager;
@@ -100,22 +104,33 @@ public final class PlayerCharacterManager {
 		GiantBlueOrbManager.stopForPlayer(player);
 		HollowPurpleManager.stopForPlayer(player);
 		MugenManager.stopForPlayer(player);
+		EagleAttackManager.stopForPlayer(player);
 		EagleFlightManager.stopForPlayer(player);
 		DomainExpansionManager.stopForPlayer(player);
 		MalevolentShrineManager.stopForPlayer(player);
 		ChannelWatchdog.forget(playerId);
+		ActionManager.clear(playerId);
+		M1Manager.clear(playerId);
 		OrbSafety.discardOwnedBy(playerId);
 		cooldownMap.remove(playerId);
 	}
 
 	public static void forget(UUID playerId) {
 		PLAYER_CHARACTERS.remove(playerId);
+		ActionManager.clear(playerId);
+		M1Manager.clear(playerId);
+		HitstunManager.clear(playerId);
 		MugenManager.forgetPlayer(playerId);
+		EagleAttackManager.forgetPlayer(playerId);
 		EagleFlightManager.forgetPlayer(playerId);
 	}
 
 	public static void clearAll() {
 		PLAYER_CHARACTERS.clear();
+		ActionManager.clearAll();
+		M1Manager.clearAll();
+		HitstunManager.clearAll();
+		EagleAttackManager.clearAll();
 		EagleFlightManager.clearAll();
 	}
 }

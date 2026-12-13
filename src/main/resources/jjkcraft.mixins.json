@@ -3,10 +3,12 @@
   "package": "com.jjkcraft.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "EntityInvulnerabilityAccessor",
     "PlayerEagleSpeedMixin"
   ],
   "client": [
     "AvatarRenderStateFieldsMixin",
+    "CameraShoulderMixin",
     "ClientLevelVoidDomainMixin",
     "ClientPlayerEagleSpeedMixin",
     "EntityMugenCollisionMixin",
@@ -20,6 +22,7 @@
     "LivingEntityRendererCaptureMixin",
     "LocalPlayerEagleFlightMixin",
     "ModelPartAccessor",
+    "PlayerEagleActionTravelMixin",
     "PlayerRendererMixin"
   ],
   "injectors": {

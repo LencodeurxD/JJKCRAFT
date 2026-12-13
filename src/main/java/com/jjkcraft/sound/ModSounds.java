@@ -33,6 +33,24 @@ public final class ModSounds {
 	public static final SoundEvent DOMAIN_COLLAPSE = register("domain_collapse");
 	public static final SoundEvent SUKUNA_DOMAIN = register("sukuna_domain");
 
+	// Sons Eagle (synthétisés, 100 % originaux)
+	public static final SoundEvent EAGLE_FEATHER_SHOT = register("eagle_feather_shot"); // 3 variantes aléatoires
+	public static final SoundEvent EAGLE_FEATHER_HIT = register("eagle_feather_hit");
+	public static final SoundEvent EAGLE_FEATHER_STICK = register("eagle_feather_stick");
+	public static final SoundEvent EAGLE_SCREECH = register("eagle_screech");
+	public static final SoundEvent EAGLE_SCREECH_SHORT = register("eagle_screech_short");
+	public static final SoundEvent EAGLE_STORM_START = register("eagle_storm_start");
+	public static final SoundEvent EAGLE_STORM_WHIRL = register("eagle_storm_whirl");
+	public static final SoundEvent EAGLE_STORM_TICK = register("eagle_storm_tick");
+	public static final SoundEvent EAGLE_STORM_BURST = register("eagle_storm_burst");
+	public static final SoundEvent EAGLE_CLAW_LUNGE = register("eagle_claw_lunge");
+	public static final SoundEvent EAGLE_CLAW_ASCEND = register("eagle_claw_ascend");
+	public static final SoundEvent EAGLE_CLAW_SLAM = register("eagle_claw_slam");
+	public static final SoundEvent EAGLE_DIVE_LAUNCH = register("eagle_dive_launch");
+	public static final SoundEvent EAGLE_DIVE_HIT = register("eagle_dive_hit");
+	public static final SoundEvent EAGLE_DIVE_END = register("eagle_dive_end");
+	public static final SoundEvent EAGLE_FLIGHT_START = register("eagle_flight_start");
+
 	// Musique dynamique de combat (2 parties issues de votre morceau)
 	public static final SoundEvent MUSIC_COMBAT_NORMAL = register("music_combat_normal");
 	public static final SoundEvent MUSIC_COMBAT_EPIC = register("music_combat_epic");

@@ -1,5 +1,6 @@
 package com.jjkcraft.client.render;
 
+import com.jjkcraft.network.EagleActionPayload;
 import net.minecraft.util.Mth;
 
 import java.util.Map;
@@ -100,6 +101,18 @@ public final class EagleWingKinematics {
 		float forwardInput,
 		float strafeInput
 	) {
+		return evaluateForEntity(entityId, ageTicks, moveSpeed, flying, forwardInput, strafeInput, EagleActionPayload.ACTION_NONE);
+	}
+
+	public static DualWingPose evaluateForEntity(
+		int entityId,
+		float ageTicks,
+		float moveSpeed,
+		boolean flying,
+		float forwardInput,
+		float strafeInput,
+		int actionMode
+	) {
 		BlendState bs = BLENDS.computeIfAbsent(entityId, ignored -> new BlendState());
 		float dtSec;
 		if (bs.lastAgeTicks < 0.0f || ageTicks < bs.lastAgeTicks) {
@@ -110,8 +123,9 @@ public final class EagleWingKinematics {
 		bs.lastAgeTicks = ageTicks;
 
 		float alpha = 1.0f - (float) Math.exp(-9.0f * dtSec);
-		float targetAir = flying ? 1.0f : 0.0f;
-		float targetMove = (!flying && moveSpeed > 0.025f) ? Mth.clamp(moveSpeed * 5.0f, 0.0f, 1.0f) : 0.0f;
+		boolean actionInAir = actionMode == EagleActionPayload.ACTION_CLAW_C || actionMode == EagleActionPayload.ACTION_PIERCE_V;
+		float targetAir = (flying || actionInAir) ? 1.0f : 0.0f;
+		float targetMove = (!flying && !actionInAir && moveSpeed > 0.025f) ? Mth.clamp(moveSpeed * 5.0f, 0.0f, 1.0f) : 0.0f;
 		bs.airWeight = Mth.lerp(alpha, bs.airWeight, targetAir);
 		bs.moveWeight = Mth.lerp(alpha, bs.moveWeight, targetMove);
 		bs.forwardSmooth = Mth.lerp(alpha, bs.forwardSmooth, Mth.clamp(forwardInput, -1.0f, 1.0f));
@@ -127,6 +141,28 @@ public final class EagleWingKinematics {
 
 		SingleWingPose airBase = evalAirCycle(bs.flightCycleSec);
 		DualWingPose directionalAir = applyDirectionalFlight(airBase, bs.forwardSmooth, bs.strafeSmooth);
+
+		if (actionMode == EagleActionPayload.ACTION_PIERCE_V) {
+			SingleWingPose swept = new SingleWingPose(
+				new Euler(1.38f, 0.78f, -0.35f),
+				new Euler(0.0f, 0.42f, -0.18f),
+				new Euler(0.0f, 0.30f, -0.05f),
+				0.96f,
+				0.02f
+			);
+			return new DualWingPose(swept, swept);
+		}
+		if (actionMode == EagleActionPayload.ACTION_CLAW_C) {
+			float pulse = Mth.sin(timeSec * 14.0f);
+			SingleWingPose flared = new SingleWingPose(
+				new Euler(0.88f + pulse * 0.14f, -0.25f, 0.52f + pulse * 0.36f),
+				new Euler(0.0f, 0.24f, 0.10f),
+				new Euler(0.0f, 0.18f, 0.04f),
+				1.0f,
+				0.02f
+			);
+			return new DualWingPose(flared, flared);
+		}
 
 		SingleWingPose leftFinal = SingleWingPose.lerp(groundPose, directionalAir.left, bs.airWeight);
 		SingleWingPose rightFinal = SingleWingPose.lerp(groundPose, directionalAir.right, bs.airWeight);

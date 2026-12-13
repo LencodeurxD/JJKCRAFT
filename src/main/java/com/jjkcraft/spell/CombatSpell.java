@@ -39,7 +39,19 @@ public enum CombatSpell {
 		3, "spell.jjkcraft.slash_v", "V", 500, false, 900, 900, 0xFFDC2626, JjkCharacter.SUKUNA
 	),
 
-	// EAGLE — 1 sort Blox Fruits pour l'instant (F)
+	// EAGLE — 5 sorts Blox Fruits (Z, X, C, V, F)
+	EAGLE_Z(
+		0, "spell.jjkcraft.eagle_z", "Z", 1, false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
+	),
+	EAGLE_X(
+		1, "spell.jjkcraft.eagle_x", "X", 50, false, 140, 140, 0xFFDC2626, JjkCharacter.EAGLE
+	),
+	EAGLE_C(
+		2, "spell.jjkcraft.eagle_c", "C", 150, false, 180, 180, 0xFFDC2626, JjkCharacter.EAGLE
+	),
+	EAGLE_V(
+		3, "spell.jjkcraft.eagle_v", "V", 300, false, 220, 220, 0xFFDC2626, JjkCharacter.EAGLE
+	),
 	EAGLE_FLIGHT(
 		4, "spell.jjkcraft.eagle_f", "F", 150, false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
 	);

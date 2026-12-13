@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class EagleFlightManager {
 	public static final float MAX_FEATHER = 100.0f;
+	public static final float FEATHER_SHOT_COST = EagleMovementHelper.FEATHER_SHOT_COST;
 	public static final float VANILLA_FLY_SPEED = 0.05f;
 	public static final float EAGLE_FLY_SPEED = VANILLA_FLY_SPEED * 1.8f;
 	public static final float DRAIN_PER_TICK = 0.20f; // 25 secondes de vol continu
@@ -35,8 +36,10 @@ public final class EagleFlightManager {
 
 	private static final class EagleState {
 		boolean flying = false;
+		boolean suspendedForAction = false;
 		float feather = MAX_FEATHER;
 		int regenDelay = 0;
+		int actionFallImmuneTicks = 0;
 		float lastSyncedFeather = MAX_FEATHER;
 	}
 
@@ -46,7 +49,7 @@ public final class EagleFlightManager {
 	private EagleFlightManager() {
 	}
 
-	/** Réduit de façon permanente les dégâts de chute par 3 lorsque le joueur possède le pouvoir Eagle. */
+	/** Réduit de façon permanente les dégâts de chute par 3 lorsque le joueur possède le pouvoir Eagle (et protège pendant C/V). */
 	public static void registerFallDamageProtection() {
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
 			if (entity instanceof ServerPlayer defender
@@ -54,6 +57,10 @@ public final class EagleFlightManager {
 					&& source.is(DamageTypeTags.IS_FALL)
 					&& amount > 0.0f
 					&& !APPLYING_REDUCED_FALL.get()) {
+				EagleState state = STATES.get(defender.getUUID());
+				if (state != null && (state.actionFallImmuneTicks > 0 || state.suspendedForAction)) {
+					return false;
+				}
 				APPLYING_REDUCED_FALL.set(true);
 				try {
 					defender.hurtServer((ServerLevel) defender.level(), source, amount / 3.0f);
@@ -79,11 +86,92 @@ public final class EagleFlightManager {
 		return state != null ? state.feather : MAX_FEATHER;
 	}
 
+	/**
+	 * Consomme de la jauge Feather pour l'attaque [Z]. Aucun cooldown.
+	 * Retourne false si la jauge est insuffisante.
+	 */
+	public static boolean consumeFeatherForShot(ServerPlayer player, float cost) {
+		if (player == null || PlayerCharacterManager.getCharacter(player) != JjkCharacter.EAGLE) {
+			return false;
+		}
+		EagleState state = STATES.computeIfAbsent(player.getUUID(), ignored -> new EagleState());
+		if (state.feather < cost) {
+			notifyOwner(player, state.flying, state.feather, EagleStatePayload.REASON_EMPTY);
+			return false;
+		}
+		state.feather = Math.max(0.0f, state.feather - cost);
+		state.regenDelay = REGEN_DELAY_TICKS;
+		if (state.flying && state.feather <= 0.0f) {
+			state.feather = 0.0f;
+			stopFlight(player, state, EagleStatePayload.REASON_EMPTY);
+			return true;
+		}
+		state.lastSyncedFeather = state.feather;
+		notifyOwner(player, state.flying, state.feather, EagleStatePayload.REASON_SYNC);
+		return true;
+	}
+
+	/**
+	 * Met en pause proprement la physique de vol créatif pendant X, C ou V sans perdre l'état de vol.
+	 */
+	public static boolean suspendFlightForAction(ServerPlayer player) {
+		if (player == null) {
+			return false;
+		}
+		EagleState state = STATES.computeIfAbsent(player.getUUID(), ignored -> new EagleState());
+		boolean wasFlying = state.flying;
+		state.suspendedForAction = true;
+		state.actionFallImmuneTicks = Math.max(state.actionFallImmuneTicks, 30);
+		if (wasFlying) {
+			Abilities abilities = player.getAbilities();
+			abilities.flying = false;
+			player.onUpdateAbilities();
+		}
+		return wasFlying;
+	}
+
+	/**
+	 * Restaure le vol fluide dès la fin de X, C ou V si Flight [F] était actif avant l'attaque.
+	 */
+	public static void resumeFlightAfterAction(ServerPlayer player, boolean wasFlying, int extraFallGraceTicks) {
+		if (player == null) {
+			return;
+		}
+		EagleState state = STATES.computeIfAbsent(player.getUUID(), ignored -> new EagleState());
+		state.suspendedForAction = false;
+		state.actionFallImmuneTicks = Math.max(state.actionFallImmuneTicks, extraFallGraceTicks);
+		player.resetFallDistance();
+
+		if (!wasFlying || PlayerCharacterManager.getCharacter(player) != JjkCharacter.EAGLE) {
+			return;
+		}
+		if (isTouchingLiquid(player)) {
+			stopFlight(player, state, EagleStatePayload.REASON_LIQUID);
+			return;
+		}
+		if (state.feather <= 0.5f) {
+			stopFlight(player, state, EagleStatePayload.REASON_EMPTY);
+			return;
+		}
+		state.flying = true;
+		Abilities abilities = player.getAbilities();
+		abilities.mayfly = true;
+		abilities.flying = true;
+		abilities.setFlyingSpeed(EAGLE_FLY_SPEED);
+		player.onUpdateAbilities();
+		state.lastSyncedFeather = state.feather;
+		notifyOwner(player, true, state.feather, EagleStatePayload.REASON_SYNC);
+		broadcastFlight(player, true);
+	}
+
 	public static void toggleFlight(ServerPlayer player) {
 		if (player == null || player.isSpectator()) {
 			return;
 		}
 		if (PlayerCharacterManager.getCharacter(player) != JjkCharacter.EAGLE) {
+			return;
+		}
+		if (EagleAttackManager.hasActiveAction(player)) {
 			return;
 		}
 		EagleState state = STATES.computeIfAbsent(player.getUUID(), ignored -> new EagleState());
@@ -104,6 +192,7 @@ public final class EagleFlightManager {
 
 	private static void startFlight(ServerPlayer player, EagleState state) {
 		state.flying = true;
+		state.suspendedForAction = false;
 		state.regenDelay = REGEN_DELAY_TICKS;
 
 		// Impulsion de décollage si le joueur est au sol ou proche du sol
@@ -120,6 +209,7 @@ public final class EagleFlightManager {
 		abilities.setFlyingSpeed(EAGLE_FLY_SPEED);
 		player.onUpdateAbilities();
 
+		player.level().playSound(null, player.getX(), player.getY(), player.getZ(), com.jjkcraft.sound.ModSounds.EAGLE_FLIGHT_START, net.minecraft.sounds.SoundSource.PLAYERS, 0.9f, 1.0f);
 		state.lastSyncedFeather = state.feather;
 		notifyOwner(player, true, state.feather, EagleStatePayload.REASON_ON);
 		broadcastFlight(player, true);
@@ -128,6 +218,7 @@ public final class EagleFlightManager {
 	private static void stopFlight(ServerPlayer player, EagleState state, int reason) {
 		boolean wasFlying = state.flying;
 		state.flying = false;
+		state.suspendedForAction = false;
 		state.regenDelay = REGEN_DELAY_TICKS;
 		restoreAbilities(player, false);
 		state.lastSyncedFeather = state.feather;
@@ -144,11 +235,20 @@ public final class EagleFlightManager {
 				continue;
 			}
 			EagleState state = STATES.computeIfAbsent(player.getUUID(), ignored -> new EagleState());
+			if (state.actionFallImmuneTicks > 0) {
+				state.actionFallImmuneTicks--;
+				player.resetFallDistance();
+			}
 
 			if (!player.isAlive() || player.isSpectator()) {
 				if (state.flying) {
 					stopFlight(player, state, EagleStatePayload.REASON_SYNC);
 				}
+				continue;
+			}
+
+			if (state.suspendedForAction) {
+				player.resetFallDistance();
 				continue;
 			}
 

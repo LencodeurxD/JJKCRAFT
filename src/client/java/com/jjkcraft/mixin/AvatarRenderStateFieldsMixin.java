@@ -29,6 +29,7 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Unique private float jjkcraft$eagleMoveSpeed = 0.0f;
 	@Unique private float jjkcraft$eagleForward = 0.0f;
 	@Unique private float jjkcraft$eagleStrafe = 0.0f;
+	@Unique private int jjkcraft$eagleActionMode = 0;
 
 	@Override public float jjkcraft$getChannelBlend() { return this.jjkcraft$blend; }
 	@Override public boolean jjkcraft$isChannelRed() { return this.jjkcraft$red; }
@@ -87,9 +88,10 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Override public float jjkcraft$getEagleMoveSpeed() { return this.jjkcraft$eagleMoveSpeed; }
 	@Override public float jjkcraft$getEagleForward() { return this.jjkcraft$eagleForward; }
 	@Override public float jjkcraft$getEagleStrafe() { return this.jjkcraft$eagleStrafe; }
+	@Override public int jjkcraft$getEagleActionMode() { return this.jjkcraft$eagleActionMode; }
 
 	@Override
-	public void jjkcraft$setEagleState(boolean active, boolean flying, int entityId, float ageTicks, float moveSpeed, float forward, float strafe) {
+	public void jjkcraft$setEagleState(boolean active, boolean flying, int entityId, float ageTicks, float moveSpeed, float forward, float strafe, int actionMode) {
 		this.jjkcraft$isEagle = active;
 		this.jjkcraft$eagleFlying = flying;
 		this.jjkcraft$eagleEntityId = entityId;
@@ -97,5 +99,6 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 		this.jjkcraft$eagleMoveSpeed = moveSpeed;
 		this.jjkcraft$eagleForward = forward;
 		this.jjkcraft$eagleStrafe = strafe;
+		this.jjkcraft$eagleActionMode = actionMode;
 	}
 }

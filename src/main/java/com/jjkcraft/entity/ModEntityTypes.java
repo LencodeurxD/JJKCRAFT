@@ -37,6 +37,14 @@ public final class ModEntityTypes {
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("sukuna_domain_slash")
 	);
+	public static final ResourceKey<EntityType<?>> EAGLE_FEATHER_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("eagle_feather")
+	);
+	public static final ResourceKey<EntityType<?>> EAGLE_VFX_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("eagle_vfx")
+	);
 
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
@@ -146,6 +154,28 @@ public final class ModEntityTypes {
 			.clientTrackingRange(64)
 			.updateInterval(1)
 			.build(SUKUNA_DOMAIN_SLASH_KEY)
+	);
+
+	public static final EntityType<EagleFeatherEntity> EAGLE_FEATHER = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		EAGLE_FEATHER_KEY,
+		EntityType.Builder.<EagleFeatherEntity>of(EagleFeatherEntity::new, MobCategory.MISC)
+			.sized(0.45f, 0.45f)
+			.fireImmune()
+			.clientTrackingRange(24)
+			.updateInterval(1)
+			.build(EAGLE_FEATHER_KEY)
+	);
+
+	public static final EntityType<EagleVfxEntity> EAGLE_VFX = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		EAGLE_VFX_KEY,
+		EntityType.Builder.<EagleVfxEntity>of(EagleVfxEntity::new, MobCategory.MISC)
+			.sized(1.2f, 1.2f)
+			.fireImmune()
+			.clientTrackingRange(32)
+			.updateInterval(1)
+			.build(EAGLE_VFX_KEY)
 	);
 
 	private ModEntityTypes() {

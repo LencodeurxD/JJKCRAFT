@@ -1,6 +1,7 @@
 package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.combat.DomainClientState;
+import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.render.ClientMobRigCache;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -37,6 +38,8 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 			&& entity != mc.player
 			&& !DomainClientState.isInsideVoidDomainBounds(entity.getX(), entity.getY(), entity.getZ());
 		state.setData(DomainClientState.OUTSIDE_VOID_DOMAIN_KEY, hide ? Boolean.TRUE : Boolean.FALSE);
+		boolean vortexHidden = EagleClientState.isEntityVortexHidden(entity.getId());
+		state.setData(EagleClientState.EAGLE_VORTEX_HIDE_KEY, vortexHidden ? Boolean.TRUE : Boolean.FALSE);
 	}
 
 	@Inject(method = "submit", at = @At("HEAD"), cancellable = true)
@@ -47,7 +50,8 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 		CameraRenderState cameraState,
 		CallbackInfo ci
 	) {
-		if (Boolean.TRUE.equals(state.getData(DomainClientState.OUTSIDE_VOID_DOMAIN_KEY))) {
+		if (Boolean.TRUE.equals(state.getData(DomainClientState.OUTSIDE_VOID_DOMAIN_KEY))
+				|| Boolean.TRUE.equals(state.getData(EagleClientState.EAGLE_VORTEX_HIDE_KEY))) {
 			ci.cancel();
 			return;
 		}

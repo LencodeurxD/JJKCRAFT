@@ -45,7 +45,8 @@ public class EagleWingsRenderLayer extends RenderLayer<AvatarRenderState, Player
 			duck.jjkcraft$getEagleMoveSpeed(),
 			duck.jjkcraft$isEagleFlying(),
 			duck.jjkcraft$getEagleForward(),
-			duck.jjkcraft$getEagleStrafe()
+			duck.jjkcraft$getEagleStrafe(),
+			duck.jjkcraft$getEagleActionMode()
 		);
 
 		PlayerModel model = this.getParentModel();

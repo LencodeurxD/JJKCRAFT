@@ -1,0 +1,199 @@
+package com.jjkcraft.combat;
+
+import com.jjkcraft.character.JjkCharacter;
+import com.jjkcraft.character.PlayerCharacterManager;
+import com.jjkcraft.entity.BlueOrbEntity;
+import com.jjkcraft.entity.RedOrbEntity;
+import com.jjkcraft.spell.DomainExpansionManager;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Chaîne M1 (clic gauche) : 4 coups, le 4e est un finisseur qui projette la cible.
+ * Valeurs provisoires, à régler en jeu.
+ */
+public final class M1Manager {
+	private static final int COMBO_LENGTH = 4;
+	/** Après le démarrage d'un coup, on a ce délai pour lancer le suivant sans retomber au coup 1. */
+	private static final int COMBO_WINDOW_TICKS = 14;
+	private static final double REACH = 3.4;
+	private static final double MIN_DOT = 0.45;
+	private static final int MAX_TARGETS = 3;
+	private static final double LUNGE = 0.30;
+
+	private static final float DAMAGE = 1.6f;
+	private static final float FINISHER_DAMAGE = 3.0f;
+	private static final double KB = 0.22;
+	private static final double KB_UP = 0.05;
+	private static final int STUN = 8;
+	private static final double FINISHER_KB = 0.95;
+	private static final double FINISHER_KB_UP = 0.42;
+	private static final int FINISHER_STUN = 14;
+
+	private static final class State {
+		int nextIndex = 0;
+		long lastStartTick = -1000L;
+		long pendingHitTick = -1L;
+		int pendingIndex = 0;
+	}
+
+	private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
+
+	private M1Manager() {}
+
+	public static void register() {
+		ServerTickEvents.END_SERVER_TICK.register(M1Manager::tick);
+	}
+
+	/** Clic gauche reçu du client. */
+	public static void handle(ServerPlayer player) {
+		if (player.isSpectator() || !player.isAlive()
+			|| PlayerCharacterManager.getCharacter(player) != JjkCharacter.GOJO
+			|| DomainExpansionManager.isCapturedVictim(player.getUUID())) {
+			return;
+		}
+		ServerLevel level = player.level();
+		long now = level.getGameTime();
+		if (HitstunManager.isStunned(player.getUUID(), now)) {
+			return;
+		}
+		if (!ActionManager.tryStart(player, ActionDefs.M1, -1, now)) {
+			return;
+		}
+
+		State state = STATES.computeIfAbsent(player.getUUID(), id -> new State());
+		if (now - state.lastStartTick > COMBO_WINDOW_TICKS) {
+			state.nextIndex = 0;
+		}
+		state.pendingIndex = state.nextIndex;
+		state.nextIndex = (state.nextIndex + 1) % COMBO_LENGTH;
+		state.lastStartTick = now;
+		state.pendingHitTick = now + ActionDefs.M1.startupTicks();
+
+		// Petit pas en avant : le M1 "colle" à la cible
+		Vec3 look = player.getLookAngle();
+		Vec3 flat = new Vec3(look.x, 0.0, look.z);
+		if (flat.lengthSqr() > 1.0e-6) {
+			flat = flat.normalize().scale(LUNGE);
+			Vec3 vel = player.getDeltaMovement();
+			player.setDeltaMovement(vel.x + flat.x, vel.y, vel.z + flat.z);
+			player.connection.send(new ClientboundSetEntityMotionPacket(player));
+		}
+		level.playSound(null, player.getX(), player.getY(), player.getZ(),
+			SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.7f, 1.15f + 0.08f * state.pendingIndex);
+	}
+
+	public static void tick(MinecraftServer server) {
+		for (Map.Entry<UUID, State> entry : STATES.entrySet()) {
+			State state = entry.getValue();
+			if (state.pendingHitTick < 0) {
+				continue;
+			}
+			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+			if (player == null || !player.isAlive()) {
+				state.pendingHitTick = -1L;
+				continue;
+			}
+			long now = player.level().getGameTime();
+			if (now < state.pendingHitTick) {
+				continue;
+			}
+			state.pendingHitTick = -1L;
+			if (HitstunManager.isStunned(player.getUUID(), now)) {
+				continue; // frappé pendant le démarrage : le coup est annulé
+			}
+			resolveHit(player, state.pendingIndex);
+		}
+		long gameTime = server.overworld().getGameTime();
+		if (gameTime % 200L == 0L) {
+			HitstunManager.prune(gameTime);
+		}
+	}
+
+	private static void resolveHit(ServerPlayer player, int index) {
+		ServerLevel level = player.level();
+		boolean finisher = index == COMBO_LENGTH - 1;
+		Vec3 eye = player.getEyePosition();
+		Vec3 look = player.getLookAngle();
+
+		List<Entity> candidates = level.getEntities(
+			player,
+			player.getBoundingBox().inflate(REACH + 1.0),
+			e -> e instanceof LivingEntity
+				&& e.isAlive()
+				&& !e.isSpectator()
+				&& !(e instanceof BlueOrbEntity)
+				&& !(e instanceof RedOrbEntity)
+		);
+		candidates.sort(Comparator.comparingDouble(e -> e.distanceToSqr(player)));
+
+		int hits = 0;
+		for (Entity candidate : candidates) {
+			if (hits >= MAX_TARGETS) {
+				break;
+			}
+			LivingEntity target = (LivingEntity) candidate;
+			Vec3 center = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
+			Vec3 toTarget = center.subtract(eye);
+			double dist = toTarget.length();
+			if (dist > REACH + target.getBbWidth() * 0.5) {
+				continue;
+			}
+			Vec3 dir = dist > 1.0e-4 ? toTarget.scale(1.0 / dist) : look;
+			if (look.dot(dir) < MIN_DOT) {
+				continue;
+			}
+			BlockHitResult wall = level.clip(new ClipContext(
+				eye, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player
+			));
+			if (wall.getType() == HitResult.Type.BLOCK
+				&& wall.getLocation().distanceToSqr(eye) < toTarget.lengthSqr() - 0.35) {
+				continue;
+			}
+
+			boolean landed = finisher
+				? CombatHit.hit(level, player, target, FINISHER_DAMAGE, dir, FINISHER_KB, FINISHER_KB_UP, FINISHER_STUN)
+				: CombatHit.hit(level, player, target, DAMAGE, dir, KB, KB_UP, STUN);
+			if (!landed) {
+				continue;
+			}
+			hits++;
+			level.sendParticles(ParticleTypes.CRIT, center.x, center.y, center.z,
+				finisher ? 14 : 6, 0.25, 0.3, 0.25, 0.25);
+			if (finisher) {
+				level.sendParticles(ParticleTypes.SWEEP_ATTACK, center.x, center.y, center.z, 1, 0.0, 0.0, 0.0, 0.0);
+			}
+		}
+		if (hits > 0) {
+			level.playSound(null, player.getX(), player.getY(), player.getZ(),
+				finisher ? SoundEvents.PLAYER_ATTACK_KNOCKBACK : SoundEvents.PLAYER_ATTACK_STRONG,
+				SoundSource.PLAYERS, finisher ? 1.0f : 0.8f, 1.0f);
+		}
+	}
+
+	public static void clear(UUID playerId) {
+		STATES.remove(playerId);
+	}
+
+	public static void clearAll() {
+		STATES.clear();
+	}
+}

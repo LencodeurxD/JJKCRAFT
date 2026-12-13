@@ -1,11 +1,13 @@
 package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.character.ClientCharacterState;
+import com.jjkcraft.client.combat.BattleCameraController;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
+import com.jjkcraft.client.render.HeldItemHider;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.ClientAvatarEntity;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
@@ -32,6 +34,11 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 
 		Minecraft mc = Minecraft.getInstance();
 		boolean isLocal = mc.player != null && entity.getId() == mc.player.getId();
+
+		// Mode infini : on ne voit rien dans les mains du joueur
+		if (isLocal && BattleCameraController.isActive(mc)) {
+			HeldItemHider.clearHeldItems(state);
+		}
 		boolean active74 = !entity.isInvisible() && ClientCharacterState.isCharacter74(entity.getId(), isLocal);
 		float bodyYawDeg = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
 		float ageTicks = entity.tickCount + partialTick;
@@ -39,6 +46,7 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		duck.jjkcraft$setCharacter74State(active74, entity.getId(), bodyYawDeg, ageTicks, moveSpeed);
 
 		boolean activeEagle = !entity.isInvisible() && ClientCharacterState.isEagle(entity.getId(), isLocal);
+		int eagleActionMode = activeEagle ? EagleClientState.getEntityActionMode(entity.getId(), isLocal) : 0;
 		boolean eagleFlying = activeEagle && EagleClientState.isEntityFlying(entity.getId(), isLocal);
 		float eagleForward = 0.0f;
 		float eagleStrafe = 0.0f;
@@ -51,7 +59,7 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 			eagleForward = Mth.clamp((float) (fwd / 0.45), -1.0f, 1.0f);
 			eagleStrafe = Mth.clamp((float) (str / 0.45), -1.0f, 1.0f);
 		}
-		duck.jjkcraft$setEagleState(activeEagle, eagleFlying, entity.getId(), ageTicks, moveSpeed, eagleForward, eagleStrafe);
+		duck.jjkcraft$setEagleState(activeEagle, eagleFlying, entity.getId(), ageTicks, moveSpeed, eagleForward, eagleStrafe, eagleActionMode);
 
 		if (isLocal) {
 			duck.jjkcraft$setChannelState(
