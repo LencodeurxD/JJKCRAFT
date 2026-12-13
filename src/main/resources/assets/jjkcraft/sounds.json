@@ -115,16 +115,6 @@
       }
     ]
   },
-  "music_combat_normal": {
-    "sounds": [
-      "jjkcraft:combat_normal"
-    ]
-  },
-  "music_combat_epic": {
-    "sounds": [
-      "jjkcraft:combat_epic"
-    ]
-  },
   "eagle_feather_hit": {
     "sounds": [
       "jjkcraft:eagle_feather_hit"
@@ -205,6 +195,14 @@
       "jjkcraft:eagle_feather_shot_1",
       "jjkcraft:eagle_feather_shot_2",
       "jjkcraft:eagle_feather_shot_3"
+    ]
+  },
+  "gojo_theme": {
+    "sounds": [
+      {
+        "name": "jjkcraft:gojo_theme",
+        "stream": true
+      }
     ]
   }
 }

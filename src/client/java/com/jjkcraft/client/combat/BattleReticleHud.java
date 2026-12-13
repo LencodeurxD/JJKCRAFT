@@ -18,7 +18,7 @@ public final class BattleReticleHud {
 
 	public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft mc = Minecraft.getInstance();
-		if (!BattleCameraController.isActive(mc) || mc.gui.screen() != null) {
+		if (!BattleCameraController.isActive(mc) || mc.gui.screen() != null || GojoIntroState.isPlaying()) {
 			return;
 		}
 		int cx = graphics.guiWidth() / 2;

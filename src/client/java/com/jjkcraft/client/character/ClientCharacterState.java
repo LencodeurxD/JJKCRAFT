@@ -7,11 +7,14 @@ import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
+import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.render.EagleWingKinematics;
 import com.jjkcraft.client.render.GojoAnimationHelper;
 import com.jjkcraft.client.sixeyes.SixEyesState;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,6 +31,7 @@ public final class ClientCharacterState {
 	public static void setCharacter(JjkCharacter next) {
 		JjkCharacter previous = current;
 		current = next != null ? next : JjkCharacter.EMPTY;
+		GojoIntroState.onCharacterSet(previous, current);
 		if (current != JjkCharacter.GOJO) {
 			ClientSpellChannelState.reset();
 			SixEyesState.reset();
@@ -84,6 +88,17 @@ public final class ClientCharacterState {
 		return isLocalPlayer && current == JjkCharacter.GOJO;
 	}
 
+	/** Identifiants de toutes les entites (hors joueur local) que le serveur a annoncees comme etant Gojo. */
+	public static List<Integer> getOtherGojoEntityIds() {
+		List<Integer> ids = new ArrayList<>();
+		for (Map.Entry<Integer, JjkCharacter> entry : ENTITY_CHARACTERS.entrySet()) {
+			if (entry.getValue() == JjkCharacter.GOJO) {
+				ids.add(entry.getKey());
+			}
+		}
+		return ids;
+	}
+
 	public static boolean isEagle(int entityId, boolean isLocalPlayer) {
 		JjkCharacter known = ENTITY_CHARACTERS.get(entityId);
 		if (known != null) {
@@ -94,6 +109,7 @@ public final class ClientCharacterState {
 
 	public static void reset() {
 		current = JjkCharacter.EMPTY;
+		GojoIntroState.reset();
 		ENTITY_CHARACTERS.clear();
 		Gown74ClothSimulation.clearAll();
 		EagleWingKinematics.clearAll();

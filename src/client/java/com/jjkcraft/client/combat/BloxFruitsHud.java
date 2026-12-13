@@ -34,7 +34,7 @@ public final class BloxFruitsHud {
 
 	public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.player == null || mc.player.isSpectator()) {
+		if (mc.player == null || mc.player.isSpectator() || GojoIntroState.isPlaying()) {
 			return;
 		}
 		JjkCharacter character = ClientCharacterState.get();

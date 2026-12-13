@@ -8,6 +8,7 @@ import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
+import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import com.jjkcraft.client.render.HeldItemHider;
 import com.jjkcraft.spell.GojoSkillManager;
@@ -39,6 +40,14 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 
 		Minecraft mc = Minecraft.getInstance();
 		boolean isLocal = mc.player != null && entity.getId() == mc.player.getId();
+
+		// Entree de Gojo : seul l'AVATAR est dessine plus haut (le vrai joueur n'est pas teleporte)
+		if (isLocal) {
+			float introLift = GojoIntroState.getLift(entity.getId(), entity.tickCount + partialTick);
+			if (introLift > 0.0f) {
+				state.y += introLift;
+			}
+		}
 
 		// Mode infini : on ne voit rien dans les mains du joueur
 		if (isLocal && BattleCameraController.isActive(mc)) {

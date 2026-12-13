@@ -2,13 +2,16 @@ package com.jjkcraft.client;
 
 import com.jjkcraft.JjkcraftMod;
 import com.jjkcraft.character.JjkCharacter;
-import com.jjkcraft.client.audio.CombatMusicEngine;
+import com.jjkcraft.client.audio.GojoThemeClient;
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.AbilityState;
 import com.jjkcraft.client.combat.BattleCameraController;
 import com.jjkcraft.client.combat.BattleReticleHud;
 import com.jjkcraft.client.combat.BloxFruitsHud;
 import com.jjkcraft.client.combat.ClientActionState;
+import com.jjkcraft.client.combat.GojoIntroHud;
+import com.jjkcraft.client.combat.GojoIntroState;
+import com.jjkcraft.client.combat.GuardClientState;
 import com.jjkcraft.client.combat.ClientGojoActionState;
 import com.jjkcraft.client.combat.ClientHitstunState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
@@ -358,6 +361,12 @@ public class JjkcraftClient implements ClientModInitializer {
 
 		HudElementRegistry.attachElementAfter(
 			VanillaHudElements.MISC_OVERLAYS,
+			JjkcraftMod.id("gojo_intro"),
+			GojoIntroHud::render
+		);
+
+		HudElementRegistry.attachElementAfter(
+			VanillaHudElements.MISC_OVERLAYS,
 			JjkcraftMod.id("domain_frame_reset"),
 			(graphics, deltaTracker) -> DomainSlicedBlockClient.beginFrame()
 		);
@@ -389,11 +398,19 @@ public class JjkcraftClient implements ClientModInitializer {
 			lockInventoryAndHotbar(client);
 			ClientActionState.tick();
 			ClientHitstunState.tick(client);
+			GuardClientState.tick(client);
 			if (client.player != lastLocalPlayer) {
 				lastLocalPlayer = client.player;
 				if (client.player != null) {
 					forceStopAllHolds();
 				}
+			}
+
+			// Entree de Gojo : le joueur ne bouge pas et ne tourne pas la camera pendant la mise en scene
+			if (client.player != null && GojoIntroState.applyLock(client)) {
+				SukunaDragState.tick(client, false);
+				forceStopAllHolds();
+				return;
 			}
 
 			if (client.player != null && DomainClientState.isLocalParalyzed()) {
@@ -509,10 +526,6 @@ public class JjkcraftClient implements ClientModInitializer {
 			if (level.isClientSide() && DomainClientState.isLocalParalyzed()) {
 				return InteractionResult.FAIL;
 			}
-			if (level.isClientSide() && !player.isCreative() && !player.isSpectator()
-					&& entity instanceof LivingEntity living && living.isAlive()) {
-				CombatMusicEngine.notifyPlayerAttack(living);
-			}
 			return InteractionResult.PASS;
 		});
 
@@ -528,6 +541,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			ClientActionState.reset();
 			ClientGojoActionState.reset();
 			ClientHitstunState.reset();
+			GuardClientState.reset();
 			EagleClientState.reset();
 			EagleWingKinematics.clearAll();
 			GojoAnimationHelper.clearAll();
@@ -537,7 +551,6 @@ public class JjkcraftClient implements ClientModInitializer {
 			SixEyesState.reset();
 			ClientCharacterState.reset();
 			ClientSukunaAnimState.reset();
-			CombatMusicEngine.reset(client);
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -549,7 +562,8 @@ public class JjkcraftClient implements ClientModInitializer {
 			ClientGojoActionState.tick(client);
 			ClientSukunaAnimState.tick();
 			DomainClientState.tick();
-			CombatMusicEngine.tick(client);
+			GojoThemeClient.tick(client);
+			GojoIntroState.tick(client);
 		});
 	}
 
@@ -742,9 +756,6 @@ public class JjkcraftClient implements ClientModInitializer {
 				ClientSukunaAnimState.triggerLocalSlash(SukunaAnimPayload.MODE_CROSS_X, 0.0f);
 			} else if (spell == CombatSpell.SUKUNA_WORLD_SLASH) {
 				ClientSukunaAnimState.triggerLocalSlash(SukunaAnimPayload.MODE_PROJECTILE, (float) (Math.PI * 0.5));
-			}
-			if (!isDomainSpell && spell != CombatSpell.INFINITY_FLASH && spell != CombatSpell.EAGLE_FLIGHT) {
-				CombatMusicEngine.notifyOffensiveSpell(false);
 			}
 			if (spell != CombatSpell.EAGLE_FLIGHT && spell != CombatSpell.EAGLE_Z) {
 				client.player.sendOverlayMessage(Component.translatable(spell.translationKey()));

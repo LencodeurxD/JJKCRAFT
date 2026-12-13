@@ -32,6 +32,7 @@ public final class ModSounds {
 	public static final SoundEvent DOMAIN_MUSIC = register("domain_music");
 	public static final SoundEvent DOMAIN_COLLAPSE = register("domain_collapse");
 	public static final SoundEvent SUKUNA_DOMAIN = register("sukuna_domain");
+	public static final SoundEvent GOJO_THEME = register("gojo_theme");
 
 	// Sons Eagle (synthétisés, 100 % originaux)
 	public static final SoundEvent EAGLE_FEATHER_SHOT = register("eagle_feather_shot"); // 3 variantes aléatoires
@@ -50,10 +51,6 @@ public final class ModSounds {
 	public static final SoundEvent EAGLE_DIVE_HIT = register("eagle_dive_hit");
 	public static final SoundEvent EAGLE_DIVE_END = register("eagle_dive_end");
 	public static final SoundEvent EAGLE_FLIGHT_START = register("eagle_flight_start");
-
-	// Musique dynamique de combat (2 parties issues de votre morceau)
-	public static final SoundEvent MUSIC_COMBAT_NORMAL = register("music_combat_normal");
-	public static final SoundEvent MUSIC_COMBAT_EPIC = register("music_combat_epic");
 
 	private ModSounds() {}
 

@@ -76,7 +76,6 @@ public final class DomainClientState {
         Minecraft mc = Minecraft.getInstance();
         int localId = mc.player != null ? mc.player.getId() : -1;
         boolean isSukuna = payload.phase() >= MalevolentShrineManager.PHASE_SUKUNA_HAND_SIGN;
-        boolean wasLocalActive = localDomainActive;
 
         if (!isSukuna) {
             syncVoidDomainView(mc);
@@ -117,9 +116,9 @@ public final class DomainClientState {
 
         if (isSukuna && payload.phase() == MalevolentShrineManager.PHASE_SUKUNA_IMPACT && payload.domainActive()) {
             titleTicks = 0;
-        } else if (!isSukuna && !wasLocalActive && payload.phase() == DomainExpansionEntity.PHASE_ACTIVE && payload.domainActive()) {
-            if (playerInsideVoidDomain) {
-                titleTicks = 0;
+        } else if (!isSukuna) {
+            if (!localSukunaDomain) {
+                titleTicks = -1;
             }
         }
 
@@ -311,6 +310,7 @@ public final class DomainClientState {
         }
         int entityId = domain.getId();
         int phase = domain.getPhase();
+        stopVoidSoundsExceptPhase(mc, entityId, phase);
 
         if (phase == DomainExpansionEntity.PHASE_HAND_SIGN) {
             if (domain.getOwnerEntityId() >= 0 && HAND_SIGN_PLAYED_IDS.add(entityId)) {
@@ -326,6 +326,24 @@ public final class DomainClientState {
                     MUSIC_EXITED_IDS.remove(entityId);
                     startVoidSound(soundManager, entityId, phase, ModSounds.DOMAIN_MUSIC, SoundSource.RECORDS, 1.0f);
                 }
+            }
+        }
+    }
+
+    private static void stopVoidSoundsExceptPhase(Minecraft mc, int entityId, int phase) {
+        if (ACTIVE_VOID_SOUNDS.isEmpty()) {
+            return;
+        }
+        SoundManager soundManager = mc != null ? mc.getSoundManager() : null;
+        Iterator<DomainVoidSound> it = ACTIVE_VOID_SOUNDS.iterator();
+        while (it.hasNext()) {
+            DomainVoidSound sound = it.next();
+            if (sound.getDomainEntityId() != entityId || sound.getExpectedPhase() != phase) {
+                sound.requestStop();
+                if (soundManager != null) {
+                    soundManager.stop(sound);
+                }
+                it.remove();
             }
         }
     }
@@ -385,15 +403,9 @@ public final class DomainClientState {
     }
 
     public static boolean shouldKeepVoidSoundPlaying(int entityId, int expectedPhase) {
-        if (!playerInsideVoidDomain || insideDomainEntityId != entityId) {
-            return false;
-        }
-        if (expectedPhase == DomainExpansionEntity.PHASE_ACTIVE) {
-            return insideDomainPhase == DomainExpansionEntity.PHASE_ACTIVE;
-        }
-        return insideDomainPhase == DomainExpansionEntity.PHASE_HAND_SIGN
-            || insideDomainPhase == DomainExpansionEntity.PHASE_WARP_TRANSITION
-            || insideDomainPhase == DomainExpansionEntity.PHASE_ACTIVE;
+        return playerInsideVoidDomain
+            && insideDomainEntityId == entityId
+            && insideDomainPhase == expectedPhase;
     }
 
     /** Vrai si le joueur (physiquement) est a l'interieur du dome de Gojo (y compris pendant les souvenirs). */

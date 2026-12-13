@@ -65,8 +65,8 @@ public final class GojoSkillManager {
 	public static final float REPULSE_DAMAGE = 6.5f;
 	public static final int REPULSE_VICTIM_STUN_TICKS = 10; // 0.5s
 	public static final int REPULSE_CASTER_LOCK_TICKS = 4;  // 0.2s
-	private static final int REPULSE_EXPLODE_TICK = 5;
-	private static final int REPULSE_TOTAL_TICKS = 13;
+	private static final int REPULSE_EXPLODE_TICK = 9;
+	private static final int REPULSE_TOTAL_TICKS = 18;
 
 	// Skill 2 — Blue: Grasp (touche 2)
 	public static final double GRASP_MAX_RANGE = 10.0;
@@ -81,8 +81,10 @@ public final class GojoSkillManager {
 
 	// Skill 3 — Infinity: Flash (touche 3)
 	public static final double FLASH_MAX_DISTANCE = 5.0;
-	private static final int FLASH_TELEPORT_TICK = 2;
-	private static final int FLASH_TOTAL_TICKS = 10; // 0.5s total
+	private static final int FLASH_PULL_START_TICK = 2;
+	private static final int FLASH_PULL_END_TICK = 7;
+	private static final int FLASH_TOTAL_TICKS = 10; // ~0.5s total
+	private static final double[] FLASH_PULL_CURVE = { 0.22, 0.48, 0.72, 0.90, 0.98, 1.00 };
 
 	// Skill 4 — Red: Detonation (touche 4)
 	private static final int DETONATION_LAUNCH_TICK = 6;
@@ -97,9 +99,9 @@ public final class GojoSkillManager {
 	private static final int ORBIT_TOTAL_TICKS = 12;
 
 	// Skill 7 — Hollow Purple (touche 7)
-	private static final int PURPLE_LAUNCH_TICK = 34;
+	private static final int PURPLE_LAUNCH_TICK = 47;
 	public static final int PURPLE_RECOIL_TICKS = 40; // 2.0s immobilisation contrecoup
-	private static final int PURPLE_TOTAL_TICKS = 39 + PURPLE_RECOIL_TICKS; // 79 ticks
+	private static final int PURPLE_TOTAL_TICKS = 52 + PURPLE_RECOIL_TICKS; // 92 ticks (inclut pause de 1s après création)
 
 	private static final DustParticleOptions RED_CORE_DUST = new DustParticleOptions(0xFF8A9E, 1.8f);
 	private static final DustParticleOptions RED_RING_DUST = new DustParticleOptions(0xEF4444, 1.55f);
@@ -119,6 +121,7 @@ public final class GojoSkillManager {
 		final UUID targetUuid;
 		int targetEntityId = -1;
 		Vec3 graspSlamGround = Vec3.ZERO;
+		Vec3 flashDest = Vec3.ZERO;
 		int ticks = 0;
 		int lastPhase = -1;
 
@@ -255,13 +258,16 @@ public final class GojoSkillManager {
 	}
 
 	private static boolean tickRedRepulse(ServerPlayer caster, ServerLevel level, ActiveCast cast, int t) {
-		int phase = t < 2 ? 0 : (t < REPULSE_EXPLODE_TICK ? 1 : (t < 9 ? 2 : 3));
+		int phase = t <= 3 ? 0 : (t < REPULSE_EXPLODE_TICK ? 1 : (t < 14 ? 2 : 3));
 		float shake = (t == REPULSE_EXPLODE_TICK) ? 0.55f : 0.0f;
 
 		if (t < REPULSE_EXPLODE_TICK) {
-			Vec3 chest = chestPos(caster);
-			level.sendParticles(RED_RING_DUST, chest.x, chest.y, chest.z, 5, 0.25, 0.25, 0.25, 0.02);
-			level.sendParticles(RED_CORE_DUST, chest.x, chest.y, chest.z, 2, 0.08, 0.08, 0.08, 0.01);
+			Vec3 orbPoint = chestPos(caster).add(caster.getLookAngle().scale(0.62));
+			double spread = phase == 0 ? 0.22 : 0.12;
+			level.sendParticles(RED_RING_DUST, orbPoint.x, orbPoint.y, orbPoint.z, 5, spread, spread, spread, 0.02);
+			if (phase == 1) {
+				level.sendParticles(RED_CORE_DUST, orbPoint.x, orbPoint.y, orbPoint.z, 4, 0.07, 0.07, 0.07, 0.01);
+			}
 		}
 
 		if (t == REPULSE_EXPLODE_TICK) {
@@ -437,37 +443,41 @@ public final class GojoSkillManager {
 	}
 
 	private static boolean tickInfinityFlash(ServerPlayer caster, ServerLevel level, ActiveCast cast, int t) {
-		int phase = t < FLASH_TELEPORT_TICK ? 0 : (t < 5 ? 1 : 2);
+		int phase = t < FLASH_PULL_START_TICK ? 0 : (t <= FLASH_PULL_END_TICK ? 1 : 2);
 
 		if (t == 1) {
+			cast.flashDest = resolveCollisionSafeDestination(level, caster, cast.originPos, cast.initialLook, FLASH_MAX_DISTANCE);
 			Vec3 originCenter = chestPos(caster);
+			spawnRing(level, BLUE_CORE_DUST, originCenter, 0.95, 16);
 			level.sendParticles(BLUE_CORE_DUST, originCenter.x, originCenter.y, originCenter.z, 18, 0.35, 0.55, 0.35, 0.05);
 			level.sendParticles(WHITE_FLASH_DUST, originCenter.x, originCenter.y, originCenter.z, 12, 0.25, 0.45, 0.25, 0.04);
-		}
-
-		if (t == FLASH_TELEPORT_TICK) {
-			Vec3 origin = caster.position();
-			Vec3 look = cast.initialLook;
-			Vec3 dest = resolveCollisionSafeDestination(level, caster, origin, look, FLASH_MAX_DISTANCE);
-
-			// Traînée spatiale & lignes de vitesse le long du trajet
-			Vec3 originCenter = origin.add(0.0, caster.getBbHeight() * 0.5, 0.0);
-			Vec3 destCenter = dest.add(0.0, caster.getBbHeight() * 0.5, 0.0);
-			emitLineParticles(level, BLUE_CORE_DUST, originCenter, destCenter, 18);
-			emitLineParticles(level, WHITE_FLASH_DUST, originCenter, destCenter, 12);
+		} else if (t >= FLASH_PULL_START_TICK && t <= FLASH_PULL_END_TICK) {
+			int stepIdx = Math.min(FLASH_PULL_CURVE.length - 1, t - FLASH_PULL_START_TICK);
+			Vec3 prevPos = caster.position();
+			Vec3 desired = cast.originPos.lerp(cast.flashDest, FLASH_PULL_CURVE[stepIdx]);
+			Vec3 safeStep = resolveDirectStep(level, caster, prevPos, desired);
 
 			caster.stopRiding();
-			caster.setDeltaMovement(Vec3.ZERO);
-			caster.resetFallDistance();
-			caster.teleportTo(level, dest.x, dest.y, dest.z, Set.<Relative>of(), caster.getYRot(), caster.getXRot(), false);
-			caster.connection.send(new ClientboundSetEntityMotionPacket(caster));
+			moveEntityImmediate(level, caster, safeStep);
 
-			level.playSound(null, dest.x, dest.y + 1.0, dest.z, ModSounds.BLUE_CLOSE, SoundSource.PLAYERS, 0.85f, 1.55f);
-			spawnRing(level, BLUE_CORE_DUST, destCenter, 1.25, 20);
-			spawnRing(level, WHITE_FLASH_DUST, destCenter, 0.9, 14);
-			broadcastAnim(caster, SKILL_INFINITY_FLASH, 1, t, cast.totalTicks, -1, origin, look, 0.22f);
-			cast.lastPhase = 1;
-			return false;
+			Vec3 prevCenter = prevPos.add(0.0, caster.getBbHeight() * 0.5, 0.0);
+			Vec3 stepCenter = safeStep.add(0.0, caster.getBbHeight() * 0.5, 0.0);
+			emitLineParticles(level, BLUE_CORE_DUST, prevCenter, stepCenter, 10);
+			emitLineParticles(level, WHITE_FLASH_DUST, prevCenter, stepCenter, 6);
+
+			if (t == FLASH_PULL_START_TICK) {
+				cast.lastPhase = 1;
+				broadcastAnim(caster, SKILL_INFINITY_FLASH, 1, t, cast.totalTicks, -1, cast.originPos, cast.initialLook, 0.08f);
+				return false;
+			}
+			if (t == FLASH_PULL_END_TICK) {
+				level.playSound(null, safeStep.x, safeStep.y + 1.0, safeStep.z, ModSounds.BLUE_CLOSE, SoundSource.PLAYERS, 0.85f, 1.55f);
+				spawnRing(level, BLUE_CORE_DUST, stepCenter, 1.35, 22);
+				spawnRing(level, WHITE_FLASH_DUST, stepCenter, 0.95, 16);
+				broadcastAnim(caster, SKILL_INFINITY_FLASH, 1, t, cast.totalTicks, -1, cast.originPos, cast.initialLook, 0.22f);
+				cast.lastPhase = 1;
+				return false;
+			}
 		}
 
 		if (phase != cast.lastPhase) {
@@ -563,10 +573,10 @@ public final class GojoSkillManager {
 		} else if (t <= 20) {
 			phase = 2; // Rapprochement
 		} else if (t <= 26) {
-			phase = 3; // Fusion
-		} else if (t <= 33) {
-			phase = 4; // Formation Hollow Purple
-		} else if (t <= 39) {
+			phase = 3; // Fusion & création Hollow Purple
+		} else if (t < PURPLE_LAUNCH_TICK) {
+			phase = 4; // Pause de 1 seconde (20 ticks) entre création de l'orbe et lancement
+		} else if (t <= 52) {
 			phase = 5; // Lancement
 		} else {
 			phase = 6; // Contrecoup (40 ticks = 2.0s)
@@ -575,34 +585,38 @@ public final class GojoSkillManager {
 		Vec3 look = caster.getLookAngle().normalize();
 		Vec3 worldUp = Math.abs(look.y) < 0.92 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
 		Vec3 right = look.cross(worldUp).normalize();
-		Vec3 center = caster.getEyePosition().add(look.scale(1.65)).subtract(0.0, 0.15, 0.0);
+		Vec3 center = caster.getEyePosition().add(look.scale(1.85)).subtract(0.0, 0.15, 0.0);
 
 		if (t == 7) {
-			level.playSound(null, center.x, center.y, center.z, ModSounds.RED_HOLD_OPEN, SoundSource.PLAYERS, 0.9f, 1.0f);
+			level.playSound(null, center.x, center.y, center.z, ModSounds.RED_HOLD_OPEN, SoundSource.PLAYERS, 1.0f, 0.95f);
 		} else if (t == 13) {
-			level.playSound(null, center.x, center.y, center.z, ModSounds.HOLLOW_PURPLE_CONVERGE, SoundSource.PLAYERS, 1.15f, 1.0f);
+			level.playSound(null, center.x, center.y, center.z, ModSounds.HOLLOW_PURPLE_CONVERGE, SoundSource.PLAYERS, 1.25f, 1.0f);
 		} else if (t == 21) {
-			level.playSound(null, center.x, center.y, center.z, ModSounds.HOLLOW_PURPLE_EMERGE, SoundSource.PLAYERS, 1.3f, 1.0f);
+			level.playSound(null, center.x, center.y, center.z, ModSounds.HOLLOW_PURPLE_EMERGE, SoundSource.PLAYERS, 1.35f, 1.0f);
 			sendImpactFrameNearby(level, center, 28.0, 0.75f, ImpactFramePayload.PHASE_PURPLE_FREEZE);
+		} else if (t == 27) {
+			level.playSound(null, center.x, center.y, center.z, ModSounds.HOLLOW_PURPLE_READY_LOOP, SoundSource.PLAYERS, 1.15f, 1.0f);
+		} else if (t == PURPLE_LAUNCH_TICK - 3) {
+			level.playSound(null, center.x, center.y, center.z, ModSounds.HOLLOW_PURPLE_FREEZE, SoundSource.PLAYERS, 1.25f, 1.0f);
 		}
 
 		if (t <= 12) {
-			Vec3 leftHand = center.subtract(right.scale(1.25));
-			level.sendParticles(BLUE_RING_DUST, leftHand.x, leftHand.y, leftHand.z, 4, 0.18, 0.18, 0.18, 0.02);
+			Vec3 leftHand = center.subtract(right.scale(1.55));
+			level.sendParticles(BLUE_RING_DUST, leftHand.x, leftHand.y, leftHand.z, 8, 0.42, 0.42, 0.42, 0.03);
 			if (t >= 7) {
-				Vec3 rightHand = center.add(right.scale(1.25));
-				level.sendParticles(RED_RING_DUST, rightHand.x, rightHand.y, rightHand.z, 4, 0.18, 0.18, 0.18, 0.02);
+				Vec3 rightHand = center.add(right.scale(1.55));
+				level.sendParticles(RED_RING_DUST, rightHand.x, rightHand.y, rightHand.z, 8, 0.42, 0.42, 0.42, 0.03);
 			}
 		} else if (t <= 26) {
-			double sep = Math.max(0.0, 1.25 * (1.0 - (t - 12) / 14.0));
+			double sep = Math.max(0.0, 1.55 * (1.0 - (t - 12) / 14.0));
 			Vec3 leftOrb = center.subtract(right.scale(sep));
 			Vec3 rightOrb = center.add(right.scale(sep));
-			level.sendParticles(BLUE_RING_DUST, leftOrb.x, leftOrb.y, leftOrb.z, 4, 0.18, 0.18, 0.18, 0.04);
-			level.sendParticles(RED_RING_DUST, rightOrb.x, rightOrb.y, rightOrb.z, 4, 0.18, 0.18, 0.18, 0.04);
-			level.sendParticles(ParticleTypes.ELECTRIC_SPARK, center.x, center.y, center.z, 6, 0.45, 0.45, 0.45, 0.12);
+			level.sendParticles(BLUE_RING_DUST, leftOrb.x, leftOrb.y, leftOrb.z, 7, 0.40, 0.40, 0.40, 0.05);
+			level.sendParticles(RED_RING_DUST, rightOrb.x, rightOrb.y, rightOrb.z, 7, 0.40, 0.40, 0.40, 0.05);
+			level.sendParticles(ParticleTypes.ELECTRIC_SPARK, center.x, center.y, center.z, 8, 0.55, 0.55, 0.55, 0.14);
 		} else if (t < PURPLE_LAUNCH_TICK) {
-			level.sendParticles(PURPLE_FUSION_DUST, center.x, center.y, center.z, 10, 0.65, 0.65, 0.65, 0.08);
-			level.sendParticles(WHITE_FLASH_DUST, center.x, center.y, center.z, 4, 0.35, 0.35, 0.35, 0.05);
+			level.sendParticles(PURPLE_FUSION_DUST, center.x, center.y, center.z, 10, 0.72, 0.72, 0.72, 0.07);
+			level.sendParticles(WHITE_FLASH_DUST, center.x, center.y, center.z, 4, 0.40, 0.40, 0.40, 0.04);
 		}
 
 		float shake = 0.0f;
@@ -616,7 +630,7 @@ public final class GojoSkillManager {
 			level.playSound(null, center.x, center.y, center.z, ModSounds.HOLLOW_PURPLE_LAUNCH, SoundSource.PLAYERS, 2.0f, 1.0f);
 			sendImpactFrameNearby(level, center, 44.0, 1.0f, ImpactFramePayload.PHASE_PURPLE_BOOM);
 			shake = 1.0f;
-		} else if (t == 39) {
+		} else if (t == 52) {
 			// Contrecoup de 2 secondes exactes (40 ticks)
 			long nowTick = level.getGameTime();
 			HitstunManager.applyParalysis(caster, PURPLE_RECOIL_TICKS, nowTick);

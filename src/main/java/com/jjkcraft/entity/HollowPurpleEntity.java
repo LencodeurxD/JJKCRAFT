@@ -311,7 +311,9 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 		this.distanceTraveled = nextDist;
 		this.setPos(nextPos.x, nextPos.y, nextPos.z);
 
-		carve7x7TunnelSegment(serverLevel, prevDist, this.distanceTraveled);
+		if (!this.directMode) {
+			carve7x7TunnelSegment(serverLevel, prevDist, this.distanceTraveled);
+		}
 		applyDualPushPullWind(serverLevel, nextPos, 9.5, true);
 
 		if (this.directMode) {

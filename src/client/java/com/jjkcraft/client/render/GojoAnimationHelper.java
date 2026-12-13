@@ -386,72 +386,92 @@ public final class GojoAnimationHelper {
 		switch (skillId) {
 			case GojoSkillManager.SKILL_RED_REPULSE -> {
 				pose.shoulderDrop = 0.0f;
-				if (phase <= 1) {
-					// Compression au torse : deux bras repliés vers le plexus
-					float k = smoothStep(Math.min(1.0f, age / 4.5f));
-					pose.bodyX = Mth.lerp(k, 0.0f, 0.16f);
+				if (phase == 0) {
+					// Phase 1 : Rapprochement des mains devant la poitrine, paumes l'une vers l'autre
+					float k = smoothStep(Math.min(1.0f, age / 3.0f));
+					pose.bodyX = Mth.lerp(k, 0.0f, 0.10f);
 					pose.bodyY = 0.0f;
-					pose.rArmX = -1.15f + vib;
-					pose.rArmY = 0.58f;
-					pose.rArmZ = 0.28f;
-					pose.lArmX = -1.15f - vib;
-					pose.lArmY = -0.58f;
-					pose.lArmZ = -0.28f;
-					pose.extraRightZ = -0.45f;
-					pose.extraLeftZ = -0.45f;
-					pose.dip = 1.25f * k;
-					pose.rLegX = 0.25f;
-					pose.lLegX = -0.22f;
+					pose.rArmX = Mth.lerp(k, POCKET_ARM_X, -1.22f) + pitchRad * 0.35f;
+					pose.rArmY = Mth.lerp(k, -POCKET_ARM_Y, -0.46f);
+					pose.rArmZ = Mth.lerp(k, POCKET_ARM_Z, 0.22f);
+					pose.lArmX = Mth.lerp(k, POCKET_ARM_X, -1.22f) + pitchRad * 0.35f;
+					pose.lArmY = Mth.lerp(k, POCKET_ARM_Y, 0.46f);
+					pose.lArmZ = Mth.lerp(k, -POCKET_ARM_Z, -0.22f);
+					pose.extraRightZ = Mth.lerp(k, 0.0f, -0.34f);
+					pose.extraLeftZ = Mth.lerp(k, 0.0f, -0.34f);
+					pose.dip = 0.75f * k;
+					pose.rLegX = 0.20f * k;
+					pose.lLegX = -0.18f * k;
+				} else if (phase == 1) {
+					// Phase 2 : Évocation de l'orbe rouge ENTRE les deux mains
+					float k = smoothStep(Mth.clamp((age - 3.0f) / 5.5f, 0.0f, 1.0f));
+					pose.bodyX = 0.10f;
+					pose.bodyY = 0.0f;
+					pose.rArmX = -1.22f + pitchRad * 0.40f + vib * 0.75f;
+					pose.rArmY = Mth.lerp(k, -0.46f, -0.32f);
+					pose.rArmZ = Mth.lerp(k, 0.22f, 0.16f);
+					pose.lArmX = -1.22f + pitchRad * 0.40f - vib * 0.75f;
+					pose.lArmY = Mth.lerp(k, 0.46f, 0.32f);
+					pose.lArmZ = Mth.lerp(k, -0.22f, -0.16f);
+					pose.extraRightZ = -0.38f;
+					pose.extraLeftZ = -0.38f;
+					pose.dip = 0.85f;
+					pose.rLegX = 0.22f;
+					pose.lLegX = -0.20f;
 				} else if (phase == 2) {
-					// Explosion : projection violente des deux paumes vers l'avant
-					float k = smoothStep((age - 5.0f) / 3.0f);
-					pose.bodyX = Mth.lerp(k, 0.16f, -0.14f);
-					pose.rArmX = -1.48f + pitchRad * 0.35f;
-					pose.rArmY = -0.35f;
-					pose.rArmZ = 0.48f;
-					pose.lArmX = -1.48f + pitchRad * 0.35f;
-					pose.lArmY = 0.35f;
-					pose.lArmZ = -0.48f;
-					pose.extraRightZ = -0.85f;
-					pose.extraLeftZ = -0.85f;
+					// Phase 3 : Explosion — les bras s'écartent VIOLENTEMENT vers l'extérieur (jamais l'un vers l'autre)
+					float k = smoothStep(Mth.clamp((age - 9.0f) / 2.2f, 0.0f, 1.0f));
+					pose.bodyX = Mth.lerp(k, 0.10f, -0.16f);
+					pose.bodyY = 0.0f;
+					pose.rArmX = Mth.lerp(k, -1.22f, -1.08f) + pitchRad * 0.25f;
+					pose.rArmY = Mth.lerp(k, -0.32f, 1.15f);
+					pose.rArmZ = Mth.lerp(k, 0.16f, 0.62f);
+					pose.lArmX = Mth.lerp(k, -1.22f, -1.08f) + pitchRad * 0.25f;
+					pose.lArmY = Mth.lerp(k, 0.32f, -1.15f);
+					pose.lArmZ = Mth.lerp(k, -0.16f, -0.62f);
+					pose.extraRightZ = Mth.lerp(k, -0.38f, 0.05f);
+					pose.extraLeftZ = Mth.lerp(k, -0.38f, 0.05f);
 					pose.dip = 0.35f * (1.0f - k);
-					pose.rLegX = -0.30f;
-					pose.lLegX = 0.34f;
+					pose.rLegX = -0.28f;
+					pose.lLegX = 0.30f;
 				} else {
-					float k = smoothStep((age - 9.0f) / 4.0f);
-					pose.bodyX = Mth.lerp(k, -0.10f, 0.0f);
-					pose.rArmX = Mth.lerp(k, -1.35f, POCKET_ARM_X);
-					pose.rArmY = Mth.lerp(k, -0.30f, -POCKET_ARM_Y);
-					pose.rArmZ = Mth.lerp(k, 0.38f, POCKET_ARM_Z);
-					pose.lArmX = Mth.lerp(k, -1.35f, POCKET_ARM_X);
-					pose.lArmY = Mth.lerp(k, 0.30f, POCKET_ARM_Y);
-					pose.lArmZ = Mth.lerp(k, -0.38f, -POCKET_ARM_Z);
+					// Phase 4 : Récupération fluide
+					float k = smoothStep(Mth.clamp((age - 14.0f) / 4.0f, 0.0f, 1.0f));
+					pose.bodyX = Mth.lerp(k, -0.14f, 0.0f);
+					pose.rArmX = Mth.lerp(k, -1.08f, POCKET_ARM_X);
+					pose.rArmY = Mth.lerp(k, 1.15f, -POCKET_ARM_Y);
+					pose.rArmZ = Mth.lerp(k, 0.62f, POCKET_ARM_Z);
+					pose.lArmX = Mth.lerp(k, -1.08f, POCKET_ARM_X);
+					pose.lArmY = Mth.lerp(k, -1.15f, POCKET_ARM_Y);
+					pose.lArmZ = Mth.lerp(k, -0.62f, -POCKET_ARM_Z);
 					pose.dip = 0.0f;
 				}
 			}
 			case GojoSkillManager.SKILL_BLUE_GRASP -> {
 				pose.shoulderDrop = 0.0f;
 				if (phase == 0 || phase == 1) {
-					// Pointe vers la cible puis verrouillage magnétique
-					pose.bodyY = -0.22f;
-					pose.bodyX = 0.05f;
-					pose.rArmX = -1.55f + pitchRad + vib * 0.6f;
-					pose.rArmY = -0.06f;
-					pose.rArmZ = 0.06f;
-					pose.extraRightZ = -0.45f;
+					// Lève le bras droit, paume vers l'avant, puis pointe vers la cible
+					float raiseK = smoothStep(Math.min(1.0f, age / 2.2f));
+					pose.bodyY = Mth.lerp(raiseK, 0.0f, -0.22f);
+					pose.bodyX = 0.05f * raiseK;
+					pose.rArmX = Mth.lerp(raiseK, POCKET_ARM_X, -1.55f) + pitchRad * 0.85f + vib * 0.5f;
+					pose.rArmY = Mth.lerp(raiseK, -POCKET_ARM_Y, -0.10f);
+					pose.rArmZ = Mth.lerp(raiseK, POCKET_ARM_Z, 0.06f);
+					pose.extraRightZ = Mth.lerp(raiseK, 0.0f, -0.48f);
 					pose.lArmX = POCKET_ARM_X;
 					pose.lArmY = POCKET_ARM_Y;
 					pose.lArmZ = -POCKET_ARM_Z;
-					pose.rLegX = -0.18f;
-					pose.lLegX = 0.16f;
+					pose.rLegX = -0.18f * raiseK;
+					pose.lLegX = 0.16f * raiseK;
 				} else if (phase == 2) {
-					// Traction puissante : bras droit ramené vers le corps
-					float k = smoothStep((age - 4.0f) / 7.0f);
+					// Traction puissante : bras droit ramené vers le corps avec l'orbe visible au départ
+					float k = smoothStep(Mth.clamp((age - 4.0f) / 7.0f, 0.0f, 1.0f));
 					pose.bodyY = Mth.lerp(k, -0.22f, 0.30f);
 					pose.bodyX = Mth.lerp(k, 0.05f, -0.12f);
-					pose.rArmX = Mth.lerp(k, -1.55f, -0.95f) + pitchRad * 0.4f;
-					pose.rArmY = Mth.lerp(k, -0.06f, 0.32f);
-					pose.extraRightZ = Mth.lerp(k, -0.45f, 0.25f);
+					pose.rArmX = Mth.lerp(k, -1.55f, -0.86f) + pitchRad * 0.35f;
+					pose.rArmY = Mth.lerp(k, -0.10f, 0.28f);
+					pose.rArmZ = Mth.lerp(k, 0.06f, 0.14f);
+					pose.extraRightZ = Mth.lerp(k, -0.48f, 0.24f);
 					pose.lArmX = Mth.lerp(k, POCKET_ARM_X, -1.05f);
 					pose.lArmY = Mth.lerp(k, POCKET_ARM_Y, -0.24f);
 					pose.lArmZ = Mth.lerp(k, -POCKET_ARM_Z, -0.12f);
@@ -517,7 +537,7 @@ public final class GojoAnimationHelper {
 					pose.rLegX = 0.38f;
 					pose.lLegX = -0.22f;
 				} else {
-					float k = smoothStep((age - 5.0f) / 5.0f);
+					float k = smoothStep(Mth.clamp((age - 7.0f) / 3.0f, 0.0f, 1.0f));
 					pose.bodyX = Mth.lerp(k, 0.22f, -0.02f);
 					pose.bodyY = Mth.lerp(k, -0.14f, 0.0f);
 					pose.dip = Mth.lerp(k, 0.85f, 0.0f);
@@ -646,10 +666,11 @@ public final class GojoAnimationHelper {
 					pose.lArmZ = Mth.lerp(k, -0.92f, -0.14f);
 					pose.rArmZ = Mth.lerp(k, 0.92f, 0.14f);
 				} else if (phase == 3 || phase == 4) {
-					// Fusion & formation Hollow Purple devant les deux mains
+					// Fusion & pause de 1s avec Hollow Purple maintenu devant les deux mains
+					float holdTremor = phase == 4 ? vib * 0.75f : vib;
 					pose.bodyX = -0.08f;
-					pose.rArmX = -1.54f + pitchRad * 0.65f + vib;
-					pose.lArmX = -1.54f + pitchRad * 0.65f - vib;
+					pose.rArmX = -1.54f + pitchRad * 0.65f + holdTremor;
+					pose.lArmX = -1.54f + pitchRad * 0.65f - holdTremor;
 					pose.rArmY = -0.22f;
 					pose.lArmY = 0.22f;
 					pose.rArmZ = 0.12f;
@@ -658,8 +679,8 @@ public final class GojoAnimationHelper {
 					pose.extraLeftZ = -0.52f;
 					pose.dip = 0.35f;
 				} else if (phase == 5) {
-					// Tir brutal
-					float k = smoothStep((age - 33.0f) / 5.0f);
+					// Tir brutal après la pause de 1s
+					float k = smoothStep((age - 46.0f) / 5.0f);
 					pose.bodyX = Mth.lerp(k, -0.08f, 0.16f);
 					pose.rArmX = -1.62f + pitchRad;
 					pose.lArmX = -1.62f + pitchRad;
@@ -669,7 +690,7 @@ public final class GojoAnimationHelper {
 					pose.extraLeftZ = -0.86f;
 				} else {
 					// Contrecoup (2,0s) : corps relâché vers l'avant, essoufflement
-					float k = smoothStep(Math.min(1.0f, (age - 39.0f) / 8.0f));
+					float k = smoothStep(Math.min(1.0f, (age - 52.0f) / 8.0f));
 					float breathHeavy = Mth.sin(age * 0.35f) * 0.04f;
 					pose.bodyX = Mth.lerp(k, 0.16f, 0.26f) + breathHeavy;
 					pose.headX = 0.32f + breathHeavy;

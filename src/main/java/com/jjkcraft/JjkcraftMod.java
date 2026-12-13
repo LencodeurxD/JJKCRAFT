@@ -8,9 +8,12 @@ import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.OrbSafety;
 import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.combat.ActionManager;
+import com.jjkcraft.combat.AttackBlocker;
+import com.jjkcraft.combat.GuardManager;
 import com.jjkcraft.combat.HitstunManager;
 import com.jjkcraft.combat.M1Manager;
 import com.jjkcraft.network.HitstunPayload;
+import com.jjkcraft.network.GuardPayload;
 import com.jjkcraft.network.M1Payload;
 import com.jjkcraft.network.ActionRejectPayload;
 import com.jjkcraft.network.CastCombatSlotPayload;
@@ -109,6 +112,10 @@ public class JjkcraftMod implements ModInitializer {
 			M1Payload.TYPE,
 			M1Payload.CODEC
 		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			GuardPayload.TYPE,
+			GuardPayload.CODEC
+		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			HitstunPayload.TYPE,
 			HitstunPayload.CODEC
@@ -181,6 +188,12 @@ public class JjkcraftMod implements ModInitializer {
 		);
 
 		EagleFlightManager.registerFallDamageProtection();
+		AttackBlocker.register();
+		GuardManager.register();
+		ServerPlayNetworking.registerGlobalReceiver(
+			GuardPayload.TYPE,
+			(payload, context) -> context.server().execute(() -> GuardManager.setGuarding(context.player(), payload.guarding()))
+		);
 
 		ServerPlayNetworking.registerGlobalReceiver(
 			CastCombatSlotPayload.TYPE,
@@ -283,6 +296,7 @@ public class JjkcraftMod implements ModInitializer {
 			ServerPlayer player = handler.getPlayer();
 			UUID playerId = player.getUUID();
 			HitstunManager.clear(server, playerId);
+			GuardManager.clear(playerId);
 			GojoSkillManager.stopForPlayer(player);
 			LimitlessHoldManager.stopForPlayer(player);
 			GiantBlueOrbManager.stopForPlayer(player);
@@ -315,6 +329,7 @@ public class JjkcraftMod implements ModInitializer {
 
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			HitstunManager.clearAll();
+			GuardManager.clearAll();
 			GojoSkillManager.clearAll();
 			LimitlessHoldManager.clearAll();
 			EagleAttackManager.clearAll();

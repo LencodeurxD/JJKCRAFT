@@ -51,12 +51,11 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 			? Mth.clamp((entity.getFreezeTicks() + partialTick) / (float) RedOrbEntity.FREEZE_HOLD_TICKS, 0.0f, 1.0f)
 			: 0.0f;
 		state.exploded = entity.isExploded();
+		int expDur = entity.isDashBurst()
+			? RedOrbEntity.DASH_BURST_TICKS
+			: (entity.isDetonationMode() ? 10 : RedOrbEntity.EXPLOSION_ANIM_TICKS);
 		state.explosionProgress = state.exploded
-			? Mth.clamp(
-				(entity.getExplosionTicks() + partialTick) / (float) (entity.isDashBurst() ? RedOrbEntity.DASH_BURST_TICKS : RedOrbEntity.EXPLOSION_ANIM_TICKS),
-				0.0f,
-				1.0f
-			)
+			? Mth.clamp((entity.getExplosionTicks() + partialTick) / (float) expDur, 0.0f, 1.0f)
 			: 0.0f;
 		state.giantRed = entity.isGiantRed();
 		state.giantPhase = entity.getGiantPhase();
@@ -231,8 +230,9 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 		float easeOut = 1.0f - (1.0f - p) * (1.0f - p) * (1.0f - p);
 		float fade = Mth.clamp(1.0f - p, 0.0f, 1.0f);
 		int alpha = (int) (fade * 255.0f);
-		float shockScale = 0.65f + easeOut * 3.85f;
-		float coreScale = Math.max(0.05f, (1.0f - p) * 0.85f);
+		float shockScale = state.detonationMode ? (0.55f + easeOut * 2.85f) : (0.65f + easeOut * 3.85f);
+		float glowBaseHalf = state.detonationMode ? 1.05f : 1.15f;
+		float coreScale = Math.max(0.05f, (1.0f - p) * (state.detonationMode ? 0.72f : 0.85f));
 
 		poseStack.pushPose();
 		poseStack.translate(0.0f, 0.35f, 0.0f);
@@ -244,7 +244,7 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 			poseStack,
 			RenderTypes.entityTranslucentEmissive(GLOW_TEXTURE),
 			(pose, consumer) -> renderDoubleSidedQuad(
-				pose, consumer, 1.15f * shockScale, 0.0f, 0.0f, 1.0f,
+				pose, consumer, glowBaseHalf * shockScale, 0.0f, 0.0f, 1.0f,
 				255, (int) (180 * fade + 60), (int) (180 * fade + 60), Math.max(8, (int) (220 * fade))
 			)
 		);
@@ -284,7 +284,9 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 		);
 		poseStack.popPose();
 
-		// Rafale de rubans et particules explosives vers l'extérieur
+		// Rafale de rubans et particules explosives vers l'extérieur (calibrée à 4.5 blocs pour Detonation)
+		float windRadiusScale = state.detonationMode ? (0.80f + easeOut * 1.65f) : (1.0f + easeOut * 2.1f);
+		float dustRadiusScale = state.detonationMode ? (0.75f + easeOut * 1.45f) : (1.0f + easeOut * 2.4f);
 		poseStack.pushPose();
 		poseStack.translate(0.0f, 0.35f, 0.0f);
 		collector.order(4).submitCustomGeometry(
@@ -292,7 +294,7 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 			RenderTypes.eyes(WIND_TEXTURE),
 			(pose, consumer) -> emitOutwardWindRibbons(
 				pose, consumer, ageSeconds * 2.4f, baseFrameIndex, camFx, camFy, camFz,
-				1.0f + easeOut * 2.1f, fade
+				windRadiusScale, fade
 			)
 		);
 		collector.order(5).submitCustomGeometry(
@@ -301,7 +303,7 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 			(pose, consumer) -> emitOutwardDustParticles(
 				pose, consumer, ageSeconds * 2.2f, baseFrameIndex,
 				camRx, camRy, camRz, camUx, camUy, camUz, camFx, camFy, camFz,
-				1.0f + easeOut * 2.4f, fade
+				dustRadiusScale, fade
 			)
 		);
 		poseStack.popPose();

@@ -67,7 +67,8 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	public static final int CRIMSON_ORBIT_RISE_TICKS = 6;
 	public static final int CRIMSON_ORBIT_DURATION_TICKS = 60; // 3.0s
 	public static final double CRIMSON_ORBIT_RADIUS = 10.0;
-	public static final float CRIMSON_ORBIT_DAMAGE = 2.0f; // faible dégâts uniques
+	public static final float CRIMSON_ORBIT_DAMAGE = 2.0f; // total réparti sur la durée du champ
+	public static final float CRIMSON_ORBIT_DAMAGE_PER_TICK = CRIMSON_ORBIT_DAMAGE / (float) CRIMSON_ORBIT_DURATION_TICKS;
 	public static final double CRIMSON_ORBIT_HEIGHT = 6.5;
 
 	// Constantes géant historique
@@ -131,6 +132,7 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	private Vec3 targetPos = Vec3.ZERO;
 	private Vec3 giantStartPos = Vec3.ZERO;
 	private Vec3 giantApexPos = Vec3.ZERO;
+	private Vec3 crimsonFieldCenter = Vec3.ZERO;
 	private int flightTicks = 0;
 	private int totalFlightTicks = 12;
 	private double detonationTraveled = 0.0;
@@ -145,7 +147,6 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	private final Set<UUID> orbitCaptured = new HashSet<>();
 	private final Map<UUID, Boolean> orbitMobOriginalNoAi = new HashMap<>();
 	private final Map<UUID, Vec3> orbitLockedPos = new HashMap<>();
-	private final Set<UUID> orbitDamagedOnce = new HashSet<>();
 
 	public RedOrbEntity(EntityType<? extends RedOrbEntity> entityType, Level level) {
 		super(entityType, level);
@@ -210,11 +211,11 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 
 		this.giantStartPos = start;
 		this.giantApexPos = apex;
+		this.crimsonFieldCenter = owner.position();
 		this.crimsonOrbitTicks = 0;
 		this.orbitCaptured.clear();
 		this.orbitMobOriginalNoAi.clear();
 		this.orbitLockedPos.clear();
-		this.orbitDamagedOnce.clear();
 
 		this.setPos(start.x, start.y, start.z);
 		this.setDeltaMovement(Vec3.ZERO);
@@ -606,8 +607,8 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			int expTicks = this.getExplosionTicks() + 1;
 			this.entityData.set(DATA_EXPLOSION_TICKS, expTicks);
 			this.setDeltaMovement(Vec3.ZERO);
-			if (expTicks <= 6) {
-				double r = 1.0 + expTicks * 0.72;
+			if (expTicks <= 5) {
+				double r = 0.85 + expTicks * 0.68;
 				spawnRedShockRing(serverLevel, this.getX(), this.getY() + 0.25, this.getZ(), r);
 			}
 			if (expTicks >= 10) {
@@ -698,9 +699,9 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		serverLevel.playSound(null, impactCenter.x, impactCenter.y, impactCenter.z, ModSounds.RED_EXPLOSION, SoundSource.PLAYERS, 1.9f, 1.05f);
 		spawnRedShockRing(serverLevel, impactCenter.x, impactCenter.y, impactCenter.z, 1.4);
 		spawnRedShockRing(serverLevel, impactCenter.x, impactCenter.y, impactCenter.z, 2.8);
-		serverLevel.sendParticles(RED_SHOCK_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 44, 1.4, 1.2, 1.4, 0.18);
-		serverLevel.sendParticles(ORANGE_HEAT_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 28, 1.1, 1.0, 1.1, 0.14);
-		serverLevel.sendParticles(WHITE_CORE_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 18, 0.65, 0.65, 0.65, 0.1);
+		serverLevel.sendParticles(RED_SHOCK_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 40, 1.15, 0.95, 1.15, 0.14);
+		serverLevel.sendParticles(ORANGE_HEAT_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 24, 0.95, 0.85, 0.95, 0.11);
+		serverLevel.sendParticles(WHITE_CORE_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 16, 0.60, 0.60, 0.60, 0.08);
 		serverLevel.sendParticles(ParticleTypes.EXPLOSION, impactCenter.x, impactCenter.y, impactCenter.z, 1, 0.0, 0.0, 0.0, 0.0);
 		sendImpactFrameToNearby(serverLevel, impactCenter, ImpactFramePayload.PHASE_BOOM);
 	}
@@ -719,12 +720,16 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			this.setPos(this.giantApexPos.x, this.giantApexPos.y, this.giantApexPos.z);
 		}
 
-		Vec3 center = this.position();
+		Vec3 orbCenter = this.position();
+		Vec3 fieldCenter = this.crimsonFieldCenter.lengthSqr() > 1.0e-4 ? this.crimsonFieldCenter : orbCenter;
 		long nowTick = serverLevel.getGameTime();
 		Entity attacker = this.ownerUuid != null ? serverLevel.getEntity(this.ownerUuid) : null;
 		DamageSource ds = serverLevel.damageSources().indirectMagic(this, attacker);
 
-		AABB fieldBox = new AABB(center, center).inflate(CRIMSON_ORBIT_RADIUS + 1.0);
+		AABB fieldBox = new AABB(
+			fieldCenter.x - (CRIMSON_ORBIT_RADIUS + 1.0), fieldCenter.y - 4.5, fieldCenter.z - (CRIMSON_ORBIT_RADIUS + 1.0),
+			fieldCenter.x + (CRIMSON_ORBIT_RADIUS + 1.0), fieldCenter.y + 11.0, fieldCenter.z + (CRIMSON_ORBIT_RADIUS + 1.0)
+		);
 		List<LivingEntity> candidates = serverLevel.getEntitiesOfClass(
 			LivingEntity.class,
 			fieldBox,
@@ -734,7 +739,9 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		Set<UUID> stillInside = new HashSet<>();
 		for (LivingEntity target : candidates) {
 			Vec3 tCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
-			if (tCenter.distanceTo(center) > CRIMSON_ORBIT_RADIUS) {
+			double dx = tCenter.x - fieldCenter.x;
+			double dz = tCenter.z - fieldCenter.z;
+			if (Math.hypot(dx, dz) > CRIMSON_ORBIT_RADIUS || tCenter.y < fieldCenter.y - 4.0 || tCenter.y > fieldCenter.y + 10.5) {
 				continue;
 			}
 			UUID tid = target.getUUID();
@@ -746,13 +753,16 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 					this.orbitMobOriginalNoAi.putIfAbsent(tid, mob.isNoAi());
 					mob.setNoAi(true);
 				}
-				// Faibles dégâts appliqués UNE SEULE FOIS par entité capturée
-				if (this.orbitDamagedOnce.add(tid)) {
-					target.hurtServer(serverLevel, ds, CRIMSON_ORBIT_DAMAGE);
-				}
 				// Effet d'activation sur la victime
 				serverLevel.sendParticles(RED_SHOCK_DUST, tCenter.x, tCenter.y, tCenter.z, 18, 0.45, 0.65, 0.45, 0.08);
 				serverLevel.sendParticles(WHITE_CORE_DUST, tCenter.x, tCenter.y, tCenter.z, 8, 0.25, 0.35, 0.25, 0.04);
+			}
+
+			// Dégâts répartis à chaque tick dans le champ (en contournant les frames d'invulnérabilité vanilla)
+			((com.jjkcraft.mixin.EntityInvulnerabilityAccessor) target).jjkcraft$setInvulnerableTime(0);
+			target.hurtServer(serverLevel, ds, CRIMSON_ORBIT_DAMAGE_PER_TICK);
+			if (!target.isAlive()) {
+				continue;
 			}
 
 			// Immobilisation continue dans le champ pendant la durée de 3s
@@ -783,18 +793,28 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			}
 		}
 
-		// Effets du champ cramoisi
-		serverLevel.sendParticles(RED_SHOCK_DUST, center.x, center.y, center.z, 16, 1.9, 1.4, 1.9, 0.06);
+		// Effets de la sphère en hauteur ET anneaux visuels du champ au sol (rayon 10 blocs)
+		serverLevel.sendParticles(RED_SHOCK_DUST, orbCenter.x, orbCenter.y, orbCenter.z, 16, 1.9, 1.4, 1.9, 0.06);
+		double rotOffset = this.crimsonOrbitTicks * 0.22;
+		for (int i = 0; i < 8; i++) {
+			double ang = rotOffset + (Math.PI * 2.0 * i) / 8.0;
+			double px = fieldCenter.x + Math.cos(ang) * CRIMSON_ORBIT_RADIUS;
+			double pz = fieldCenter.z + Math.sin(ang) * CRIMSON_ORBIT_RADIUS;
+			serverLevel.sendParticles(RED_TRAIL_DUST, px, fieldCenter.y + 0.14, pz, 1, 0.06, 0.04, 0.06, 0.01);
+		}
+		if (this.crimsonOrbitTicks % 5 == 1) {
+			spawnRedShockRing(serverLevel, fieldCenter.x, fieldCenter.y + 0.14, fieldCenter.z, CRIMSON_ORBIT_RADIUS * 0.50);
+			spawnRedShockRing(serverLevel, fieldCenter.x, fieldCenter.y + 0.14, fieldCenter.z, CRIMSON_ORBIT_RADIUS * 0.98);
+		}
 		if (this.crimsonOrbitTicks % 10 == 1) {
-			spawnRedShockRing(serverLevel, center.x, center.y, center.z, CRIMSON_ORBIT_RADIUS * 0.45);
-			spawnRedShockRing(serverLevel, center.x, center.y, center.z, CRIMSON_ORBIT_RADIUS * 0.9);
-			serverLevel.playSound(null, center.x, center.y, center.z, ModSounds.RED_HOLD_LOOP, SoundSource.PLAYERS, 1.1f, 0.72f);
+			spawnRedShockRing(serverLevel, orbCenter.x, orbCenter.y, orbCenter.z, CRIMSON_ORBIT_RADIUS * 0.35);
+			serverLevel.playSound(null, orbCenter.x, orbCenter.y, orbCenter.z, ModSounds.RED_HOLD_LOOP, SoundSource.PLAYERS, 1.1f, 0.72f);
 		}
 
 		if (this.crimsonOrbitTicks >= CRIMSON_ORBIT_DURATION_TICKS) {
 			releaseAllOrbitTargets(serverLevel);
-			serverLevel.playSound(null, center.x, center.y, center.z, ModSounds.RED_HOLD_CLOSE, SoundSource.PLAYERS, 1.25f, 0.85f);
-			serverLevel.sendParticles(RED_CORE_DUST, center.x, center.y, center.z, 26, 1.5, 1.5, 1.5, 0.14);
+			serverLevel.playSound(null, orbCenter.x, orbCenter.y, orbCenter.z, ModSounds.RED_HOLD_CLOSE, SoundSource.PLAYERS, 1.25f, 0.85f);
+			serverLevel.sendParticles(RED_CORE_DUST, orbCenter.x, orbCenter.y, orbCenter.z, 26, 1.5, 1.5, 1.5, 0.14);
 			this.discard();
 		}
 	}

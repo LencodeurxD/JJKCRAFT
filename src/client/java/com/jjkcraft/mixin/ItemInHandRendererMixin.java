@@ -184,40 +184,76 @@ public abstract class ItemInHandRendererMixin {
 
 		switch (st.skillId) {
 			case GojoSkillManager.SKILL_RED_REPULSE -> {
-				if (phase <= 1) {
-					// Mains rapprochées au torse + cœur rouge vibrant
+				if (phase == 0) {
+					// Phase 1 : Rapprochement progressif des mains devant le torse
+					float k = Mth.clamp(age / 3.0f, 0.0f, 1.0f);
+					float s = k * k * (3.0f - 2.0f * k);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT,
+						Mth.lerp(s, 0.0f, 0.36f), Mth.lerp(s, -0.25f, 0.28f), Mth.lerp(s, 0.0f, -0.45f));
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT,
+						Mth.lerp(s, 0.0f, -0.36f), Mth.lerp(s, -0.25f, 0.28f), Mth.lerp(s, 0.0f, 0.45f));
+					if (age >= 2.2f) {
+						float grow = Mth.clamp((age - 2.2f) / 6.0f, 0.0f, 1.0f);
+						float blend = Mth.clamp((age - 2.2f) / 1.8f, 0.25f, 1.0f);
+						poseStack.pushPose();
+						poseStack.translate(0.0f, -0.06f, -0.78f);
+						HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, blend, 0.16f + 0.24f * grow);
+						poseStack.popPose();
+					}
+				} else if (phase == 1) {
+					// Phase 2 : Orbe rouge grandit ENTRE les deux paumes
+					float k = Mth.clamp((age - 3.0f) / 5.5f, 0.0f, 1.0f);
+					float s = k * k * (3.0f - 2.0f * k);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT,
+						Mth.lerp(s, 0.36f, 0.24f), 0.28f + tremor, -0.42f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT,
+						Mth.lerp(s, -0.36f, -0.24f), 0.28f - tremor, 0.42f);
+					float grow = Mth.clamp((age - 2.2f) / 6.0f, 0.0f, 1.0f);
 					poseStack.pushPose();
-					poseStack.translate(0.26f + tremor, 0.12f, -0.04f);
-					this.jjkcraft$invokeRenderPlayerArm(poseStack, collector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.LEFT, playerState);
+					poseStack.translate(0.0f, -0.06f, -0.78f);
+					HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f, 0.16f + 0.24f * grow);
 					poseStack.popPose();
-					poseStack.pushPose();
-					poseStack.translate(-0.26f - tremor, 0.12f, -0.04f);
-					this.jjkcraft$invokeRenderPlayerArm(poseStack, collector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.RIGHT, playerState);
-					poseStack.popPose();
-					poseStack.pushPose();
-					poseStack.translate(0.0f, -0.10f, -0.74f);
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f, 0.34f);
-					poseStack.popPose();
+				} else if (phase == 2) {
+					// Phase 3 : Écartement violent des deux bras vers l'extérieur lors de l'explosion
+					float k = Mth.clamp((age - 9.0f) / 2.2f, 0.0f, 1.0f);
+					float s = 1.0f - (1.0f - k) * (1.0f - k);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT,
+						Mth.lerp(s, 0.24f, -0.82f), Mth.lerp(s, 0.28f, 0.18f), Mth.lerp(s, -0.42f, -0.28f));
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT,
+						Mth.lerp(s, -0.24f, 0.82f), Mth.lerp(s, 0.28f, 0.18f), Mth.lerp(s, 0.42f, 0.28f));
 				} else {
-					float spread = phase == 2 ? 0.16f : 0.05f;
-					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, -0.25f - spread, 0.30f, -0.22f);
-					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, 0.25f + spread, 0.30f, 0.22f);
+					// Phase 4 : Récupération
+					float k = Mth.clamp((age - 14.0f) / 4.0f, 0.0f, 1.0f);
+					float s = k * k * (3.0f - 2.0f * k);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT,
+						Mth.lerp(s, -0.82f, 0.0f), Mth.lerp(s, 0.18f, -0.35f), Mth.lerp(s, -0.28f, 0.0f));
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT,
+						Mth.lerp(s, 0.82f, 0.0f), Mth.lerp(s, 0.18f, -0.35f), Mth.lerp(s, 0.28f, 0.0f));
 				}
 			}
 			case GojoSkillManager.SKILL_BLUE_GRASP -> {
 				if (phase <= 1) {
-					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.28f, 0.32f + tremor, -0.08f);
+					float raiseK = Mth.clamp(age / 2.2f, 0.0f, 1.0f);
+					float s = raiseK * raiseK * (3.0f - 2.0f * raiseK);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT,
+						Mth.lerp(s, -0.08f, 0.24f), Mth.lerp(s, -0.22f, 0.28f) + tremor, -0.14f);
+					float orbBlend = Mth.clamp(age / 1.5f, 0.45f, 1.0f);
 					poseStack.pushPose();
-					poseStack.translate(0.22f, -0.06f, -0.78f);
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.28f);
+					poseStack.translate(0.21f, -0.05f, -0.74f);
+					HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, orbBlend, 0.22f + 0.06f * s);
 					poseStack.popPose();
 				} else if (phase == 2) {
 					float k = Mth.clamp((age - 4.0f) / 7.0f, 0.0f, 1.0f);
-					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, Mth.lerp(k, 0.28f, -0.18f), Mth.lerp(k, 0.32f, -0.25f), 0.10f);
-					poseStack.pushPose();
-					poseStack.translate(Mth.lerp(k, 0.22f, 0.05f), -0.04f, Mth.lerp(k, -0.78f, -0.58f));
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.26f);
-					poseStack.popPose();
+					float s = k * k * (3.0f - 2.0f * k);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT,
+						Mth.lerp(s, 0.24f, -0.22f), Mth.lerp(s, 0.28f, -0.26f), Mth.lerp(s, -0.14f, 0.12f));
+					float orbFade = Mth.clamp(1.0f - (k - 0.45f) * 2.0f, 0.0f, 1.0f);
+					if (orbFade > 0.04f) {
+						poseStack.pushPose();
+						poseStack.translate(Mth.lerp(s, 0.21f, 0.06f), -0.04f, Mth.lerp(s, -0.74f, -0.52f));
+						HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, orbFade, 0.26f);
+						poseStack.popPose();
+					}
 				} else if (phase == 3) {
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.32f, 0.42f, -0.20f);
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.32f, 0.42f, 0.20f);
@@ -228,9 +264,9 @@ public abstract class ItemInHandRendererMixin {
 				}
 			}
 			case GojoSkillManager.SKILL_INFINITY_FLASH -> {
-				float rush = phase == 1 ? -0.35f : 0.0f;
+				float rush = phase == 0 ? 0.12f : (phase == 1 ? -0.38f : Mth.lerp(Mth.clamp((age - 7.0f) / 3.0f, 0.0f, 1.0f), -0.38f, 0.0f));
 				poseStack.pushPose();
-				poseStack.translate(-0.08f, -0.12f, -0.20f + rush * 0.25f);
+				poseStack.translate(-0.08f, -0.12f, -0.20f + rush * 0.28f);
 				jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.18f, 0.24f, 0.12f);
 				poseStack.popPose();
 			}
@@ -276,43 +312,58 @@ public abstract class ItemInHandRendererMixin {
 			}
 			case GojoSkillManager.SKILL_HOLLOW_PURPLE -> {
 				if (phase == 0) {
+					float k = Mth.clamp(age / 5.0f, 0.30f, 1.0f);
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.45f, 0.20f, 0.22f);
 					poseStack.pushPose();
-					poseStack.translate(-0.56f, -0.06f, -0.82f);
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.38f);
+					poseStack.translate(-0.92f, -0.02f, -1.35f);
+					HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, k, 1.14f);
 					poseStack.popPose();
 				} else if (phase == 1) {
+					float k = Mth.clamp((age - 6.0f) / 5.0f, 0.30f, 1.0f);
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.45f, 0.20f, 0.22f);
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.45f, 0.20f, -0.22f);
 					poseStack.pushPose();
-					poseStack.translate(-0.56f, -0.06f, -0.82f);
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.38f);
+					poseStack.translate(-0.92f, -0.02f, -1.35f);
+					HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 1.14f);
 					poseStack.popPose();
 					poseStack.pushPose();
-					poseStack.translate(0.56f, -0.06f, -0.82f);
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f, 0.38f);
+					poseStack.translate(0.92f, -0.02f, -1.35f);
+					HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, k, 1.14f);
 					poseStack.popPose();
 				} else if (phase == 2) {
 					float conv = Mth.clamp((age - 12.0f) / 8.0f, 0.0f, 1.0f);
-					float xOff = Mth.lerp(conv, 0.56f, 0.0f);
+					float xOff = Mth.lerp(conv, 0.92f, 0.0f);
+					float zOff = Mth.lerp(conv, -1.35f, -1.25f);
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, Mth.lerp(conv, -0.45f, -0.18f), 0.26f, 0.14f);
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, Mth.lerp(conv, 0.45f, 0.18f), 0.26f, -0.14f);
 					poseStack.pushPose();
-					poseStack.translate(-xOff, -0.06f, -0.86f);
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f - conv * 0.3f, 0.38f);
+					poseStack.translate(-xOff, -0.02f, zOff);
+					HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f - conv * 0.25f, 1.14f);
 					poseStack.popPose();
 					poseStack.pushPose();
-					poseStack.translate(xOff, -0.06f, -0.86f);
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f - conv * 0.3f, 0.38f);
+					poseStack.translate(xOff, -0.02f, zOff);
+					HandOrbRenderer.submitVolumetricHandOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f - conv * 0.25f, 1.14f);
 					poseStack.popPose();
 				} else if (phase <= 5) {
-					float push = phase == 5 ? -0.12f : 0.0f;
+					float push = phase == 5 ? -0.14f : 0.0f;
+					float grow = Mth.clamp((age - 20.0f) / 6.0f, 0.40f, 1.0f);
+					float pausePulse = phase == 4 ? 0.06f * Mth.sin((age - 26.0f) * 0.55f) : 0.0f;
+					float fade = phase == 5 ? Mth.clamp(1.0f - (age - 46.0f) / 3.0f, 0.0f, 1.0f) : 1.0f;
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.22f, 0.30f + tremor, -0.12f);
 					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.22f, 0.30f - tremor, 0.12f);
-					poseStack.pushPose();
-					poseStack.translate(0.0f, -0.06f, -0.94f + push);
-					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.PURPLE, age, 1.0f, 0.52f);
-					poseStack.popPose();
+					if (fade > 0.03f) {
+						poseStack.pushPose();
+						poseStack.translate(0.0f, -0.04f, -1.25f + push);
+						HandOrbRenderer.submitVolumetricHandOrb(
+							poseStack,
+							collector,
+							HandOrbRenderer.OrbColor.PURPLE,
+							age,
+							fade,
+							(0.55f + grow * 0.50f) + pausePulse
+						);
+						poseStack.popPose();
+					}
 				} else {
 					// Contrecoup (2,0s) : mains basses et tremblantes
 					float slump = Mth.sin(age * 0.35f) * 0.025f;

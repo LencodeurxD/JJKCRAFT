@@ -12,6 +12,7 @@
     "ClientLevelVoidDomainMixin",
     "ClientPlayerEagleSpeedMixin",
     "EntityParalysisLookMixin",
+    "EntityRendererIntroCullingMixin",
     "EntitySixEyesOutlineMixin",
     "EntityVoidDomainMixin",
     "HumanoidModelMixin",

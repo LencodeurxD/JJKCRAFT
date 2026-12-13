@@ -151,6 +151,28 @@ public final class DomainExpansionManager {
     }
 
     /**
+     * Vrai si cette creature se trouve dans l'espace d'un domaine actif (apres la transition) et n'en est pas
+     * le lanceur : elle ne peut alors plus attaquer.
+     */
+    public static boolean isAttackBlockedByDomain(Entity attacker) {
+        for (DomainInstance instance : ACTIVE_DOMAINS.values()) {
+            if (instance.ageTicks < WARP_TRANSITION_END || instance.ageTicks >= ACTIVE_END) {
+                continue;
+            }
+            if (attacker.level() != instance.level) {
+                continue;
+            }
+            if (!instance.ownerless && instance.ownerId.equals(attacker.getUUID())) {
+                continue;
+            }
+            if (attacker.position().distanceTo(instance.centerVec) <= DOMAIN_RADIUS + 1.0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Commande de test : declenche le Vide Illimite sans lanceur. Le joueur qui se trouve dedans est donc
      * considere comme un ennemi et subit tout l'effet (souvenirs, ecran blanc, paralysie).
      */

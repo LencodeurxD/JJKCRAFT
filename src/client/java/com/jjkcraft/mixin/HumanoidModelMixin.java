@@ -3,6 +3,8 @@ package com.jjkcraft.mixin;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.DomainClientState;
+import com.jjkcraft.client.combat.GojoIntroState;
+import com.jjkcraft.client.combat.GuardClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import com.jjkcraft.client.render.GojoAnimationHelper;
 import net.minecraft.client.model.HumanoidModel;
@@ -29,6 +31,17 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 	@Inject(method = "setupAnim", at = @At("TAIL"))
 	private void jjkcraft$applyTwoHandedOrbPose(T state, CallbackInfo ci) {
 		if (!(state instanceof AvatarRenderState avatarState) || !(avatarState instanceof AvatarRenderStateDuck duck)) {
+			return;
+		}
+
+		if (duck.jjkcraft$isGojo() && GuardClientState.isGuardingEntity(duck.jjkcraft$getGojoEntityId())) {
+			// Garde : bras croises devant le torse
+			this.rightArm.xRot = -1.25f;
+			this.rightArm.yRot = -0.95f;
+			this.rightArm.zRot = 0.10f;
+			this.leftArm.xRot = -1.25f;
+			this.leftArm.yRot = 0.95f;
+			this.leftArm.zRot = -0.10f;
 			return;
 		}
 
@@ -69,6 +82,7 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 			boolean gojoSkillActive = duck.jjkcraft$getGojoSkillId() > 0;
 			if (duck.jjkcraft$isGojo() && (gojoSkillActive || (!avatarState.isCrouching && avatarState.swimAmount <= 0.01f))) {
 				GojoAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
+				applyGojoIntroPose(duck);
 				return;
 			}
 			if (duck.jjkcraft$isCharacter74()) {
@@ -92,6 +106,58 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 		this.rightArm.zRot = Mth.lerp(blend, this.rightArm.zRot, targetZ);
 		this.leftArm.zRot = Mth.lerp(blend, this.leftArm.zRot, -targetZ);
 		this.body.xRot = Mth.lerp(blend, this.body.xRot, redMode ? 0.10f : -0.06f);
+	}
+
+	/**
+	 * Pose de l'animation d'entree de Gojo (« Nah, I'd win. ») : uniquement pour le joueur local.
+	 * Deux poses se fondent l'une dans l'autre :
+	 *  - pose FLOTTANTE pendant la descente : mains dans les poches, corps droit, menton legerement baisse ;
+	 *  - pose FINALE a l'atterrissage : main gauche dans la poche, main droite levee, tete penchee.
+	 * Les valeurs de rotation sont en radians ; modifie-les ici pour ajuster les poses.
+	 */
+	private void applyGojoIntroPose(AvatarRenderStateDuck duck) {
+		float age = duck.jjkcraft$getGojoAgeTicks();
+		int id = duck.jjkcraft$getGojoEntityId();
+		float blend = GojoIntroState.getPoseBlend(id, age);
+		if (blend <= 0.01f) {
+			return;
+		}
+		// Pas de pose si une technique ou un coup M1 est en cours
+		if (duck.jjkcraft$getGojoSkillId() > 0 || duck.jjkcraft$getGojoM1Progress() >= 0.0f) {
+			return;
+		}
+		float salute = GojoIntroState.getSaluteBlend(id, age);
+		float poseAge = GojoIntroState.getPoseAge(age);
+		float wave = Mth.sin(poseAge * 0.30f) * 0.04f * salute;
+		float sway = Mth.sin(poseAge * 0.18f) * (1.0f - salute);
+
+		// --- pose flottante : les deux mains dans les poches, jambes qui pendent tres legerement
+		float fLeftArmX = 0.30f, fLeftArmY = 0.20f, fLeftArmZ = 0.12f;
+		float fRightArmX = 0.30f, fRightArmY = -0.20f, fRightArmZ = -0.12f;
+		float fHeadX = 0.10f, fHeadZ = 0.0f;
+		float fBodyX = -0.04f;
+		float fLeftLegX = 0.07f + sway * 0.03f;
+		float fRightLegX = -0.05f - sway * 0.03f;
+
+		// --- pose finale : main gauche dans la poche, main droite levee a hauteur de la tete (petit salut), tete penchee
+		float sLeftArmX = 0.30f, sLeftArmY = 0.20f, sLeftArmZ = 0.12f;
+		float sRightArmX = -2.55f + wave, sRightArmY = 0.10f, sRightArmZ = 0.30f + wave;
+		float sHeadX = 0.0f, sHeadZ = 0.16f;
+		float sBodyX = 0.0f;
+		float sLeftLegX = 0.0f;
+		float sRightLegX = 0.0f;
+
+		this.leftArm.xRot = Mth.lerp(blend, this.leftArm.xRot, Mth.lerp(salute, fLeftArmX, sLeftArmX));
+		this.leftArm.yRot = Mth.lerp(blend, this.leftArm.yRot, Mth.lerp(salute, fLeftArmY, sLeftArmY));
+		this.leftArm.zRot = Mth.lerp(blend, this.leftArm.zRot, Mth.lerp(salute, fLeftArmZ, sLeftArmZ));
+		this.rightArm.xRot = Mth.lerp(blend, this.rightArm.xRot, Mth.lerp(salute, fRightArmX, sRightArmX));
+		this.rightArm.yRot = Mth.lerp(blend, this.rightArm.yRot, Mth.lerp(salute, fRightArmY, sRightArmY));
+		this.rightArm.zRot = Mth.lerp(blend, this.rightArm.zRot, Mth.lerp(salute, fRightArmZ, sRightArmZ));
+		this.head.xRot = Mth.lerp(blend, this.head.xRot, Mth.lerp(salute, fHeadX, sHeadX));
+		this.head.zRot = Mth.lerp(blend, this.head.zRot, Mth.lerp(salute, fHeadZ, sHeadZ));
+		this.body.xRot = Mth.lerp(blend, this.body.xRot, Mth.lerp(salute, fBodyX, sBodyX));
+		this.leftLeg.xRot = Mth.lerp(blend, this.leftLeg.xRot, Mth.lerp(salute, fLeftLegX, sLeftLegX));
+		this.rightLeg.xRot = Mth.lerp(blend, this.rightLeg.xRot, Mth.lerp(salute, fRightLegX, sRightLegX));
 	}
 
 	private void applySukunaThirdPersonPose(

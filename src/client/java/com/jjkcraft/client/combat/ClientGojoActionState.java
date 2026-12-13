@@ -121,15 +121,34 @@ public final class ClientGojoActionState {
 	}
 
 	private static void spawnClientAmbientEffects(ClientLevel level, Entity caster, GojoAnimState st) {
-		if (st.skillId == GojoSkillManager.SKILL_INFINITY_FLASH && st.phase == 1) {
+		if (st.skillId == GojoSkillManager.SKILL_INFINITY_FLASH) {
 			Vec3 dest = caster.position().add(0.0, caster.getBbHeight() * 0.5, 0.0);
-			Vec3 orig = st.origin.add(0.0, caster.getBbHeight() * 0.5, 0.0);
-			for (int i = 0; i < 4; i++) {
-				double k = (i + 0.5) / 4.0;
-				Vec3 p = orig.lerp(dest, k);
-				level.addParticle(FLASH_BLUE_DUST, p.x, p.y, p.z, 0.0, 0.01, 0.0);
-				if (i % 2 == 0) {
-					level.addParticle(FLASH_WHITE_DUST, p.x, p.y + 0.2, p.z, 0.0, 0.02, 0.0);
+			if (st.phase == 1) {
+				Vec3 orig = st.origin.add(0.0, caster.getBbHeight() * 0.5, 0.0);
+				for (int i = 0; i < 6; i++) {
+					double k = (i + 0.4) / 6.0;
+					Vec3 p = orig.lerp(dest, k);
+					level.addParticle(FLASH_BLUE_DUST, p.x, p.y, p.z, 0.0, 0.015, 0.0);
+					if (i % 2 == 0) {
+						level.addParticle(FLASH_WHITE_DUST, p.x, p.y + 0.18, p.z, 0.0, 0.025, 0.0);
+					}
+				}
+				// Lignes de vitesse convergentes autour de la trajectoire
+				for (int j = 0; j < 4; j++) {
+					double ang = (st.ticksSinceSync + j * 1.57) * 0.85;
+					double r = 1.45;
+					Vec3 start = dest.add(Math.cos(ang) * r, (j % 2 == 0 ? 0.35 : -0.25), Math.sin(ang) * r);
+					Vec3 vel = dest.subtract(start).scale(0.28);
+					level.addParticle(FLASH_BLUE_DUST, start.x, start.y, start.z, vel.x, vel.y, vel.z);
+				}
+			} else if (st.phase == 2 && st.ticksSinceSync <= 2) {
+				// Onde de distorsion spatiale à l'arrivée
+				for (int k = 0; k < 10; k++) {
+					double ang = (Math.PI * 2.0 * k) / 10.0;
+					double rx = Math.cos(ang) * 0.95;
+					double rz = Math.sin(ang) * 0.95;
+					level.addParticle(k % 2 == 0 ? FLASH_WHITE_DUST : FLASH_BLUE_DUST,
+						dest.x + rx, dest.y, dest.z + rz, rx * 0.06, 0.02, rz * 0.06);
 				}
 			}
 		} else if (st.skillId == GojoSkillManager.SKILL_BLUE_GRASP && (st.phase == 1 || st.phase == 2) && st.targetEntityId >= 0) {
