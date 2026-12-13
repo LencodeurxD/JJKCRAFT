@@ -10,4 +10,7 @@ public class BlueOrbRenderState extends EntityRenderState {
 	public int giantPhase;
 	public float giantPhaseProgress;
 	public float lifeProgress;
+	public boolean singularityPulse;
+	public boolean singularityImploding;
+	public float singularityImplodeProgress;
 }

@@ -1,5 +1,6 @@
 package com.jjkcraft.entity;
 
+import com.jjkcraft.combat.HitstunManager;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.sound.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -12,6 +13,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -21,6 +23,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -37,10 +40,12 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public class RedOrbEntity extends Entity implements SpellOrb {
@@ -50,16 +55,31 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	public static final double DASH_HORIZ_SPEED = 2.25;
 	public static final double DASH_MIN_LIFT = 0.58;
 
-	// Constantes Sort 4 (clic gauche) : monte à ~10 blocs puis repousse tout sur 20 blocs pendant 5s
+	// Configuration Attaque 4 — Red: Detonation (touche 4)
+	public static final double DETONATION_SPEED = 2.15;
+	public static final double DETONATION_MAX_RANGE = 42.0;
+	public static final double DETONATION_EXPLOSION_RADIUS = 4.5;
+	public static final float DETONATION_DAMAGE = 9.5f;
+	public static final double DETONATION_KNOCKBACK = 1.65;
+	public static final int DETONATION_STUN_TICKS = 8; // 0.4s
+
+	// Configuration Attaque 6 — Crimson Orbit (touche 6)
+	public static final int CRIMSON_ORBIT_RISE_TICKS = 6;
+	public static final int CRIMSON_ORBIT_DURATION_TICKS = 60; // 3.0s
+	public static final double CRIMSON_ORBIT_RADIUS = 10.0;
+	public static final float CRIMSON_ORBIT_DAMAGE = 2.0f; // faible dégâts uniques
+	public static final double CRIMSON_ORBIT_HEIGHT = 6.5;
+
+	// Constantes géant historique
 	public static final int GIANT_PHASE_RISING = 0;
 	public static final int GIANT_PHASE_ACTIVE = 1;
 	public static final int GIANT_PHASE_CLOSING = 2;
 	public static final int GIANT_RISE_TICKS = 16;
-	public static final int GIANT_ACTIVE_TICKS = 100; // 5.0 secondes une fois en place
+	public static final int GIANT_ACTIVE_TICKS = 100;
 	public static final int GIANT_CLOSE_TICKS = 10;
 	public static final double GIANT_RISE_HEIGHT = 10.0;
 	public static final double GIANT_REPULSION_RADIUS = 20.0;
-	public static final float GIANT_DAMAGE_PER_HIT = 2.5f; // 2.5f / 10 ticks = 5.0 dégâts/s
+	public static final float GIANT_DAMAGE_PER_HIT = 2.5f;
 	private static final int GIANT_INITIAL_CLEAR_BLOCKS = 140;
 	private static final int GIANT_TOTAL_CLEAR_PER_TICK = 110;
 	private static final int GIANT_VISUAL_BLOCKS_PER_TICK = 18;
@@ -89,10 +109,18 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		SynchedEntityData.defineId(RedOrbEntity.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Integer> DATA_GIANT_PHASE_TICKS =
 		SynchedEntityData.defineId(RedOrbEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Boolean> DATA_DETONATION_MODE =
+		SynchedEntityData.defineId(RedOrbEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> DATA_CRIMSON_ORBIT =
+		SynchedEntityData.defineId(RedOrbEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Integer> DATA_CRIMSON_TICKS =
+		SynchedEntityData.defineId(RedOrbEntity.class, EntityDataSerializers.INT);
 
-	private static final DustParticleOptions RED_TRAIL_DUST = new DustParticleOptions(0xFF2848, 1.15f);
+	private static final DustParticleOptions RED_TRAIL_DUST = new DustParticleOptions(0xFF2848, 1.25f);
+	private static final DustParticleOptions ORANGE_HEAT_DUST = new DustParticleOptions(0xFB923C, 1.15f);
 	private static final DustParticleOptions RED_SHOCK_DUST = new DustParticleOptions(0xFF1E3C, 1.95f);
 	private static final DustParticleOptions RED_CORE_DUST = new DustParticleOptions(0xFF708A, 2.25f);
+	private static final DustParticleOptions WHITE_CORE_DUST = new DustParticleOptions(0xFFFFFF, 1.5f);
 
 	private BlockPos placedLightPos;
 	@Nullable
@@ -105,10 +133,19 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	private Vec3 giantApexPos = Vec3.ZERO;
 	private int flightTicks = 0;
 	private int totalFlightTicks = 12;
+	private double detonationTraveled = 0.0;
 	private int giantPhaseTicks = 0;
 	private int giantActiveTotalTicks = 0;
+	private int crimsonOrbitTicks = 0;
+
 	private final List<BlockPos> giantBlockQueue = new ArrayList<>();
 	private final Map<UUID, Vec3> giantPropelledVelocities = new HashMap<>();
+
+	// Suivi du champ de contrôle Crimson Orbit (Attaque 6)
+	private final Set<UUID> orbitCaptured = new HashSet<>();
+	private final Map<UUID, Boolean> orbitMobOriginalNoAi = new HashMap<>();
+	private final Map<UUID, Vec3> orbitLockedPos = new HashMap<>();
+	private final Set<UUID> orbitDamagedOnce = new HashSet<>();
 
 	public RedOrbEntity(EntityType<? extends RedOrbEntity> entityType, Level level) {
 		super(entityType, level);
@@ -127,6 +164,71 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		builder.define(DATA_GIANT_RED, false);
 		builder.define(DATA_GIANT_PHASE, GIANT_PHASE_RISING);
 		builder.define(DATA_GIANT_PHASE_TICKS, 0);
+		builder.define(DATA_DETONATION_MODE, false);
+		builder.define(DATA_CRIMSON_ORBIT, false);
+		builder.define(DATA_CRIMSON_TICKS, 0);
+	}
+
+	/**
+	 * Attaque 4 — Red: Detonation : projectile droit rapide dans la direction du regard.
+	 * Explose au premier impact bloc ou entité (AoE, dégâts, recul et étourdissement 0,4s).
+	 */
+	public void launchDetonation(ServerPlayer owner, Vec3 lookDirection) {
+		this.ownerUuid = owner.getUUID();
+		Vec3 dir = lookDirection.lengthSqr() > 1.0e-5 ? lookDirection.normalize() : new Vec3(0.0, 0.0, 1.0);
+		this.forwardDir = dir;
+		this.startPos = this.position();
+		this.detonationTraveled = 0.0;
+
+		this.entityData.set(DATA_SPELL_MODE, true);
+		this.entityData.set(DATA_DETONATION_MODE, true);
+		this.entityData.set(DATA_CRIMSON_ORBIT, false);
+		this.entityData.set(DATA_FREEZING, false);
+		this.entityData.set(DATA_EXPLODED, false);
+		this.entityData.set(DATA_EXPLOSION_TICKS, 0);
+		this.entityData.set(DATA_DASH_BURST, false);
+		this.entityData.set(DATA_GIANT_RED, false);
+	}
+
+	/**
+	 * Attaque 6 — Crimson Orbit : immense sphère rouge flottante pendant 3s (60 ticks),
+	 * paralysant les ennemis dans un rayon de 10 blocs tout en infligeant de faibles dégâts uniques.
+	 */
+	public void startCrimsonOrbit(ServerPlayer owner) {
+		this.ownerUuid = owner.getUUID();
+		ServerLevel serverLevel = owner.level();
+
+		Vec3 start = owner.position().add(0.0, owner.getBbHeight() + 0.85, 0.0);
+		Vec3 desiredApex = owner.position().add(0.0, CRIMSON_ORBIT_HEIGHT, 0.0);
+		BlockHitResult ceilingHit = serverLevel.clip(
+			new ClipContext(start, desiredApex.add(0.0, 1.2, 0.0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner)
+		);
+		Vec3 apex = desiredApex;
+		if (ceilingHit.getType() == HitResult.Type.BLOCK) {
+			apex = new Vec3(desiredApex.x, Math.max(start.y + 0.6, ceilingHit.getLocation().y - 1.35), desiredApex.z);
+		}
+
+		this.giantStartPos = start;
+		this.giantApexPos = apex;
+		this.crimsonOrbitTicks = 0;
+		this.orbitCaptured.clear();
+		this.orbitMobOriginalNoAi.clear();
+		this.orbitLockedPos.clear();
+		this.orbitDamagedOnce.clear();
+
+		this.setPos(start.x, start.y, start.z);
+		this.setDeltaMovement(Vec3.ZERO);
+
+		this.entityData.set(DATA_SPELL_MODE, true);
+		this.entityData.set(DATA_DETONATION_MODE, false);
+		this.entityData.set(DATA_CRIMSON_ORBIT, true);
+		this.entityData.set(DATA_CRIMSON_TICKS, 0);
+		this.entityData.set(DATA_FREEZING, false);
+		this.entityData.set(DATA_EXPLODED, false);
+		this.entityData.set(DATA_GIANT_RED, false);
+
+		serverLevel.playSound(null, start.x, start.y, start.z, ModSounds.RED_LAUNCH, SoundSource.PLAYERS, 1.45f, 0.68f);
+		serverLevel.sendParticles(RED_SHOCK_DUST, start.x, start.y, start.z, 26, 0.9, 0.5, 0.9, 0.14);
 	}
 
 	public void launchInfinieBall(ServerPlayer owner, Vec3 lookDirection, int curveSign) {
@@ -134,7 +236,6 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		Vec3 dir = lookDirection.lengthSqr() > 1.0e-5 ? lookDirection.normalize() : new Vec3(0.0, 0.0, 1.0);
 		ServerLevel serverLevel = owner.level();
 
-		// 1. Calcule le point d'atterrissage exact là où le joueur vise (arrondi à 42 blocs max)
 		Vec3 rayStart = owner.getEyePosition();
 		Vec3 rayEnd = rayStart.add(dir.scale(MAX_AIM_RANGE));
 		BlockHitResult aimBlock = serverLevel.clip(
@@ -157,13 +258,13 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		Vec3 delta = this.targetPos.subtract(this.startPos);
 		double dist = delta.length();
 		this.forwardDir = dist > 1.0e-4 ? delta.scale(1.0 / dist) : dir;
-
-		// 2. Choisit une courbe quadratique optimale sans obstacle jusqu'au point visé
 		this.controlPos = chooseOptimalControlPoint(serverLevel, owner, this.startPos, this.targetPos, curveSign);
 		this.totalFlightTicks = Mth.clamp((int) Math.round(dist / 0.95), 4, 34);
 		this.flightTicks = 0;
 
 		this.entityData.set(DATA_SPELL_MODE, true);
+		this.entityData.set(DATA_DETONATION_MODE, false);
+		this.entityData.set(DATA_CRIMSON_ORBIT, false);
 		this.entityData.set(DATA_FREEZING, false);
 		this.entityData.set(DATA_FREEZE_TICKS, 0);
 		this.entityData.set(DATA_EXPLODED, false);
@@ -171,10 +272,6 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		this.entityData.set(DATA_DASH_BURST, false);
 	}
 
-	/**
-	 * Sort 3 (clic gauche) : évoque une orbe rouge derrière le joueur (côté opposé au regard)
-	 * et le propulse dans les airs sur ~20 blocs dans la direction où il regarde.
-	 */
 	public void launchPropulsionBurst(ServerPlayer owner, Vec3 lookDirection) {
 		this.ownerUuid = owner.getUUID();
 		Vec3 dir = lookDirection.lengthSqr() > 1.0e-5 ? lookDirection.normalize() : new Vec3(0.0, 0.0, 1.0);
@@ -188,13 +285,14 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		this.targetPos = orbPos;
 
 		this.entityData.set(DATA_SPELL_MODE, true);
+		this.entityData.set(DATA_DETONATION_MODE, false);
+		this.entityData.set(DATA_CRIMSON_ORBIT, false);
 		this.entityData.set(DATA_FREEZING, false);
 		this.entityData.set(DATA_FREEZE_TICKS, 0);
 		this.entityData.set(DATA_EXPLODED, true);
 		this.entityData.set(DATA_EXPLOSION_TICKS, 0);
 		this.entityData.set(DATA_DASH_BURST, true);
 
-		// Calibré pour ~20 blocs dans les airs avec la traînée Minecraft (0.91 horiz / -0.08 gravité)
 		double vx = dir.x * DASH_HORIZ_SPEED;
 		double vz = dir.z * DASH_HORIZ_SPEED;
 		double vy = Mth.clamp(dir.y * 2.15 + DASH_MIN_LIFT, DASH_MIN_LIFT, 2.15);
@@ -209,10 +307,6 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		}
 	}
 
-	/**
-	 * Sort 4 (clic gauche) : immense sphère rouge (3.5x3.5) qui monte ~10 blocs dans les airs,
-	 * puis repousse absolument tout (blocs + entités) dans un rayon de 20 blocs pendant 5 secondes (5 dmg/s).
-	 */
 	public void startGiantRepulsion(ServerPlayer owner) {
 		this.ownerUuid = owner.getUUID();
 		ServerLevel serverLevel = owner.level();
@@ -250,6 +344,8 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		this.setDeltaMovement(Vec3.ZERO);
 
 		this.entityData.set(DATA_SPELL_MODE, true);
+		this.entityData.set(DATA_DETONATION_MODE, false);
+		this.entityData.set(DATA_CRIMSON_ORBIT, false);
 		this.entityData.set(DATA_FREEZING, false);
 		this.entityData.set(DATA_FREEZE_TICKS, 0);
 		this.entityData.set(DATA_EXPLODED, false);
@@ -392,37 +488,17 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		return this.entityData.get(DATA_SPELL_MODE);
 	}
 
-	public boolean isFreezing() {
-		return this.entityData.get(DATA_FREEZING);
-	}
-
-	public int getFreezeTicks() {
-		return this.entityData.get(DATA_FREEZE_TICKS);
-	}
-
-	public boolean isExploded() {
-		return this.entityData.get(DATA_EXPLODED);
-	}
-
-	public int getExplosionTicks() {
-		return this.entityData.get(DATA_EXPLOSION_TICKS);
-	}
-
-	public boolean isDashBurst() {
-		return this.entityData.get(DATA_DASH_BURST);
-	}
-
-	public boolean isGiantRed() {
-		return this.entityData.get(DATA_GIANT_RED);
-	}
-
-	public int getGiantPhase() {
-		return this.entityData.get(DATA_GIANT_PHASE);
-	}
-
-	public int getGiantPhaseTicks() {
-		return this.entityData.get(DATA_GIANT_PHASE_TICKS);
-	}
+	public boolean isFreezing() { return this.entityData.get(DATA_FREEZING); }
+	public int getFreezeTicks() { return this.entityData.get(DATA_FREEZE_TICKS); }
+	public boolean isExploded() { return this.entityData.get(DATA_EXPLODED); }
+	public int getExplosionTicks() { return this.entityData.get(DATA_EXPLOSION_TICKS); }
+	public boolean isDashBurst() { return this.entityData.get(DATA_DASH_BURST); }
+	public boolean isGiantRed() { return this.entityData.get(DATA_GIANT_RED); }
+	public int getGiantPhase() { return this.entityData.get(DATA_GIANT_PHASE); }
+	public int getGiantPhaseTicks() { return this.entityData.get(DATA_GIANT_PHASE_TICKS); }
+	public boolean isDetonationMode() { return this.entityData.get(DATA_DETONATION_MODE); }
+	public boolean isCrimsonOrbit() { return this.entityData.get(DATA_CRIMSON_ORBIT); }
+	public int getCrimsonOrbitTicks() { return this.entityData.get(DATA_CRIMSON_TICKS); }
 
 	@Override
 	public void tick() {
@@ -440,15 +516,23 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			return;
 		}
 
-		// Suivi des orbes en vol : retirées proprement si le joueur quitte la partie
 		OrbSafety.track(this);
+
+		if (this.isCrimsonOrbit()) {
+			tickCrimsonOrbit(serverLevel);
+			return;
+		}
+
+		if (this.isDetonationMode()) {
+			tickDetonationProjectile(serverLevel);
+			return;
+		}
 
 		if (this.isGiantRed()) {
 			tickGiantRepulsion(serverLevel);
 			return;
 		}
 
-		// Phase Ka -> Mini-Freeze : l'orbe se comprime sur place et gèle les entités avant le BOOM
 		if (this.isFreezing()) {
 			int freezeTicks = this.getFreezeTicks() + 1;
 			this.entityData.set(DATA_FREEZE_TICKS, freezeTicks);
@@ -482,17 +566,7 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			if (expTicks <= 7) {
 				double ringRadius = 0.8 + expTicks * 0.68;
 				spawnRedShockRing(serverLevel, this.getX(), this.getY() + 0.35, this.getZ(), ringRadius);
-				serverLevel.sendParticles(
-					RED_SHOCK_DUST,
-					this.getX(),
-					this.getY() + 0.35,
-					this.getZ(),
-					10,
-					ringRadius * 0.45,
-					0.35,
-					ringRadius * 0.45,
-					0.12
-				);
+				serverLevel.sendParticles(RED_SHOCK_DUST, this.getX(), this.getY() + 0.35, this.getZ(), 10, ringRadius * 0.45, 0.35, ringRadius * 0.45, 0.12);
 			}
 
 			if (expTicks >= EXPLOSION_ANIM_TICKS) {
@@ -501,7 +575,6 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			return;
 		}
 
-		// Suit la courbe de Bézier quadratique sans bloc jusqu'au point d'atterrissage visé
 		this.flightTicks++;
 		double u = Math.min(1.0, this.flightTicks / (double) Math.max(1, this.totalFlightTicks));
 		Vec3 oldPos = this.position();
@@ -520,23 +593,235 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 
 		this.setDeltaMovement(step);
 		this.setPos(nextPos.x, nextPos.y, nextPos.z);
-
-		serverLevel.sendParticles(
-			RED_TRAIL_DUST,
-			nextPos.x,
-			nextPos.y + 0.35,
-			nextPos.z,
-			5,
-			0.14,
-			0.14,
-			0.14,
-			0.02
-		);
+		serverLevel.sendParticles(RED_TRAIL_DUST, nextPos.x, nextPos.y + 0.35, nextPos.z, 5, 0.14, 0.14, 0.14, 0.02);
 
 		if (this.flightTicks >= this.totalFlightTicks) {
 			this.setPos(this.targetPos.x, this.targetPos.y, this.targetPos.z);
 			beginKaFreeze(serverLevel);
 		}
+	}
+
+	private void tickDetonationProjectile(ServerLevel serverLevel) {
+		if (this.isExploded()) {
+			int expTicks = this.getExplosionTicks() + 1;
+			this.entityData.set(DATA_EXPLOSION_TICKS, expTicks);
+			this.setDeltaMovement(Vec3.ZERO);
+			if (expTicks <= 6) {
+				double r = 1.0 + expTicks * 0.72;
+				spawnRedShockRing(serverLevel, this.getX(), this.getY() + 0.25, this.getZ(), r);
+			}
+			if (expTicks >= 10) {
+				this.discard();
+			}
+			return;
+		}
+
+		Vec3 oldPos = this.position();
+		Vec3 step = this.forwardDir.scale(DETONATION_SPEED);
+		Vec3 nextPos = oldPos.add(step);
+
+		// Collision entité sur le segment
+		Entity hitEntity = findHitLivingEntity(serverLevel, oldPos, nextPos);
+		BlockHitResult blockHit = serverLevel.clip(new ClipContext(oldPos, nextPos, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+
+		double entityDistSq = hitEntity != null ? oldPos.distanceToSqr(hitEntity.position().add(0.0, hitEntity.getBbHeight() * 0.5, 0.0)) : Double.MAX_VALUE;
+		double blockDistSq = blockHit.getType() == HitResult.Type.BLOCK ? oldPos.distanceToSqr(blockHit.getLocation()) : Double.MAX_VALUE;
+
+		if (hitEntity != null && entityDistSq <= blockDistSq) {
+			Vec3 impact = hitEntity.position().add(0.0, hitEntity.getBbHeight() * 0.5, 0.0);
+			this.setPos(impact.x, impact.y, impact.z);
+			explodeDetonation(serverLevel, impact);
+			return;
+		}
+
+		if (blockHit.getType() == HitResult.Type.BLOCK) {
+			Vec3 impact = blockHit.getLocation().subtract(this.forwardDir.scale(0.15));
+			this.setPos(impact.x, impact.y, impact.z);
+			explodeDetonation(serverLevel, impact);
+			return;
+		}
+
+		this.detonationTraveled += DETONATION_SPEED;
+		this.setDeltaMovement(step);
+		this.setPos(nextPos.x, nextPos.y, nextPos.z);
+
+		// Traînée rouge / orange persistante
+		serverLevel.sendParticles(RED_TRAIL_DUST, nextPos.x, nextPos.y + 0.25, nextPos.z, 6, 0.14, 0.14, 0.14, 0.03);
+		serverLevel.sendParticles(ORANGE_HEAT_DUST, nextPos.x, nextPos.y + 0.25, nextPos.z, 3, 0.16, 0.16, 0.16, 0.02);
+		serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, nextPos.x, nextPos.y + 0.25, nextPos.z, 2, 0.12, 0.12, 0.12, 0.04);
+
+		if (this.detonationTraveled >= DETONATION_MAX_RANGE) {
+			explodeDetonation(serverLevel, nextPos);
+		}
+	}
+
+	private void explodeDetonation(ServerLevel serverLevel, Vec3 impactCenter) {
+		this.entityData.set(DATA_EXPLODED, true);
+		this.entityData.set(DATA_EXPLOSION_TICKS, 0);
+		this.setDeltaMovement(Vec3.ZERO);
+
+		long nowTick = serverLevel.getGameTime();
+		Entity attacker = this.ownerUuid != null ? serverLevel.getEntity(this.ownerUuid) : null;
+		DamageSource ds = serverLevel.damageSources().indirectMagic(this, attacker);
+
+		AABB area = new AABB(impactCenter, impactCenter).inflate(DETONATION_EXPLOSION_RADIUS);
+		List<LivingEntity> victims = serverLevel.getEntitiesOfClass(
+			LivingEntity.class,
+			area,
+			e -> e.isAlive() && !e.isSpectator() && !(e instanceof SpellOrb) && !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
+		);
+
+		for (LivingEntity victim : victims) {
+			Vec3 tCenter = victim.position().add(0.0, victim.getBbHeight() * 0.5, 0.0);
+			Vec3 away = tCenter.subtract(impactCenter);
+			double dist = away.length();
+			if (dist > DETONATION_EXPLOSION_RADIUS) {
+				continue;
+			}
+			victim.hurtServer(serverLevel, ds, DETONATION_DAMAGE);
+
+			Vec3 horiz = new Vec3(away.x, 0.0, away.z);
+			if (horiz.lengthSqr() < 1.0e-5) {
+				horiz = new Vec3(this.forwardDir.x, 0.0, this.forwardDir.z);
+			}
+			horiz = horiz.lengthSqr() > 1.0e-5 ? horiz.normalize() : new Vec3(1.0, 0.0, 0.0);
+			double falloff = Math.max(0.45, 1.0 - (dist / (DETONATION_EXPLOSION_RADIUS + 1.0)));
+			victim.setDeltaMovement(horiz.x * DETONATION_KNOCKBACK * falloff, 0.42 * falloff + 0.14, horiz.z * DETONATION_KNOCKBACK * falloff);
+			victim.resetFallDistance();
+			if (victim instanceof ServerPlayer sp) {
+				sp.connection.send(new ClientboundSetEntityMotionPacket(sp));
+			}
+			// Paralysie exacte de 0,4s (8 ticks)
+			HitstunManager.applyParalysis(victim, DETONATION_STUN_TICKS, nowTick);
+		}
+
+		serverLevel.playSound(null, impactCenter.x, impactCenter.y, impactCenter.z, ModSounds.RED_EXPLOSION, SoundSource.PLAYERS, 1.9f, 1.05f);
+		spawnRedShockRing(serverLevel, impactCenter.x, impactCenter.y, impactCenter.z, 1.4);
+		spawnRedShockRing(serverLevel, impactCenter.x, impactCenter.y, impactCenter.z, 2.8);
+		serverLevel.sendParticles(RED_SHOCK_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 44, 1.4, 1.2, 1.4, 0.18);
+		serverLevel.sendParticles(ORANGE_HEAT_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 28, 1.1, 1.0, 1.1, 0.14);
+		serverLevel.sendParticles(WHITE_CORE_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 18, 0.65, 0.65, 0.65, 0.1);
+		serverLevel.sendParticles(ParticleTypes.EXPLOSION, impactCenter.x, impactCenter.y, impactCenter.z, 1, 0.0, 0.0, 0.0, 0.0);
+		sendImpactFrameToNearby(serverLevel, impactCenter, ImpactFramePayload.PHASE_BOOM);
+	}
+
+	private void tickCrimsonOrbit(ServerLevel serverLevel) {
+		this.crimsonOrbitTicks++;
+		this.entityData.set(DATA_CRIMSON_TICKS, this.crimsonOrbitTicks);
+
+		if (this.crimsonOrbitTicks <= CRIMSON_ORBIT_RISE_TICKS) {
+			double t = this.crimsonOrbitTicks / (double) CRIMSON_ORBIT_RISE_TICKS;
+			double ease = 1.0 - (1.0 - t) * (1.0 - t);
+			Vec3 pos = this.giantStartPos.lerp(this.giantApexPos, ease);
+			this.setPos(pos.x, pos.y, pos.z);
+			serverLevel.sendParticles(RED_SHOCK_DUST, pos.x, pos.y, pos.z, 12, 0.85, 0.85, 0.85, 0.06);
+		} else {
+			this.setPos(this.giantApexPos.x, this.giantApexPos.y, this.giantApexPos.z);
+		}
+
+		Vec3 center = this.position();
+		long nowTick = serverLevel.getGameTime();
+		Entity attacker = this.ownerUuid != null ? serverLevel.getEntity(this.ownerUuid) : null;
+		DamageSource ds = serverLevel.damageSources().indirectMagic(this, attacker);
+
+		AABB fieldBox = new AABB(center, center).inflate(CRIMSON_ORBIT_RADIUS + 1.0);
+		List<LivingEntity> candidates = serverLevel.getEntitiesOfClass(
+			LivingEntity.class,
+			fieldBox,
+			e -> e.isAlive() && !e.isSpectator() && !(e instanceof SpellOrb) && !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
+		);
+
+		Set<UUID> stillInside = new HashSet<>();
+		for (LivingEntity target : candidates) {
+			Vec3 tCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
+			if (tCenter.distanceTo(center) > CRIMSON_ORBIT_RADIUS) {
+				continue;
+			}
+			UUID tid = target.getUUID();
+			stillInside.add(tid);
+
+			if (this.orbitCaptured.add(tid)) {
+				this.orbitLockedPos.put(tid, target.position());
+				if (target instanceof Mob mob) {
+					this.orbitMobOriginalNoAi.putIfAbsent(tid, mob.isNoAi());
+					mob.setNoAi(true);
+				}
+				// Faibles dégâts appliqués UNE SEULE FOIS par entité capturée
+				if (this.orbitDamagedOnce.add(tid)) {
+					target.hurtServer(serverLevel, ds, CRIMSON_ORBIT_DAMAGE);
+				}
+				// Effet d'activation sur la victime
+				serverLevel.sendParticles(RED_SHOCK_DUST, tCenter.x, tCenter.y, tCenter.z, 18, 0.45, 0.65, 0.45, 0.08);
+				serverLevel.sendParticles(WHITE_CORE_DUST, tCenter.x, tCenter.y, tCenter.z, 8, 0.25, 0.35, 0.25, 0.04);
+			}
+
+			// Immobilisation continue dans le champ pendant la durée de 3s
+			target.resetFallDistance();
+			target.setDeltaMovement(Vec3.ZERO);
+			Vec3 locked = this.orbitLockedPos.get(tid);
+			if (target instanceof ServerPlayer sp) {
+				HitstunManager.apply(sp, 2, nowTick);
+				sp.connection.send(new ClientboundSetEntityMotionPacket(sp));
+				if (locked != null && sp.position().distanceToSqr(locked) > 0.008) {
+					sp.teleportTo(locked.x, locked.y, locked.z);
+				}
+			} else if (locked != null) {
+				target.setPos(locked.x, locked.y, locked.z);
+			}
+			if (this.crimsonOrbitTicks % 6 == 0) {
+				serverLevel.sendParticles(RED_TRAIL_DUST, tCenter.x, tCenter.y, tCenter.z, 3, 0.3, 0.4, 0.3, 0.02);
+			}
+		}
+
+		// Libérer proprement toute entité sortie du rayon ou morte
+		Iterator<UUID> capturedIt = this.orbitCaptured.iterator();
+		while (capturedIt.hasNext()) {
+			UUID id = capturedIt.next();
+			if (!stillInside.contains(id)) {
+				releaseOrbitTarget(serverLevel, id);
+				capturedIt.remove();
+			}
+		}
+
+		// Effets du champ cramoisi
+		serverLevel.sendParticles(RED_SHOCK_DUST, center.x, center.y, center.z, 16, 1.9, 1.4, 1.9, 0.06);
+		if (this.crimsonOrbitTicks % 10 == 1) {
+			spawnRedShockRing(serverLevel, center.x, center.y, center.z, CRIMSON_ORBIT_RADIUS * 0.45);
+			spawnRedShockRing(serverLevel, center.x, center.y, center.z, CRIMSON_ORBIT_RADIUS * 0.9);
+			serverLevel.playSound(null, center.x, center.y, center.z, ModSounds.RED_HOLD_LOOP, SoundSource.PLAYERS, 1.1f, 0.72f);
+		}
+
+		if (this.crimsonOrbitTicks >= CRIMSON_ORBIT_DURATION_TICKS) {
+			releaseAllOrbitTargets(serverLevel);
+			serverLevel.playSound(null, center.x, center.y, center.z, ModSounds.RED_HOLD_CLOSE, SoundSource.PLAYERS, 1.25f, 0.85f);
+			serverLevel.sendParticles(RED_CORE_DUST, center.x, center.y, center.z, 26, 1.5, 1.5, 1.5, 0.14);
+			this.discard();
+		}
+	}
+
+	private void releaseOrbitTarget(ServerLevel serverLevel, UUID id) {
+		this.orbitLockedPos.remove(id);
+		Boolean origNoAi = this.orbitMobOriginalNoAi.remove(id);
+		MinecraftServer server = serverLevel.getServer();
+		Entity e = serverLevel.getEntity(id);
+		if (e == null && server != null) {
+			for (ServerLevel lvl : server.getAllLevels()) {
+				e = lvl.getEntity(id);
+				if (e != null) break;
+			}
+		}
+		if (origNoAi != null && e instanceof Mob mob && !mob.isRemoved()) {
+			mob.setNoAi(origNoAi);
+		}
+	}
+
+	private void releaseAllOrbitTargets(ServerLevel serverLevel) {
+		for (UUID id : List.copyOf(this.orbitCaptured)) {
+			releaseOrbitTarget(serverLevel, id);
+		}
+		this.orbitCaptured.clear();
+		this.orbitMobOriginalNoAi.clear();
+		this.orbitLockedPos.clear();
 	}
 
 	private void tickGiantRepulsion(ServerLevel serverLevel) {
@@ -573,8 +858,6 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 				serverLevel.playSound(null, this.giantApexPos.x, this.giantApexPos.y, this.giantApexPos.z, ModSounds.RED_EXPLOSION, SoundSource.PLAYERS, 2.4f, 0.72f);
 				spawnRedShockRing(serverLevel, this.giantApexPos.x, this.giantApexPos.y, this.giantApexPos.z, 3.2);
 				spawnRedShockRing(serverLevel, this.giantApexPos.x, this.giantApexPos.y, this.giantApexPos.z, 6.4);
-				serverLevel.sendParticles(ParticleTypes.CLOUD, this.giantApexPos.x, this.giantApexPos.y, this.giantApexPos.z, 54, 3.2, 2.2, 3.2, 0.55);
-				serverLevel.sendParticles(ParticleTypes.FIREWORK, this.giantApexPos.x, this.giantApexPos.y, this.giantApexPos.z, 36, 2.5, 2.0, 2.5, 0.55);
 			}
 			return;
 		}
@@ -582,36 +865,23 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		if (phase == GIANT_PHASE_CLOSING) {
 			this.setDeltaMovement(Vec3.ZERO);
 			maintainPropelledBlocks(serverLevel, this.giantApexPos);
-			serverLevel.sendParticles(RED_SHOCK_DUST, this.getX(), this.getY(), this.getZ(), 16, 1.2, 1.2, 1.2, 0.08);
 			if (this.giantPhaseTicks >= GIANT_CLOSE_TICKS) {
 				this.discard();
 			}
 			return;
 		}
 
-		// Phase ACTIVE (5 secondes = 100 ticks à sa place en hauteur)
 		this.setDeltaMovement(Vec3.ZERO);
 		this.giantActiveTotalTicks++;
 		Vec3 center = this.giantApexPos;
-
-		// 1. Repousse toutes les entités dans un rayon de 20 blocs + 5 dégâts d'écrasement/s
 		repelAndCrushEntitiesInGiantRadius(serverLevel, center);
-
-		// 2. Pousse tous les blocs dans un rayon de 20 blocs (sauf zone 3x3 du joueur)
 		pushBlocksInGiantRadius(serverLevel, center, owner);
-
-		// 3. Effets de vent massifs pour montrer la puissance
 		spawnGiantWindEffects(serverLevel, center, this.giantActiveTotalTicks);
-
-		if (this.giantActiveTotalTicks % 18 == 1) {
-			serverLevel.playSound(null, center.x, center.y, center.z, ModSounds.RED_LAUNCH, SoundSource.PLAYERS, 1.65f, 0.54f);
-		}
 
 		if (this.giantActiveTotalTicks >= GIANT_ACTIVE_TICKS) {
 			this.entityData.set(DATA_GIANT_PHASE, GIANT_PHASE_CLOSING);
 			this.giantPhaseTicks = 0;
 			this.entityData.set(DATA_GIANT_PHASE_TICKS, 0);
-			serverLevel.playSound(null, center.x, center.y, center.z, ModSounds.RED_EXPLOSION, SoundSource.PLAYERS, 1.4f, 0.85f);
 		}
 	}
 
@@ -620,18 +890,11 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			center.x - GIANT_REPULSION_RADIUS, center.y - GIANT_REPULSION_RADIUS, center.z - GIANT_REPULSION_RADIUS,
 			center.x + GIANT_REPULSION_RADIUS, center.y + GIANT_REPULSION_RADIUS, center.z + GIANT_REPULSION_RADIUS
 		);
-
 		List<Entity> targets = serverLevel.getEntities(
-			this,
-			area,
-			e -> e != this
-				&& !(e instanceof RedOrbEntity)
-				&& !(e instanceof BlueOrbEntity)
-				&& !(e instanceof FallingBlockEntity)
-				&& !e.isSpectator()
-				&& !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
+			this, area,
+			e -> e != this && !(e instanceof SpellOrb) && !(e instanceof FallingBlockEntity)
+				&& !e.isSpectator() && !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
 		);
-
 		Entity attacker = this.ownerUuid != null ? serverLevel.getEntity(this.ownerUuid) : null;
 		DamageSource crushSource = serverLevel.damageSources().indirectMagic(this, attacker);
 		boolean applyDamageTick = (this.giantActiveTotalTicks % 10 == 1);
@@ -643,19 +906,14 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			if (horizDist > GIANT_REPULSION_RADIUS || Math.abs(away.y) > GIANT_REPULSION_RADIUS) {
 				continue;
 			}
-
 			Vec3 dir = away.lengthSqr() > 1.0e-4 ? away.normalize() : new Vec3(1.0, -0.25, 0.0).normalize();
 			double falloff = Math.max(0.45, 1.0 - (horizDist / (GIANT_REPULSION_RADIUS + 2.0)));
 			double pushPower = 1.55 * falloff;
-			double verticalPush = dir.y * pushPower - 0.16; // Pression vers l'extérieur et écrasement au sol
-
-			target.setDeltaMovement(
-				target.getDeltaMovement().scale(0.30).add(dir.x * pushPower, verticalPush, dir.z * pushPower)
-			);
+			double verticalPush = dir.y * pushPower - 0.16;
+			target.setDeltaMovement(target.getDeltaMovement().scale(0.30).add(dir.x * pushPower, verticalPush, dir.z * pushPower));
 			if (target instanceof ServerPlayer serverPlayer) {
 				serverPlayer.connection.send(new ClientboundSetEntityMotionPacket(serverPlayer));
 			}
-
 			if (applyDamageTick && target instanceof LivingEntity living && living.isAlive()) {
 				living.hurtServer(serverLevel, crushSource, GIANT_DAMAGE_PER_HIT);
 			}
@@ -664,21 +922,12 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 
 	private void pushBlocksInGiantRadius(ServerLevel serverLevel, Vec3 center, @Nullable ServerPlayer owner) {
 		maintainPropelledBlocks(serverLevel, center);
-
-		if (this.giantBlockQueue.isEmpty()) {
-			rebuildGiantBlockQueue(serverLevel, center, owner);
-		}
-		if (this.giantBlockQueue.isEmpty()) {
-			return;
-		}
+		if (this.giantBlockQueue.isEmpty()) rebuildGiantBlockQueue(serverLevel, center, owner);
+		if (this.giantBlockQueue.isEmpty()) return;
 
 		AABB activeBox = new AABB(
-			center.x - (GIANT_REPULSION_RADIUS + 2.0),
-			center.y - 16.0,
-			center.z - (GIANT_REPULSION_RADIUS + 2.0),
-			center.x + (GIANT_REPULSION_RADIUS + 2.0),
-			center.y + 10.0,
-			center.z + (GIANT_REPULSION_RADIUS + 2.0)
+			center.x - (GIANT_REPULSION_RADIUS + 2.0), center.y - 16.0, center.z - (GIANT_REPULSION_RADIUS + 2.0),
+			center.x + (GIANT_REPULSION_RADIUS + 2.0), center.y + 10.0, center.z + (GIANT_REPULSION_RADIUS + 2.0)
 		);
 		List<FallingBlockEntity> existing = serverLevel.getEntitiesOfClass(FallingBlockEntity.class, activeBox);
 		int visualSlotsLeft = Math.max(0, GIANT_MAX_FALLING_BLOCKS - existing.size());
@@ -691,30 +940,16 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 
 		while (!this.giantBlockQueue.isEmpty() && totalCleared < clearBudget) {
 			BlockPos bp = this.giantBlockQueue.remove(this.giantBlockQueue.size() - 1);
-			if (owner != null && BlueOrbEntity.isInsideCasterSafeBox(owner, bp)) {
-				continue;
-			}
+			if (owner != null && BlueOrbEntity.isInsideCasterSafeBox(owner, bp)) continue;
 			BlockState state = serverLevel.getBlockState(bp);
-			if (!isGiantPropelableBlock(serverLevel, bp, state)) {
-				continue;
-			}
+			if (!isGiantPropelableBlock(serverLevel, bp, state)) continue;
 
 			Vec3 away = Vec3.atCenterOf(bp).subtract(center);
 			double horizDist = Math.hypot(away.x, away.z);
-			Vec3 horiz;
-			if (horizDist < 0.85) {
-				double angle = rng.nextDouble() * Math.PI * 2.0;
-				horiz = new Vec3(Math.cos(angle), 0.0, Math.sin(angle));
-			} else {
-				horiz = new Vec3(
-					away.x + (rng.nextDouble() - 0.5) * 0.45,
-					0.0,
-					away.z + (rng.nextDouble() - 0.5) * 0.45
-				).normalize();
-			}
+			Vec3 horiz = horizDist < 0.85
+				? new Vec3(Math.cos(rng.nextDouble() * Math.PI * 2.0), 0.0, Math.sin(rng.nextDouble() * Math.PI * 2.0))
+				: new Vec3(away.x + (rng.nextDouble() - 0.5) * 0.45, 0.0, away.z + (rng.nextDouble() - 0.5) * 0.45).normalize();
 
-			// Environ 1 bloc sur 4 devient un vrai bloc 3D propulsé (max 75 en vol pour éviter la surcharge) ;
-			// les autres sont soufflés en débris/vent pour que la vague traverse toute la zone sans ralentir.
 			boolean spawnVisualEntity = visualSpawned < visualBudget && (totalCleared % 4 == 0);
 			if (spawnVisualEntity) {
 				boolean airAbove = serverLevel.getBlockState(bp.relative(Direction.UP)).isAir();
@@ -722,44 +957,23 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 				fb.dropItem = false;
 				fb.setNoGravity(false);
 				fb.noPhysics = true;
-				double spawnY = airAbove ? bp.getY() + 0.85 : bp.getY() + 0.35;
-				fb.setPos(bp.getX() + 0.5, spawnY, bp.getZ() + 0.5);
-
+				fb.setPos(bp.getX() + 0.5, airAbove ? bp.getY() + 0.85 : bp.getY() + 0.35, bp.getZ() + 0.5);
 				double radialBoost = 0.92 + 0.34 * Math.min(1.0, horizDist / GIANT_REPULSION_RADIUS);
 				double power = (1.60 + rng.nextDouble() * 1.10) * radialBoost;
-				// Angle bas et tendu vers l'extérieur (encore plus bas pour les couches élevées)
-				boolean highLayer = bp.getY() >= center.y - 5.0;
-				double lift = highLayer
-					? (0.06 + rng.nextDouble() * 0.22)
-					: (0.30 + rng.nextDouble() * 0.34);
-
+				double lift = bp.getY() >= center.y - 5.0 ? (0.06 + rng.nextDouble() * 0.22) : (0.30 + rng.nextDouble() * 0.34);
 				Vec3 launchVel = new Vec3(horiz.x * power, lift, horiz.z * power);
 				fb.setDeltaMovement(launchVel);
 				this.giantPropelledVelocities.put(fb.getUUID(), launchVel);
 				visualSpawned++;
 			} else {
 				serverLevel.setBlock(bp, Blocks.AIR.defaultBlockState(), 3);
-				if ((totalCleared & 3) == 0) {
-					serverLevel.sendParticles(
-						new BlockParticleOption(ParticleTypes.BLOCK, state),
-						bp.getX() + 0.5, bp.getY() + 0.5, bp.getZ() + 0.5,
-						2, 0.25, 0.25, 0.25, 0.16
-					);
-					serverLevel.sendParticles(
-						ParticleTypes.CLOUD,
-						bp.getX() + 0.5, bp.getY() + 0.6, bp.getZ() + 0.5,
-						0, horiz.x * 1.45, 0.22, horiz.z * 1.45, 1.0
-					);
-				}
 			}
 			totalCleared++;
 		}
 	}
 
 	private void maintainPropelledBlocks(ServerLevel serverLevel, Vec3 center) {
-		if (this.giantPropelledVelocities.isEmpty()) {
-			return;
-		}
+		if (this.giantPropelledVelocities.isEmpty()) return;
 		Iterator<Map.Entry<UUID, Vec3>> it = this.giantPropelledVelocities.entrySet().iterator();
 		while (it.hasNext()) {
 			Map.Entry<UUID, Vec3> entry = it.next();
@@ -770,29 +984,15 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			}
 			if (fb.tickCount <= 10) {
 				fb.noPhysics = true;
-				// Au tick 1 (après que le client ait reçu AddEntity), on force la synchronisation de la vélocité diagonale
 				if (fb.tickCount <= 2) {
-					Vec3 launchVel = entry.getValue();
-					fb.setDeltaMovement(launchVel);
-					ClientboundSetEntityMotionPacket motionPacket = new ClientboundSetEntityMotionPacket(fb);
-					for (ServerPlayer player : serverLevel.players()) {
-						if (player.position().distanceToSqr(center) <= 4096.0) {
-							player.connection.send(motionPacket);
-						}
-					}
+					fb.setDeltaMovement(entry.getValue());
 				}
 				continue;
 			}
 			fb.noPhysics = false;
-			double horizDist = Math.hypot(fb.getX() - center.x, fb.getZ() - center.z);
-			if (horizDist >= GIANT_REPULSION_RADIUS - 1.5) {
+			if (Math.hypot(fb.getX() - center.x, fb.getZ() - center.z) >= GIANT_REPULSION_RADIUS - 1.5) {
 				it.remove();
 			} else if (fb.onGround() || fb.getDeltaMovement().lengthSqr() < 0.08 || fb.tickCount > 26) {
-				serverLevel.sendParticles(
-					new BlockParticleOption(ParticleTypes.BLOCK, fb.getBlockState()),
-					fb.getX(), fb.getY() + 0.35, fb.getZ(),
-					4, 0.25, 0.25, 0.25, 0.14
-				);
 				fb.discard();
 				it.remove();
 			}
@@ -800,14 +1000,10 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	}
 
 	private void releasePropelledBlocks(ServerLevel serverLevel) {
-		if (this.giantPropelledVelocities.isEmpty()) {
-			return;
-		}
+		if (this.giantPropelledVelocities.isEmpty()) return;
 		for (UUID id : this.giantPropelledVelocities.keySet()) {
 			Entity entity = serverLevel.getEntity(id);
-			if (entity instanceof FallingBlockEntity fb && !fb.isRemoved()) {
-				fb.noPhysics = false;
-			}
+			if (entity instanceof FallingBlockEntity fb && !fb.isRemoved()) fb.noPhysics = false;
 		}
 		this.giantPropelledVelocities.clear();
 	}
@@ -817,28 +1013,17 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		BlockPos centerPos = BlockPos.containing(center);
 		int rCeil = (int) Math.ceil(GIANT_REPULSION_RADIUS);
 		double rSqMax = GIANT_REPULSION_RADIUS * GIANT_REPULSION_RADIUS;
-		int minDy = -15;
-		int maxDy = 7;
-
 		for (int dx = -rCeil; dx <= rCeil; dx++) {
 			for (int dz = -rCeil; dz <= rCeil; dz++) {
-				if (dx * dx + dz * dz > rSqMax) {
-					continue;
-				}
-				for (int dy = maxDy; dy >= minDy; dy--) {
+				if (dx * dx + dz * dz > rSqMax) continue;
+				for (int dy = 7; dy >= -15; dy--) {
 					BlockPos bp = centerPos.offset(dx, dy, dz);
-					if (owner != null && BlueOrbEntity.isInsideCasterSafeBox(owner, bp)) {
-						continue;
-					}
+					if (owner != null && BlueOrbEntity.isInsideCasterSafeBox(owner, bp)) continue;
 					BlockState state = serverLevel.getBlockState(bp);
-					if (isGiantPropelableBlock(serverLevel, bp, state)) {
-						this.giantBlockQueue.add(bp);
-					}
+					if (isGiantPropelableBlock(serverLevel, bp, state)) this.giantBlockQueue.add(bp);
 				}
 			}
 		}
-
-		// Trie pour dépiler du centre vers l'extérieur (onde radiale)
 		this.giantBlockQueue.sort(Comparator.comparingDouble((BlockPos bp) -> {
 			double dx = (bp.getX() + 0.5) - center.x;
 			double dz = (bp.getZ() + 0.5) - center.z;
@@ -847,78 +1032,37 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	}
 
 	private void spawnGiantWindEffects(ServerLevel serverLevel, Vec3 center, int activeTicks) {
-		RandomSource rng = serverLevel.getRandom();
-
-		// Rafales de vent radiales massives visibles sur 20 blocs
-		for (int i = 0; i < 32; i++) {
-			double angle = rng.nextDouble() * Math.PI * 2.0;
-			double elev = (rng.nextDouble() - 0.58) * 1.15;
-			double vx = Math.cos(angle) * (1.45 + rng.nextDouble() * 1.15);
-			double vy = elev * 0.65;
-			double vz = Math.sin(angle) * (1.45 + rng.nextDouble() * 1.15);
-			serverLevel.sendParticles(
-				ParticleTypes.CLOUD,
-				center.x + Math.cos(angle) * 2.4,
-				center.y + elev * 2.2,
-				center.z + Math.sin(angle) * 2.4,
-				0,
-				vx, vy, vz,
-				1.0
-			);
-		}
-
-		// Éclats et poussière cramoisie haute vitesse
-		serverLevel.sendParticles(RED_SHOCK_DUST, center.x, center.y, center.z, 34, 4.6, 3.2, 4.6, 0.34);
-		serverLevel.sendParticles(RED_CORE_DUST, center.x, center.y, center.z, 18, 2.6, 2.4, 2.6, 0.22);
-
-		// Anneaux d'onde de choc émis régulièrement jusqu'au bord de la zone de 20 blocs
+		serverLevel.sendParticles(RED_SHOCK_DUST, center.x, center.y, center.z, 26, 4.6, 3.2, 4.6, 0.34);
 		if (activeTicks % 3 == 0) {
 			double ringRadius = 3.5 + ((activeTicks * 1.65) % 16.5);
 			spawnRedShockRing(serverLevel, center.x, center.y, center.z, ringRadius);
-			serverLevel.sendParticles(ParticleTypes.FIREWORK, center.x, center.y, center.z, 12, 3.2, 2.4, 3.2, 0.56);
 		}
 	}
 
 	private static boolean isGiantPropelableBlock(ServerLevel serverLevel, BlockPos pos, BlockState state) {
-		if (state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity()) {
-			return false;
-		}
-		if (state.is(Blocks.LIGHT)
-			|| state.is(Blocks.BEDROCK)
-			|| state.is(Blocks.OBSIDIAN)
-			|| state.is(Blocks.CRYING_OBSIDIAN)
-			|| state.is(Blocks.BARRIER)
-			|| state.is(Blocks.END_PORTAL_FRAME)) {
-			return false;
-		}
+		if (state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity()) return false;
+		if (state.is(Blocks.LIGHT) || state.is(Blocks.BEDROCK) || state.is(Blocks.OBSIDIAN)
+			|| state.is(Blocks.CRYING_OBSIDIAN) || state.is(Blocks.BARRIER) || state.is(Blocks.END_PORTAL_FRAME)) return false;
 		float hardness = state.getDestroySpeed(serverLevel, pos);
-		if (hardness < 0.0f || hardness > 45.0f) {
-			return false;
-		}
+		if (hardness < 0.0f || hardness > 45.0f) return false;
 		for (Direction dir : Direction.values()) {
-			if (serverLevel.getBlockState(pos.relative(dir)).isAir()) {
-				return true;
-			}
+			if (serverLevel.getBlockState(pos.relative(dir)).isAir()) return true;
 		}
 		return false;
 	}
 
 	@Nullable
 	private Entity findHitLivingEntity(ServerLevel serverLevel, Vec3 from, Vec3 to) {
-		AABB sweepBox = new AABB(from, to).inflate(0.55);
+		AABB sweepBox = new AABB(from, to).inflate(0.65);
 		List<Entity> candidates = serverLevel.getEntities(
-			this,
-			sweepBox,
-			e -> e instanceof LivingEntity
-				&& e.isAlive()
-				&& !e.isSpectator()
+			this, sweepBox,
+			e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator()
 				&& !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
 		);
-
 		Entity closest = null;
 		double bestDistSq = Double.MAX_VALUE;
 		for (Entity candidate : candidates) {
-			AABB box = candidate.getBoundingBox().inflate(0.35);
+			AABB box = candidate.getBoundingBox().inflate(0.45);
 			Optional<Vec3> hit = box.clip(from, to);
 			if (hit.isPresent()) {
 				double dSq = from.distanceToSqr(hit.get());
@@ -931,46 +1075,23 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		return closest;
 	}
 
-	/**
-	 * Temps 1 ("KA!") + Mini-freeze avant l'explosion :
-	 * comprime l'orbe, suspend les entités proches et envoie la phase KA au client.
-	 */
 	private void beginKaFreeze(ServerLevel serverLevel) {
 		clearEmittedLight(serverLevel);
 		this.entityData.set(DATA_FREEZING, true);
 		this.entityData.set(DATA_FREEZE_TICKS, 0);
 		this.setDeltaMovement(Vec3.ZERO);
-
-		double cx = this.getX();
-		double cy = this.getY() + 0.35;
-		double cz = this.getZ();
-		Vec3 impactCenter = new Vec3(cx, cy, cz);
-
+		Vec3 impactCenter = new Vec3(this.getX(), this.getY() + 0.35, this.getZ());
 		suspendEntitiesInHitstop(serverLevel, impactCenter);
-
-		serverLevel.sendParticles(RED_CORE_DUST, cx, cy, cz, 14, 0.25, 0.25, 0.25, 0.02);
-
+		serverLevel.sendParticles(RED_CORE_DUST, impactCenter.x, impactCenter.y, impactCenter.z, 14, 0.25, 0.25, 0.25, 0.02);
 		sendImpactFrameToNearby(serverLevel, impactCenter, ImpactFramePayload.PHASE_KA);
 	}
 
 	private void suspendEntitiesInHitstop(ServerLevel serverLevel, Vec3 impactCenter) {
-		AABB area = new AABB(
-			impactCenter.x - REPULSION_RADIUS,
-			impactCenter.y - REPULSION_RADIUS,
-			impactCenter.z - REPULSION_RADIUS,
-			impactCenter.x + REPULSION_RADIUS,
-			impactCenter.y + REPULSION_RADIUS,
-			impactCenter.z + REPULSION_RADIUS
-		);
+		AABB area = new AABB(impactCenter, impactCenter).inflate(REPULSION_RADIUS);
 		List<Entity> targets = serverLevel.getEntities(
-			this,
-			area,
-			e -> e != this
-				&& !(e instanceof RedOrbEntity)
-				&& !(e instanceof BlueOrbEntity)
-				&& !(e instanceof FallingBlockEntity)
-				&& !e.isSpectator()
-				&& !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
+			this, area,
+			e -> e != this && !(e instanceof SpellOrb) && !(e instanceof FallingBlockEntity)
+				&& !e.isSpectator() && !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
 		);
 		for (Entity target : targets) {
 			target.setDeltaMovement(Vec3.ZERO);
@@ -991,9 +1112,6 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		}
 	}
 
-	/**
-	 * Temps 2 ("BOOM!") : libération de la répulsion, blocs projetés, onde de choc et Impact Frame final.
-	 */
 	private void detonateRepulsion(ServerLevel serverLevel) {
 		clearEmittedLight(serverLevel);
 		this.entityData.set(DATA_FREEZING, false);
@@ -1005,68 +1123,31 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		double cy = this.getY() + 0.35;
 		double cz = this.getZ();
 		Vec3 impactCenter = new Vec3(cx, cy, cz);
-
-		// 1. Propulse les blocs exposés autour de l'impact avec gravité activée
 		launchNearbyBlocksWithGravity(serverLevel, impactCenter);
 
-		// 2. Répulsion instantanée intense des entités (sans feu)
-		AABB area = new AABB(
-			cx - REPULSION_RADIUS,
-			cy - REPULSION_RADIUS,
-			cz - REPULSION_RADIUS,
-			cx + REPULSION_RADIUS,
-			cy + REPULSION_RADIUS,
-			cz + REPULSION_RADIUS
-		);
-
+		AABB area = new AABB(impactCenter, impactCenter).inflate(REPULSION_RADIUS);
 		List<Entity> targets = serverLevel.getEntities(
-			this,
-			area,
-			e -> e != this
-				&& !(e instanceof RedOrbEntity)
-				&& !(e instanceof BlueOrbEntity)
-				&& !(e instanceof FallingBlockEntity)
-				&& !e.isSpectator()
-				&& !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
+			this, area,
+			e -> e != this && !(e instanceof SpellOrb) && !(e instanceof FallingBlockEntity)
+				&& !e.isSpectator() && !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
 		);
-
 		for (Entity target : targets) {
 			Vec3 targetCenter = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
 			Vec3 away = targetCenter.subtract(impactCenter);
 			double dist = away.length();
-			if (dist > REPULSION_RADIUS) {
-				continue;
-			}
-
+			if (dist > REPULSION_RADIUS) continue;
 			Vec3 horiz = new Vec3(away.x, 0.0, away.z);
-			if (horiz.lengthSqr() < 1.0e-5) {
-				horiz = new Vec3(this.forwardDir.x, 0.0, this.forwardDir.z);
-				if (horiz.lengthSqr() < 1.0e-5) {
-					horiz = new Vec3(1.0, 0.0, 0.0);
-				}
-			}
+			if (horiz.lengthSqr() < 1.0e-5) horiz = new Vec3(1.0, 0.0, 0.0);
 			horiz = horiz.normalize();
-
 			double falloff = Math.max(0.35, 1.0 - (dist / (REPULSION_RADIUS + 0.5)));
-			double power = 2.75 * falloff;
-			double lift = 0.72 * falloff + 0.22;
-
-			target.setDeltaMovement(horiz.x * power, lift, horiz.z * power);
+			target.setDeltaMovement(horiz.x * 2.75 * falloff, 0.72 * falloff + 0.22, horiz.z * 2.75 * falloff);
 			if (target instanceof ServerPlayer serverPlayer) {
 				serverPlayer.connection.send(new ClientboundSetEntityMotionPacket(serverPlayer));
 			}
 			target.resetFallDistance();
 		}
-
 		serverLevel.playSound(null, cx, cy, cz, ModSounds.RED_EXPLOSION, SoundSource.PLAYERS, 2.0f, 1.0f);
-
 		spawnRedShockRing(serverLevel, cx, cy, cz, 1.25);
-		serverLevel.sendParticles(RED_SHOCK_DUST, cx, cy, cz, 48, 1.6, 1.3, 1.6, 0.16);
-		serverLevel.sendParticles(RED_CORE_DUST, cx, cy, cz, 24, 0.75, 0.75, 0.75, 0.10);
-		serverLevel.sendParticles(ParticleTypes.CLOUD, cx, cy, cz, 22, 0.9, 0.7, 0.9, 0.34);
-		serverLevel.sendParticles(ParticleTypes.FIREWORK, cx, cy, cz, 20, 0.6, 0.6, 0.6, 0.42);
-
-		// 3. Déclenche la phase BOOM de l'Impact Frame après le mini-freeze
 		sendImpactFrameToNearby(serverLevel, impactCenter, ImpactFramePayload.PHASE_BOOM);
 	}
 
@@ -1081,14 +1162,10 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 			double angle = (i / (double) points) * Math.PI * 2.0;
 			double cos = Math.cos(angle);
 			double sin = Math.sin(angle);
-
-			// Anneau perpendiculaire à la trajectoire (style onde de choc rouge)
 			Vec3 p = u.scale(cos * radius).add(v.scale(sin * radius));
 			DustParticleOptions dust = (i % 2 == 0) ? RED_SHOCK_DUST : RED_CORE_DUST;
-			serverLevel.sendParticles(dust, cx + p.x, cy + p.y, cz + p.z, 1, 0.05, 0.05, 0.05, 0.01);
-
-			// Anneau horizontal au niveau de l'impact
-			serverLevel.sendParticles(RED_SHOCK_DUST, cx + cos * radius, cy, cz + sin * radius, 1, 0.05, 0.05, 0.05, 0.01);
+			serverLevel.sendParticles(dust, cx + p.x, cy + p.y, cz + p.z, 1, 0.04, 0.04, 0.04, 0.01);
+			serverLevel.sendParticles(RED_SHOCK_DUST, cx + cos * radius, cy, cz + sin * radius, 1, 0.04, 0.04, 0.04, 0.01);
 		}
 	}
 
@@ -1097,90 +1174,47 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		int rCeil = (int) Math.ceil(BLOCK_PROPEL_RADIUS);
 		double rSqMax = BLOCK_PROPEL_RADIUS * BLOCK_PROPEL_RADIUS;
 		List<BlockPos> candidates = new ArrayList<>();
-
 		for (int dx = -rCeil; dx <= rCeil; dx++) {
 			for (int dy = -rCeil; dy <= rCeil; dy++) {
 				for (int dz = -rCeil; dz <= rCeil; dz++) {
-					if (dx * dx + dy * dy + dz * dz > rSqMax) {
-						continue;
-					}
+					if (dx * dx + dy * dy + dz * dz > rSqMax) continue;
 					BlockPos bp = centerPos.offset(dx, dy, dz);
 					BlockState state = serverLevel.getBlockState(bp);
-					if (isPropelableBlock(serverLevel, bp, state)) {
-						candidates.add(bp);
-					}
+					if (isPropelableBlock(serverLevel, bp, state)) candidates.add(bp);
 				}
 			}
 		}
-
 		RandomSource rng = serverLevel.getRandom();
-		for (int i = candidates.size() - 1; i > 0; i--) {
-			int j = rng.nextInt(i + 1);
-			BlockPos tmp = candidates.get(i);
-			candidates.set(i, candidates.get(j));
-			candidates.set(j, tmp);
-		}
-
 		int limit = Math.min(MAX_PROPELLED_BLOCKS, candidates.size());
 		for (int i = 0; i < limit; i++) {
 			BlockPos bp = candidates.get(i);
 			BlockState state = serverLevel.getBlockState(bp);
-			if (!isPropelableBlock(serverLevel, bp, state)) {
-				continue;
-			}
-
+			if (!isPropelableBlock(serverLevel, bp, state)) continue;
 			FallingBlockEntity fb = FallingBlockEntity.fall(serverLevel, bp, state);
 			fb.dropItem = false;
 			fb.setNoGravity(false);
-
 			Vec3 away = Vec3.atCenterOf(bp).subtract(impactCenter);
-			Vec3 horiz = new Vec3(
-				away.x + (rng.nextDouble() - 0.5) * 0.45,
-				0.0,
-				away.z + (rng.nextDouble() - 0.5) * 0.45
-			);
-			if (horiz.lengthSqr() < 1.0e-5) {
-				double angle = rng.nextDouble() * Math.PI * 2.0;
-				horiz = new Vec3(Math.cos(angle), 0.0, Math.sin(angle));
-			} else {
-				horiz = horiz.normalize();
-			}
-
-			double power = 0.72 + rng.nextDouble() * 0.85;
-			double lift = 0.55 + rng.nextDouble() * 0.65;
-			fb.setDeltaMovement(horiz.x * power, lift, horiz.z * power);
+			Vec3 horiz = new Vec3(away.x, 0.0, away.z);
+			horiz = horiz.lengthSqr() < 1.0e-5 ? new Vec3(1.0, 0.0, 0.0) : horiz.normalize();
+			fb.setDeltaMovement(horiz.x * (0.72 + rng.nextDouble() * 0.85), 0.55 + rng.nextDouble() * 0.65, horiz.z * (0.72 + rng.nextDouble() * 0.85));
 		}
 	}
 
 	private static boolean isPropelableBlock(ServerLevel serverLevel, BlockPos pos, BlockState state) {
-		if (state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity()) {
-			return false;
-		}
-		if (state.is(Blocks.LIGHT)
-			|| state.is(Blocks.BEDROCK)
-			|| state.is(Blocks.OBSIDIAN)
-			|| state.is(Blocks.CRYING_OBSIDIAN)
-			|| state.is(Blocks.BARRIER)
-			|| state.is(Blocks.END_PORTAL_FRAME)) {
-			return false;
-		}
+		if (state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity()) return false;
+		if (state.is(Blocks.LIGHT) || state.is(Blocks.BEDROCK) || state.is(Blocks.OBSIDIAN)
+			|| state.is(Blocks.CRYING_OBSIDIAN) || state.is(Blocks.BARRIER) || state.is(Blocks.END_PORTAL_FRAME)) return false;
 		float hardness = state.getDestroySpeed(serverLevel, pos);
-		if (hardness < 0.0f || hardness > 8.0f) {
-			return false;
-		}
+		if (hardness < 0.0f || hardness > 8.0f) return false;
 		for (Direction dir : Direction.values()) {
-			if (serverLevel.getBlockState(pos.relative(dir)).isAir()) {
-				return true;
-			}
+			if (serverLevel.getBlockState(pos.relative(dir)).isAir()) return true;
 		}
 		return false;
 	}
 
 	private void updateEmittedLight(ServerLevel serverLevel) {
 		BlockPos target = BlockPos.containing(this.getX(), this.getY() + 0.5, this.getZ());
-		if (this.placedLightPos != null && !this.placedLightPos.equals(target)) {
-			clearEmittedLight(serverLevel);
-		}
+		if (this.placedLightPos != null && !this.placedLightPos.equals(target)) clearEmittedLight(serverLevel);
 		if (this.placedLightPos == null && serverLevel.getBlockState(target).isAir()) {
 			serverLevel.setBlock(target, Blocks.LIGHT.defaultBlockState(), 3);
 			this.placedLightPos = target;
@@ -1202,49 +1236,17 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 		if (this.level() instanceof ServerLevel serverLevel) {
 			clearEmittedLight(serverLevel);
 			releasePropelledBlocks(serverLevel);
+			releaseAllOrbitTargets(serverLevel);
 		}
 		super.remove(reason);
 	}
 
-	@Override
-	public boolean hurtServer(ServerLevel serverLevel, DamageSource damageSource, float amount) {
-		return false;
-	}
-
-	@Override
-	protected void readAdditionalSaveData(ValueInput valueInput) {
-	}
-
-	@Override
-	protected void addAdditionalSaveData(ValueOutput valueOutput) {
-	}
-
-	/**
-	 * Une orbe de sort en vol n'est jamais écrite sur le disque : sinon, au rechargement du monde,
-	 * elle reviendrait figée en l'air (son état de vol n'est pas sauvegardé).
-	 */
-	@Override
-	public boolean shouldBeSaved() {
-		return !this.isSpellMode() && super.shouldBeSaved();
-	}
-
-	@Override
-	public boolean isPickable() {
-		return false;
-	}
-
-	@Override
-	public boolean isAttackable() {
-		return false;
-	}
-
-	@Override
-	public boolean isPushable() {
-		return false;
-	}
-
-	@Override
-	public boolean shouldRenderAtSqrDistance(double distanceSqr) {
-		return distanceSqr < 16384.0;
-	}
+	@Override public boolean hurtServer(ServerLevel serverLevel, DamageSource damageSource, float amount) { return false; }
+	@Override protected void readAdditionalSaveData(ValueInput valueInput) {}
+	@Override protected void addAdditionalSaveData(ValueOutput valueOutput) {}
+	@Override public boolean shouldBeSaved() { return !this.isSpellMode() && super.shouldBeSaved(); }
+	@Override public boolean isPickable() { return false; }
+	@Override public boolean isAttackable() { return false; }
+	@Override public boolean isPushable() { return false; }
+	@Override public boolean shouldRenderAtSqrDistance(double distanceSqr) { return distanceSqr < 16384.0; }
 }

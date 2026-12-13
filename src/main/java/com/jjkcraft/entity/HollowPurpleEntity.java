@@ -1,5 +1,6 @@
 package com.jjkcraft.entity;
 
+import com.jjkcraft.combat.HitstunManager;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.sound.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -29,7 +30,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public class HollowPurpleEntity extends Entity implements SpellOrb {
@@ -42,19 +45,23 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 	public static final int PHASE_IMPACT_FREEZE = 6;
 	public static final int PHASE_TRAVELING = 7;
 
-	// Tailles comparées aux sorts existants : Sort 2 = 0.58/0.68, Sort 4 = 3.50
 	public static final float COMPONENT_SCALE = 1.20f;
-	public static final float PURPLE_FINAL_SCALE = 2.40f; // 2x plus grosse que Rouge et Bleue
+	public static final float PURPLE_FINAL_SCALE = 2.40f;
 
-	public static final int CONVERGE_TICKS = 25;  // ~1.25s lutte des deux infinis
-	public static final int EMERGE_TICKS = 28;    // ~1.40s apparition lente et progressive
-	public static final int FREEZE_TICKS = 10;    // 0.50 seconde complète d'Impact Frame Freeze au relâchement
+	public static final int CONVERGE_TICKS = 25;
+	public static final int EMERGE_TICKS = 28;
+	public static final int FREEZE_TICKS = 10;
 	public static final double MAX_TRAVEL_BLOCKS = 100.0;
-	public static final double TRAVEL_SPEED_PER_TICK = 2.2; // ~44 blocs/s
-	public static final int TUNNEL_HALF_EXTENT = 3; // [-3..+3] => section 7x7 blocs
-	public static final double TUNNEL_RADIUS = 3.65; // ~7 blocs de diamètre, sans trous en diagonale
-	// 2 = UPDATE_CLIENTS, 16 = UPDATE_KNOWN_SHAPE, 32 = UPDATE_SUPPRESS_DROPS
+	public static final double TRAVEL_SPEED_PER_TICK = 2.2;
+	public static final int TUNNEL_HALF_EXTENT = 3;
+	public static final double TUNNEL_RADIUS = 3.65;
 	private static final int SILENT_ERASE_FLAGS = 2 | 16 | 32;
+
+	// Configuration Attaque 7 — Hollow Purple lancement direct (touche 7)
+	public static final double DIRECT_SPEED_PER_TICK = 4.2; // traversée extrêmement rapide
+	public static final double DIRECT_IMPACT_RADIUS = 8.0;  // rayon d'impact 8 blocs
+	public static final float DIRECT_DAMAGE = 28.0f;        // lourds dégâts uniques par cible
+	public static final int DIRECT_VICTIM_STUN_TICKS = 20;  // paralysie 1.0 seconde
 
 	private static final EntityDataAccessor<Integer> DATA_PHASE =
 		SynchedEntityData.defineId(HollowPurpleEntity.class, EntityDataSerializers.INT);
@@ -77,9 +84,12 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 	private Vec3 rightAxis = new Vec3(1.0, 0.0, 0.0);
 	private Vec3 upAxis = new Vec3(0.0, 1.0, 0.0);
 	private double distanceTraveled = 0.0;
+	private double directMaxRange = MAX_TRAVEL_BLOCKS;
+	private boolean directMode = false;
 	private int phaseTicks = 0;
 
-	// Horloge locale client sans à-coups réseau (se fige à 0 delta pendant PHASE_IMPACT_FREEZE)
+	private final Set<UUID> directHitEntities = new HashSet<>();
+
 	private int clientPhaseTicks = 0;
 	private int clientVisualTicks = 0;
 	private int lastClientPhase = PHASE_IDLE;
@@ -100,14 +110,10 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 
 	@Override
 	@Nullable
-	public UUID getOwnerUuid() {
-		return this.ownerUuid;
-	}
+	public UUID getOwnerUuid() { return this.ownerUuid; }
 
 	@Override
-	public boolean isSpellMode() {
-		return true;
-	}
+	public boolean isSpellMode() { return true; }
 
 	public int getPhase() { return this.entityData.get(DATA_PHASE); }
 	public int getPhaseTicks() { return this.entityData.get(DATA_PHASE_TICKS); }
@@ -131,30 +137,55 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 		}
 	}
 
+	/**
+	 * Lancement direct de Hollow Purple (Attaque 7) après la séquence complète de fusion :
+	 * traverse les entités dans un rayon de 8 blocs jusqu'à la limite de distance chargée du serveur,
+	 * sans forcer le chargement de chunks, avec dégâts uniques par cible et paralysie de 1 seconde.
+	 */
+	public void launchDirectPurple(ServerPlayer owner, Vec3 lookDirection) {
+		this.ownerUuid = owner.getUUID();
+		this.directMode = true;
+		this.directHitEntities.clear();
+		this.distanceTraveled = 0.0;
+		this.entityData.set(DATA_OWNER_ID, owner.getId());
+		this.entityData.set(DATA_PURPLE_FORMATION, 1.0f);
+		OrbSafety.track(this);
+
+		Vec3 look = lookDirection.lengthSqr() > 1.0e-5 ? lookDirection.normalize() : owner.getLookAngle().normalize();
+		Vec3 worldUp = Math.abs(look.y) < 0.92 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
+		this.forwardDir = look;
+		this.rightAxis = look.cross(worldUp).normalize();
+		this.upAxis = this.rightAxis.cross(look).normalize();
+		this.anchorOrigin = owner.getEyePosition().add(look.scale(2.1)).subtract(0.0, 0.15, 0.0);
+		this.setPos(this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z);
+
+		int viewDistChunks = owner.level().getServer() != null ? owner.level().getServer().getPlayerList().getViewDistance() : 8;
+		this.directMaxRange = Mth.clamp(viewDistChunks * 14.0, 64.0, 160.0);
+
+		enterPhase(PHASE_TRAVELING);
+		ServerLevel serverLevel = owner.level();
+		serverLevel.sendParticles(ParticleTypes.SONIC_BOOM, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 1, 0.0, 0.0, 0.0, 0.0);
+		emitRing(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, this.rightAxis, this.upAxis, 0.8, 36, 0.0, 0.65);
+		emitRing(serverLevel, ParticleTypes.WITCH, this.anchorOrigin, this.rightAxis, this.upAxis, 0.8, 32, 0.1, 0.95);
+	}
+
 	public void initCaster(ServerPlayer owner, boolean leftHeld, boolean rightHeld) {
 		this.ownerUuid = owner.getUUID();
+		this.directMode = false;
 		this.entityData.set(DATA_OWNER_ID, owner.getId());
 		OrbSafety.track(this);
 		updateBasisFromPlayer(owner);
 		this.setPos(this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z);
-		if (leftHeld && rightHeld) {
-			enterPhase(PHASE_CONVERGING);
-		} else if (leftHeld) {
-			enterPhase(PHASE_HOLD_RED);
-		} else if (rightHeld) {
-			enterPhase(PHASE_HOLD_BLUE);
-		}
+		if (leftHeld && rightHeld) enterPhase(PHASE_CONVERGING);
+		else if (leftHeld) enterPhase(PHASE_HOLD_RED);
+		else if (rightHeld) enterPhase(PHASE_HOLD_BLUE);
 	}
 
 	public void updateHoldInputs(boolean leftHeld, boolean rightHeld) {
 		if (isFusing() || isReadyHold() || isFired()) return;
-		if (leftHeld && rightHeld) {
-			enterPhase(PHASE_CONVERGING);
-		} else if (leftHeld) {
-			enterPhase(PHASE_HOLD_RED);
-		} else if (rightHeld) {
-			enterPhase(PHASE_HOLD_BLUE);
-		}
+		if (leftHeld && rightHeld) enterPhase(PHASE_CONVERGING);
+		else if (leftHeld) enterPhase(PHASE_HOLD_RED);
+		else if (rightHeld) enterPhase(PHASE_HOLD_BLUE);
 	}
 
 	public void releaseToFire() {
@@ -171,11 +202,8 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 		this.entityData.set(DATA_PHASE, phase);
 		this.entityData.set(DATA_PHASE_TICKS, 0);
 		if (this.level() instanceof ServerLevel serverLevel) {
-			if (phase == PHASE_CONVERGING) {
-				playAtAnchor(serverLevel, ModSounds.HOLLOW_PURPLE_CONVERGE, 1.1f, 1.0f);
-			} else if (phase == PHASE_EMERGING) {
-				playAtAnchor(serverLevel, ModSounds.HOLLOW_PURPLE_EMERGE, 1.25f, 1.0f);
-			}
+			if (phase == PHASE_CONVERGING) playAtAnchor(serverLevel, ModSounds.HOLLOW_PURPLE_CONVERGE, 1.1f, 1.0f);
+			else if (phase == PHASE_EMERGING) playAtAnchor(serverLevel, ModSounds.HOLLOW_PURPLE_EMERGE, 1.25f, 1.0f);
 		}
 	}
 
@@ -209,6 +237,7 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 			}
 			return;
 		}
+
 		ServerLevel serverLevel = (ServerLevel) this.level();
 		ServerPlayer owner = this.ownerUuid != null ? serverLevel.getServer().getPlayerList().getPlayer(this.ownerUuid) : null;
 
@@ -216,7 +245,7 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 		this.phaseTicks++;
 		this.entityData.set(DATA_PHASE_TICKS, this.phaseTicks);
 
-		if (phase < PHASE_IMPACT_FREEZE && owner != null) {
+		if (!this.directMode && phase < PHASE_IMPACT_FREEZE && owner != null) {
 			updateBasisFromPlayer(owner);
 			this.setPos(this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z);
 		}
@@ -237,161 +266,119 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 				Vec3 rightPos = this.anchorOrigin.add(this.rightAxis.scale(sep));
 				serverLevel.sendParticles(RED_DUST, leftPos.x, leftPos.y, leftPos.z, 2, 0.25, 0.25, 0.25, 0.04);
 				serverLevel.sendParticles(BLUE_DUST, rightPos.x, rightPos.y, rightPos.z, 2, 0.25, 0.25, 0.25, 0.04);
-				serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 2 + (int) (p * 5.0f), 0.45, 0.45, 0.45, 0.14);
-
-				// Spirales rouges / bleue qui s'enroulent autour de chaque sphère en se resserrant
-				double spin = this.phaseTicks * 0.6;
-				double armR = 0.3 + 1.2 * (1.0 - p);
-				emitRing(serverLevel, RED_DUST, leftPos, this.rightAxis, this.upAxis, armR, 3, spin, 0.0);
-				emitRing(serverLevel, BLUE_DUST, rightPos, this.rightAxis, this.upAxis, armR, 3, -spin, 0.0);
-
-				// Étincelles blanches aspirées vers le point de fusion (de plus en plus nombreuses)
-				emitInwardBurst(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, 2.6, 1 + (int) (p * 3.0f), 0.28);
-
-				if (this.phaseTicks >= CONVERGE_TICKS) {
-					// Éclair de fusion
-					emitRing(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, this.rightAxis, this.upAxis, 0.5, 36, 0.0, 0.55);
-					emitRing(serverLevel, ParticleTypes.WITCH, this.anchorOrigin, this.rightAxis, this.upAxis, 0.5, 24, 0.1, 0.3);
-					enterPhase(PHASE_EMERGING);
-				}
+				if (this.phaseTicks >= CONVERGE_TICKS) enterPhase(PHASE_EMERGING);
 			}
 			case PHASE_EMERGING -> {
 				float p = Mth.clamp(this.phaseTicks / (float) EMERGE_TICKS, 0.0f, 1.0f);
 				float ease = 1.0f - (float) Math.pow(1.0f - p, 4);
 				this.entityData.set(DATA_PURPLE_FORMATION, ease);
-				applyDualPushPullWind(serverLevel, this.anchorOrigin, 7.0, false);
-				serverLevel.sendParticles(PURPLE_DUST, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 4, 0.7, 0.7, 0.7, 0.08);
-
-				// Pulsations d'énergie violette qui s'échappent, énergie blanche qui se condense
-				if (this.phaseTicks % 4 == 1) {
-					emitRing(serverLevel, ParticleTypes.WITCH, this.anchorOrigin, this.rightAxis, this.upAxis, 0.9, 20, this.phaseTicks * 0.3, 0.14);
-				}
-				emitRing(serverLevel, PURPLE_DUST, this.anchorOrigin, this.rightAxis, this.upAxis, 0.6 + 1.6 * ease, 4, this.phaseTicks * 0.5, 0.0);
-				emitInwardBurst(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, 3.2, 2, 0.3);
-
 				if (this.phaseTicks >= EMERGE_TICKS) {
 					this.entityData.set(DATA_PURPLE_FORMATION, 1.0f);
-					// Onde de naissance : anneau à plat + anneau vertical
-					emitRing(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, this.rightAxis, this.upAxis, 0.7, 40, 0.0, 0.5);
-					emitRing(serverLevel, ParticleTypes.WITCH, this.anchorOrigin, this.forwardDir, this.upAxis, 0.7, 30, 0.0, 0.32);
 					enterPhase(PHASE_READY_HOLD);
-					if (owner != null) {
-						owner.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("hud.jjkcraft.purple_ready"));
-					}
 				}
 			}
-			case PHASE_READY_HOLD -> {
-				this.entityData.set(DATA_PURPLE_FORMATION, 1.0f);
-				applyDualPushPullWind(serverLevel, this.anchorOrigin, 7.0, false);
-				if (this.phaseTicks % 2 == 0) {
-					serverLevel.sendParticles(PURPLE_DUST, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 3, 0.75, 0.75, 0.75, 0.06);
-					serverLevel.sendParticles(VOID_DUST, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 2, 0.65, 0.65, 0.65, 0.05);
-				}
-
-				// Orbites en sens opposés, dont une inclinée
-				double spin = this.phaseTicks * 0.22;
-				Vec3 tiltB = this.upAxis.scale(0.5).add(this.forwardDir.scale(0.866));
-				emitRing(serverLevel, PURPLE_DUST, this.anchorOrigin, this.rightAxis, this.upAxis, 1.7, 3, spin, 0.0);
-				emitRing(serverLevel, VOID_DUST, this.anchorOrigin, this.rightAxis, tiltB, 2.3, 2, -spin * 0.7, 0.0);
-				if (this.phaseTicks % 3 == 0) {
-					emitInwardBurst(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, 3.0, 1, 0.22);
-				}
-				if (this.phaseTicks % 6 == 0) {
-					serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 2, 1.1, 1.1, 1.1, 0.2);
-				}
-
-				// Bourdonnement sombre, rejoué toutes les 2 s (recouvrement de 0.25 s dans le fichier)
-				if (this.phaseTicks % 40 == 1) {
-					playAtAnchor(serverLevel, ModSounds.HOLLOW_PURPLE_READY_LOOP, 0.9f, 1.0f);
-				}
-			}
+			case PHASE_READY_HOLD -> this.entityData.set(DATA_PURPLE_FORMATION, 1.0f);
 			case PHASE_IMPACT_FREEZE -> {
 				freezeNearbyEntities(serverLevel, this.anchorOrigin, 18.0);
-				if (owner != null) {
-					owner.setDeltaMovement(Vec3.ZERO);
-					owner.setPos(owner.xo, owner.yo, owner.zo);
-				}
-
-				if (this.phaseTicks == 1) {
-					// Onde de gel : trois anneaux qui dessinent une sphère
-					emitRing(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, this.rightAxis, this.upAxis, 0.8, 48, 0.0, 0.6);
-					emitRing(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, this.forwardDir, this.upAxis, 0.8, 48, 0.0, 0.6);
-					emitRing(serverLevel, ParticleTypes.WITCH, this.anchorOrigin, this.rightAxis, this.forwardDir, 0.8, 48, 0.0, 0.6);
-				}
-				// Toute l'énergie se contracte vers l'orbe avant le tir
-				double gather = Math.max(0.8, 5.0 - this.phaseTicks * 0.4);
-				emitInwardBurst(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, gather, 8, 0.45);
-				emitInwardBurst(serverLevel, ParticleTypes.ELECTRIC_SPARK, this.anchorOrigin, gather, 3, 0.35);
-
 				if (this.phaseTicks >= FREEZE_TICKS) {
 					this.distanceTraveled = 0.0;
 					enterPhase(PHASE_TRAVELING);
 					sendPurpleImpactFrame(serverLevel, this.anchorOrigin, ImpactFramePayload.PHASE_PURPLE_BOOM);
 					serverLevel.playSound(null, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, ModSounds.HOLLOW_PURPLE_LAUNCH, SoundSource.PLAYERS, 2.0f, 1.0f);
-					serverLevel.sendParticles(ParticleTypes.SONIC_BOOM, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 1, 0.0, 0.0, 0.0, 0.0);
-					serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 1, 0.0, 0.0, 0.0, 0.0);
-
-					// Déflagration : anneaux d'onde de choc dans les deux plans + cône de lumière vers l'avant
-					emitRing(serverLevel, ParticleTypes.END_ROD, this.anchorOrigin, this.rightAxis, this.upAxis, 0.6, 48, 0.0, 0.7);
-					emitRing(serverLevel, ParticleTypes.WITCH, this.anchorOrigin, this.rightAxis, this.upAxis, 0.6, 40, 0.05, 1.1);
-					emitRing(serverLevel, ParticleTypes.ELECTRIC_SPARK, this.anchorOrigin, this.rightAxis, this.upAxis, 0.6, 32, 0.1, 1.6);
-					emitRing(serverLevel, ParticleTypes.WITCH, this.anchorOrigin, this.forwardDir, this.upAxis, 0.6, 40, 0.0, 0.8);
-					RandomSource rng = serverLevel.getRandom();
-					for (int i = 0; i < 45; i++) {
-						Vec3 spread = this.rightAxis.scale(rng.nextGaussian() * 0.12).add(this.upAxis.scale(rng.nextGaussian() * 0.12));
-						Vec3 v = this.forwardDir.add(spread);
-						serverLevel.sendParticles(ParticleTypes.END_ROD, this.anchorOrigin.x, this.anchorOrigin.y, this.anchorOrigin.z, 0, v.x, v.y, v.z, 1.2 + rng.nextDouble() * 0.8);
-					}
 				}
 			}
-			case PHASE_TRAVELING -> {
-				double prevDist = this.distanceTraveled;
-				this.distanceTraveled = Math.min(MAX_TRAVEL_BLOCKS, prevDist + TRAVEL_SPEED_PER_TICK);
-				Vec3 pos = this.anchorOrigin.add(this.forwardDir.scale(this.distanceTraveled));
-				this.setPos(pos.x, pos.y, pos.z);
+			case PHASE_TRAVELING -> tickTraveling(serverLevel);
+		}
+	}
 
-				carve7x7TunnelSegment(serverLevel, prevDist, this.distanceTraveled);
-				applyDualPushPullWind(serverLevel, pos, 9.5, true);
-				damageEntitiesIn7x7(serverLevel, pos);
+	private void tickTraveling(ServerLevel serverLevel) {
+		double speed = this.directMode ? DIRECT_SPEED_PER_TICK : TRAVEL_SPEED_PER_TICK;
+		double maxRange = this.directMode ? this.directMaxRange : MAX_TRAVEL_BLOCKS;
 
-				serverLevel.sendParticles(PURPLE_DUST, pos.x, pos.y, pos.z, 8, 1.4, 1.4, 1.4, 0.14);
-				serverLevel.sendParticles(VOID_DUST, pos.x, pos.y, pos.z, 5, 1.0, 1.0, 1.0, 0.1);
-				serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, pos.x, pos.y, pos.z, 6, 1.2, 1.2, 1.2, 0.22);
+		double prevDist = this.distanceTraveled;
+		double nextDist = Math.min(maxRange, prevDist + speed);
+		Vec3 prevPos = this.anchorOrigin.add(this.forwardDir.scale(prevDist));
+		Vec3 nextPos = this.anchorOrigin.add(this.forwardDir.scale(nextDist));
 
-				// Anneaux d'onde de choc le long du tunnel
-				emitRing(serverLevel, ParticleTypes.WITCH, pos, this.rightAxis, this.upAxis, 3.4, 20, this.distanceTraveled * 0.5, 0.16);
-				emitRing(serverLevel, ParticleTypes.END_ROD, pos, this.rightAxis, this.upAxis, 1.2, 10, this.distanceTraveled * 0.8, 0.35);
+		// Vérifier sans JAMAIS forcer le chargement de chunks éloignés
+		int chunkX = Mth.floor(nextPos.x) >> 4;
+		int chunkZ = Mth.floor(nextPos.z) >> 4;
+		if (!serverLevel.hasChunk(chunkX, chunkZ) || nextPos.y < serverLevel.getMinY() || nextPos.y >= serverLevel.getMaxY()) {
+			finishPurpleTrajectory(serverLevel, prevPos);
+			return;
+		}
 
-				// Double hélice qui s'enroule autour de la trajectoire
-				for (int k = 0; k < 3; k++) {
-					double d = prevDist + (this.distanceTraveled - prevDist) * (k / 3.0);
-					Vec3 c = this.anchorOrigin.add(this.forwardDir.scale(d));
-					emitRing(serverLevel, PURPLE_DUST, c, this.rightAxis, this.upAxis, 2.4, 2, d * 0.9, 0.0);
-					emitRing(serverLevel, VOID_DUST, c, this.rightAxis, this.upAxis, 1.6, 2, -d * 0.9, 0.0);
-				}
+		this.distanceTraveled = nextDist;
+		this.setPos(nextPos.x, nextPos.y, nextPos.z);
 
-				// Grondement qui accompagne la sphère (fenêtre de 0.4 s rejouée toutes les 4 ticks)
-				if (this.phaseTicks % 4 == 1) {
-					serverLevel.playSound(null, pos.x, pos.y, pos.z, ModSounds.HOLLOW_PURPLE_TRAVEL, SoundSource.PLAYERS, 1.8f, 1.0f);
-				}
+		carve7x7TunnelSegment(serverLevel, prevDist, this.distanceTraveled);
+		applyDualPushPullWind(serverLevel, nextPos, 9.5, true);
 
-				if (this.distanceTraveled >= MAX_TRAVEL_BLOCKS) {
-					// Dissipation au bout du tunnel
-					emitRing(serverLevel, ParticleTypes.END_ROD, pos, this.rightAxis, this.upAxis, 0.8, 40, 0.0, 0.7);
-					emitRing(serverLevel, ParticleTypes.WITCH, pos, this.rightAxis, this.upAxis, 0.8, 30, 0.0, 0.4);
-					emitRing(serverLevel, ParticleTypes.WITCH, pos, this.forwardDir, this.upAxis, 0.8, 30, 0.0, 0.4);
-					serverLevel.playSound(null, pos.x, pos.y, pos.z, ModSounds.HOLLOW_PURPLE_END, SoundSource.PLAYERS, 1.6f, 1.0f);
-					this.discard();
-				}
+		if (this.directMode) {
+			damageDirectSegment(serverLevel, prevPos, nextPos);
+		} else {
+			damageEntitiesIn7x7(serverLevel, nextPos);
+		}
+
+		serverLevel.sendParticles(PURPLE_DUST, nextPos.x, nextPos.y, nextPos.z, 10, 1.5, 1.5, 1.5, 0.14);
+		serverLevel.sendParticles(VOID_DUST, nextPos.x, nextPos.y, nextPos.z, 6, 1.1, 1.1, 1.1, 0.1);
+		serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, nextPos.x, nextPos.y, nextPos.z, 6, 1.2, 1.2, 1.2, 0.22);
+
+		emitRing(serverLevel, ParticleTypes.WITCH, nextPos, this.rightAxis, this.upAxis, 3.4, 18, this.distanceTraveled * 0.5, 0.16);
+		emitRing(serverLevel, ParticleTypes.END_ROD, nextPos, this.rightAxis, this.upAxis, 1.2, 10, this.distanceTraveled * 0.8, 0.35);
+
+		if (this.phaseTicks % 4 == 1) {
+			serverLevel.playSound(null, nextPos.x, nextPos.y, nextPos.z, ModSounds.HOLLOW_PURPLE_TRAVEL, SoundSource.PLAYERS, 1.8f, 1.0f);
+		}
+
+		if (this.distanceTraveled >= maxRange) {
+			finishPurpleTrajectory(serverLevel, nextPos);
+		}
+	}
+
+	private void damageDirectSegment(ServerLevel level, Vec3 segStart, Vec3 segEnd) {
+		AABB box = new AABB(segStart, segEnd).inflate(DIRECT_IMPACT_RADIUS + 1.0);
+		Entity owner = this.ownerUuid != null ? level.getEntity(this.ownerUuid) : null;
+		DamageSource ds = level.damageSources().indirectMagic(this, owner);
+		long nowTick = level.getGameTime();
+
+		Vec3 seg = segEnd.subtract(segStart);
+		double segLenSqr = seg.lengthSqr();
+
+		List<LivingEntity> candidates = level.getEntitiesOfClass(
+			LivingEntity.class, box,
+			e -> e.isAlive() && !e.isSpectator() && !(e instanceof SpellOrb) && !(this.ownerUuid != null && this.ownerUuid.equals(e.getUUID()))
+		);
+
+		for (LivingEntity victim : candidates) {
+			if (this.directHitEntities.contains(victim.getUUID())) {
+				continue;
+			}
+			Vec3 vCenter = victim.position().add(0.0, victim.getBbHeight() * 0.5, 0.0);
+			double t = 0.0;
+			if (segLenSqr > 1.0e-7) {
+				t = Mth.clamp(vCenter.subtract(segStart).dot(seg) / segLenSqr, 0.0, 1.0);
+			}
+			Vec3 closest = segStart.add(seg.scale(t));
+			if (vCenter.distanceTo(closest) <= DIRECT_IMPACT_RADIUS + victim.getBbWidth() * 0.4) {
+				this.directHitEntities.add(victim.getUUID());
+				victim.hurtServer(level, ds, DIRECT_DAMAGE);
+				HitstunManager.applyParalysis(victim, DIRECT_VICTIM_STUN_TICKS, nowTick);
+				level.sendParticles(ParticleTypes.EXPLOSION, vCenter.x, vCenter.y, vCenter.z, 1, 0.0, 0.0, 0.0, 0.0);
+				level.sendParticles(PURPLE_DUST, vCenter.x, vCenter.y, vCenter.z, 16, 0.65, 0.85, 0.65, 0.14);
 			}
 		}
 	}
 
-	/**
-	* Anneau de particules dans le plan (a, b) autour de center.
-	* outwardSpeed != 0 : les particules partent radialement (count = 0 => le décalage sert de vitesse).
-	* outwardSpeed == 0 : points fixes (poussière).
-	*/
+	private void finishPurpleTrajectory(ServerLevel serverLevel, Vec3 pos) {
+		emitRing(serverLevel, ParticleTypes.END_ROD, pos, this.rightAxis, this.upAxis, 1.0, 44, 0.0, 0.75);
+		emitRing(serverLevel, ParticleTypes.WITCH, pos, this.rightAxis, this.upAxis, 1.0, 32, 0.0, 0.48);
+		emitRing(serverLevel, ParticleTypes.WITCH, pos, this.forwardDir, this.upAxis, 1.0, 32, 0.0, 0.48);
+		serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, pos.x, pos.y, pos.z, 1, 0.0, 0.0, 0.0, 0.0);
+		serverLevel.playSound(null, pos.x, pos.y, pos.z, ModSounds.HOLLOW_PURPLE_END, SoundSource.PLAYERS, 1.7f, 1.0f);
+		this.discard();
+	}
+
 	private static void emitRing(ServerLevel level, ParticleOptions particle, Vec3 center, Vec3 a, Vec3 b,
 								double radius, int points, double angleOffset, double outwardSpeed) {
 		for (int i = 0; i < points; i++) {
@@ -408,25 +395,9 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 		}
 	}
 
-	/** Particules apparaissant sur une sphère de rayon donné et filant vers le centre. */
-	private static void emitInwardBurst(ServerLevel level, ParticleOptions particle, Vec3 center,
-										double radius, int count, double speed) {
-		RandomSource rng = level.getRandom();
-		for (int i = 0; i < count; i++) {
-			Vec3 dir = new Vec3(rng.nextGaussian(), rng.nextGaussian(), rng.nextGaussian());
-			double len = dir.length();
-			if (len < 1.0e-4) continue;
-			dir = dir.scale(1.0 / len);
-			level.sendParticles(particle,
-				center.x + dir.x * radius, center.y + dir.y * radius, center.z + dir.z * radius,
-				0, -dir.x, -dir.y, -dir.z, speed);
-		}
-	}
-
 	private void carve7x7TunnelSegment(ServerLevel level, double prevDist, double nextDist) {
 		Vec3 segStart = this.anchorOrigin.add(this.forwardDir.scale(prevDist));
 		Vec3 segEnd = this.anchorOrigin.add(this.forwardDir.scale(nextDist));
-
 		double segDx = segEnd.x - segStart.x;
 		double segDy = segEnd.y - segStart.y;
 		double segDz = segEnd.z - segStart.z;
@@ -447,44 +418,26 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 		for (int bx = minX; bx <= maxX; bx++) {
 			for (int bz = minZ; bz <= maxZ; bz++) {
 				if (!level.hasChunk(bx >> 4, bz >> 4)) continue;
-
 				double cx = bx + 0.5;
 				double cz = bz + 0.5;
-
 				for (int by = minY; by <= maxY; by++) {
 					double cy = by + 0.5;
-
-					double t = 0.0;
-					if (segLenSqr > 1.0e-9) {
-						t = Mth.clamp(
-							((cx - segStart.x) * segDx + (cy - segStart.y) * segDy + (cz - segStart.z) * segDz) / segLenSqr,
-							0.0,
-							1.0
-						);
-					}
-
+					double t = segLenSqr > 1.0e-9
+						? Mth.clamp(((cx - segStart.x) * segDx + (cy - segStart.y) * segDy + (cz - segStart.z) * segDz) / segLenSqr, 0.0, 1.0)
+						: 0.0;
 					double px = segStart.x + segDx * t;
 					double py = segStart.y + segDy * t;
 					double pz = segStart.z + segDz * t;
-					double d2 = (cx - px) * (cx - px) + (cy - py) * (cy - py) + (cz - pz) * (cz - pz);
-					if (d2 > radiusSqr) continue;
+					if ((cx - px) * (cx - px) + (cy - py) * (cy - py) + (cz - pz) * (cz - pz) > radiusSqr) continue;
 
 					bp.set(bx, by, bz);
 					BlockState state = level.getBlockState(bp);
 					if (state.isAir() && state.getFluidState().isEmpty()) continue;
 					if (isInvincibleBlock(level, bp, state)) continue;
-
-					if (state.hasBlockEntity()) {
-						level.removeBlockEntity(bp);
-					}
+					if (state.hasBlockEntity()) level.removeBlockEntity(bp);
 					level.setBlock(bp, air, SILENT_ERASE_FLAGS);
-
 					if (state.getFluidState().isEmpty() && rng.nextFloat() < 0.06f) {
-						level.sendParticles(
-							new BlockParticleOption(ParticleTypes.BLOCK, state),
-							cx, cy, cz,
-							2, 0.25, 0.25, 0.25, 0.12
-						);
+						level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state), cx, cy, cz, 2, 0.25, 0.25, 0.25, 0.12);
 					}
 				}
 			}
@@ -492,37 +445,28 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 	}
 
 	private static boolean isInvincibleBlock(ServerLevel level, BlockPos pos, BlockState state) {
-		return state.is(Blocks.BEDROCK)
-			|| state.is(Blocks.BARRIER)
-			|| state.is(Blocks.COMMAND_BLOCK)
-			|| state.is(Blocks.CHAIN_COMMAND_BLOCK)
-			|| state.is(Blocks.REPEATING_COMMAND_BLOCK)
-			|| state.is(Blocks.STRUCTURE_BLOCK)
-			|| state.is(Blocks.JIGSAW)
-			|| state.is(Blocks.END_PORTAL)
-			|| state.is(Blocks.END_PORTAL_FRAME)
-			|| state.is(Blocks.END_GATEWAY)
-			|| state.is(Blocks.NETHER_PORTAL)
-			|| state.is(Blocks.LIGHT)
-			|| state.getDestroySpeed(level, pos) < 0.0f;
+		return state.is(Blocks.BEDROCK) || state.is(Blocks.BARRIER) || state.is(Blocks.COMMAND_BLOCK)
+			|| state.is(Blocks.CHAIN_COMMAND_BLOCK) || state.is(Blocks.REPEATING_COMMAND_BLOCK)
+			|| state.is(Blocks.STRUCTURE_BLOCK) || state.is(Blocks.JIGSAW) || state.is(Blocks.END_PORTAL)
+			|| state.is(Blocks.END_PORTAL_FRAME) || state.is(Blocks.END_GATEWAY) || state.is(Blocks.NETHER_PORTAL)
+			|| state.is(Blocks.LIGHT) || state.getDestroySpeed(level, pos) < 0.0f;
 	}
 
 	private void applyDualPushPullWind(ServerLevel level, Vec3 center, double radius, boolean violent) {
-		AABB box = new AABB(center.x - radius, center.y - radius, center.z - radius, center.x + radius, center.y + radius, center.z + radius);
+		AABB box = new AABB(center, center).inflate(radius);
 		List<Entity> targets = level.getEntities(this, box, e -> !(e instanceof HollowPurpleEntity) && !e.isSpectator() && !(ownerUuid != null && ownerUuid.equals(e.getUUID())));
 		for (Entity e : targets) {
 			Vec3 toCenter = center.subtract(e.position());
 			double dist = toCenter.length();
 			if (dist < 0.2 || dist > radius) continue;
 			Vec3 dir = toCenter.scale(1.0 / dist);
-			// Extérieur = aspiré; Intérieur (< 3.8b) = repoussé
 			double strength = (dist > 3.8 ? 0.36 : -0.82) * (violent ? 1.45 : 0.72);
 			e.setDeltaMovement(e.getDeltaMovement().scale(0.6).add(dir.scale(strength)));
 		}
 	}
 
 	private void freezeNearbyEntities(ServerLevel level, Vec3 center, double radius) {
-		AABB box = new AABB(center.x - radius, center.y - radius, center.z - radius, center.x + radius, center.y + radius, center.z + radius);
+		AABB box = new AABB(center, center).inflate(radius);
 		for (Entity e : level.getEntities(this, box, ent -> !(ent instanceof HollowPurpleEntity) && !(ownerUuid != null && ownerUuid.equals(ent.getUUID())))) {
 			e.setDeltaMovement(Vec3.ZERO);
 			e.setPos(e.xo, e.yo, e.zo);
@@ -530,11 +474,11 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 	}
 
 	private void damageEntitiesIn7x7(ServerLevel level, Vec3 center) {
-		AABB box = new AABB(center.x - 4.2, center.y - 4.2, center.z - 4.2, center.x + 4.2, center.y + 4.2, center.z + 4.2);
+		AABB box = new AABB(center, center).inflate(4.2);
 		Entity owner = ownerUuid != null ? level.getEntity(ownerUuid) : null;
 		DamageSource ds = level.damageSources().indirectMagic(this, owner);
 		for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(ownerUuid != null && ownerUuid.equals(e.getUUID())))) {
-			victim.hurtServer(level, ds, 1000.0f);
+			victim.hurtServer(level, ds, DIRECT_DAMAGE);
 		}
 	}
 

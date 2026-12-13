@@ -51,6 +51,12 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 		state.giantMode = entity.isGiantMode();
 		state.giantPhase = entity.getGiantPhase();
 
+		state.singularityPulse = entity.isSingularityPulse();
+		state.singularityImploding = entity.isSingularityImploding();
+		state.singularityImplodeProgress = state.singularityImploding
+			? Mth.clamp((entity.getSingularityImplodeTicks() + partialTick) / (float) Math.max(1, BlueOrbEntity.SINGULARITY_IMPLODE_TICKS), 0.0f, 1.0f)
+			: 0.0f;
+
 		if (state.giantMode) {
 			int denom = switch (state.giantPhase) {
 				case BlueOrbEntity.GIANT_PHASE_OPENING -> BlueOrbEntity.GIANT_OPEN_TICKS;
@@ -59,6 +65,9 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 			};
 			state.giantPhaseProgress = Mth.clamp((entity.getGiantPhaseTicks() + partialTick) / (float) Math.max(1, denom), 0.0f, 1.0f);
 			state.lifeProgress = Mth.clamp((entity.getSpellAgeTicks() + partialTick) / (float) BlueOrbEntity.GIANT_MAX_HOLD_TICKS, 0.0f, 1.0f);
+		} else if (state.singularityPulse) {
+			state.lifeProgress = Mth.clamp((entity.getSpellAgeTicks() + partialTick) / (float) Math.max(1, BlueOrbEntity.SINGULARITY_DURATION_TICKS), 0.0f, 1.0f);
+			state.giantPhaseProgress = 0.0f;
 		} else {
 			int maxTicks = state.teleportMarker ? BlueOrbEntity.TELEPORT_DELAY_TICKS : BlueOrbEntity.MAX_SPELL_LIFETIME_TICKS;
 			state.lifeProgress = state.spellMode
@@ -85,10 +94,23 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 		float scaleX = 1.0f;
 		float scaleY = 1.0f;
 		float scaleZ = 1.0f;
-		// Pour le Sort 4, la texture de l'orbe atteint exactement 3.5 x 3.5 blocs (2 * 1.75)
 		float coreHalfSize = ORB_HALF_SIZE;
 
-		if (state.giantMode) {
+		if (state.singularityPulse) {
+			coreHalfSize = 1.15f;
+			if (state.singularityImploding) {
+				float inv = Math.max(0.02f, 1.0f - state.singularityImplodeProgress);
+				scaleX = inv * inv;
+				scaleY = inv * (1.0f + 0.55f * Mth.sin(state.singularityImplodeProgress * PI));
+				scaleZ = inv * inv;
+			} else {
+				float pop = Mth.clamp(state.lifeProgress / 0.14f, 0.35f, 1.0f);
+				float pulseGrow = pop * (0.94f + 0.10f * Mth.sin(state.orbAgeTicks * 0.55f));
+				scaleX = pulseGrow;
+				scaleY = pulseGrow;
+				scaleZ = pulseGrow;
+			}
+		} else if (state.giantMode) {
 			coreHalfSize = 1.75f; // 3.5 x 3.5 blocs à échelle 1.0
 			float openCurve = 1.0f;
 			if (state.giantPhase == BlueOrbEntity.GIANT_PHASE_OPENING) {
@@ -126,18 +148,18 @@ public class BlueOrbEntityRenderer extends EntityRenderer<BlueOrbEntity, BlueOrb
 			scaleZ = s;
 		}
 
-		float bobOffset = state.giantMode
+		float bobOffset = (state.giantMode || state.singularityPulse)
 			? 0.0f
 			: (state.teleportMarker
 				? Mth.sin(state.orbAgeTicks * 0.42f) * 0.03f
 				: (state.spellMode ? Mth.sin(state.orbAgeTicks * 0.18f) * 0.04f : Mth.sin(state.orbAgeTicks * 0.08f) * 0.12f));
-		float centerY = (state.giantMode ? 0.0f : (state.teleportMarker ? 0.25f : (state.spellMode ? 0.45f : 0.5f))) + bobOffset;
+		float centerY = ((state.giantMode || state.singularityPulse) ? 0.0f : (state.teleportMarker ? 0.25f : (state.spellMode ? 0.45f : 0.5f))) + bobOffset;
 		float pulse = 0.96f + 0.08f * Mth.sin(state.orbAgeTicks * (state.spellMode ? 0.28f : 0.18f));
 
 		float finalCoreHalf = coreHalfSize;
-		float elecHalf = state.giantMode ? 2.25f : ELECTRIC_HALF_SIZE;
-		float glowOuter = state.giantMode ? 2.95f : 0.96f;
-		float glowInner = state.giantMode ? 2.05f : 0.46f;
+		float elecHalf = state.giantMode ? 2.25f : (state.singularityPulse ? 1.85f : ELECTRIC_HALF_SIZE);
+		float glowOuter = state.giantMode ? 2.95f : (state.singularityPulse ? 2.45f : 0.96f);
+		float glowInner = state.giantMode ? 2.05f : (state.singularityPulse ? 1.55f : 0.46f);
 
 		Matrix4f camMat = new Matrix4f().rotate(cameraState.orientation);
 		float camRx = camMat.m00(), camRy = camMat.m01(), camRz = camMat.m02();

@@ -68,6 +68,9 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 		state.giantPhaseProgress = state.giantRed
 			? Mth.clamp((entity.getGiantPhaseTicks() + partialTick) / (float) Math.max(1, giantDur), 0.0f, 1.0f)
 			: 0.0f;
+		state.detonationMode = entity.isDetonationMode();
+		state.crimsonOrbit = entity.isCrimsonOrbit();
+		state.crimsonOrbitTicks = state.crimsonOrbit ? (entity.getCrimsonOrbitTicks() + partialTick) : 0.0f;
 	}
 
 	@Override
@@ -88,6 +91,11 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 		float camRx = camMat.m00(), camRy = camMat.m01(), camRz = camMat.m02();
 		float camUx = camMat.m10(), camUy = camMat.m11(), camUz = camMat.m12();
 		float camFx = camMat.m20(), camFy = camMat.m21(), camFz = camMat.m22();
+
+		if (state.spellMode && state.crimsonOrbit) {
+			submitCrimsonOrbitVfx(state, poseStack, collector, camMat, ageSeconds, baseFrameIndex, v0, v1, camRx, camRy, camRz, camUx, camUy, camUz, camFx, camFy, camFz);
+			return;
+		}
 
 		if (state.spellMode && state.giantRed) {
 			submitGiantRedGale(state, poseStack, collector, camMat, ageSeconds, baseFrameIndex, v0, v1, camRx, camRy, camRz, camUx, camUy, camUz, camFx, camFy, camFz);
@@ -121,11 +129,11 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 			return;
 		}
 
-		float scale = state.spellMode ? 0.58f : 1.0f;
+		float scale = state.spellMode ? (state.detonationMode ? 0.88f : 0.58f) : 1.0f;
 		float bobOffset = state.spellMode ? 0.0f : Mth.sin(state.orbAgeTicks * 0.08f) * 0.12f;
-		float centerY = (state.spellMode ? 0.35f : 0.5f) + bobOffset;
+		float centerY = (state.spellMode ? (state.detonationMode ? 0.25f : 0.35f) : 0.5f) + bobOffset;
 		float pulse = 0.96f + 0.08f * Mth.sin(state.orbAgeTicks * (state.spellMode ? 0.45f : 0.18f));
-		float spinZ = state.spellMode ? ageSeconds * 11.0f : 0.0f;
+		float spinZ = state.spellMode ? ageSeconds * (state.detonationMode ? 15.0f : 11.0f) : 0.0f;
 
 		poseStack.pushPose();
 		poseStack.translate(0.0f, centerY, 0.0f);
@@ -413,6 +421,109 @@ public class RedOrbEntityRenderer extends EntityRenderer<RedOrbEntity, RedOrbRen
 				pose, consumer, windSpeed, baseFrameIndex,
 				camRx, camRy, camRz, camUx, camUy, camUz, camFx, camFy, camFz,
 				4.8f * scaleFactor, galeStrength
+			)
+		);
+		poseStack.popPose();
+	}
+
+	private void submitCrimsonOrbitVfx(
+		RedOrbRenderState state,
+		PoseStack poseStack,
+		SubmitNodeCollector collector,
+		Matrix4f camMat,
+		float ageSeconds,
+		int baseFrameIndex,
+		float v0,
+		float v1,
+		float camRx, float camRy, float camRz,
+		float camUx, float camUy, float camUz,
+		float camFx, float camFy, float camFz
+	) {
+		float totalDur = (float) RedOrbEntity.CRIMSON_ORBIT_DURATION_TICKS;
+		float riseFrac = Mth.clamp(state.crimsonOrbitTicks / (float) RedOrbEntity.CRIMSON_ORBIT_RISE_TICKS, 0.25f, 1.0f);
+		float closeFrac = state.crimsonOrbitTicks > totalDur - 8.0f
+			? Mth.clamp((totalDur - state.crimsonOrbitTicks) / 8.0f, 0.0f, 1.0f)
+			: 1.0f;
+		final float scaleFactor = riseFrac * closeFrac;
+		float pulse = 0.94f + 0.09f * Mth.sin(state.orbAgeTicks * 0.48f);
+
+		float coreHalf = 1.45f * scaleFactor;
+		float elecHalf = 2.45f * scaleFactor;
+		float glowHalf = 3.65f * scaleFactor;
+		int alpha = Math.max(12, Math.min(255, Math.round(240.0f * closeFrac)));
+
+		poseStack.pushPose();
+		poseStack.mulPose(camMat);
+		poseStack.pushPose();
+		poseStack.translate(0.0f, 0.0f, -0.05f);
+		collector.order(0).submitCustomGeometry(
+			poseStack,
+			RenderTypes.entityTranslucentEmissive(GLOW_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, glowHalf * pulse, 0.0f, 0.0f, 1.0f, 255, 195, 205, alpha)
+		);
+		poseStack.popPose();
+
+		collector.order(1).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(ORB_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, coreHalf * pulse, 0.0f, v0, v1, 255, 255, 255, 255)
+		);
+		collector.order(2).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(ELECTRIC_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, elecHalf * pulse, 0.004f, v0, v1, 255, 220, 225, alpha)
+		);
+		poseStack.popPose();
+
+		int altFrame = (baseFrameIndex + 2) % FRAME_COUNT;
+		float altV0 = altFrame / (float) FRAME_COUNT;
+		float altV1 = (altFrame + 1) / (float) FRAME_COUNT;
+
+		// Double anneau orbital inclinable (marqueur visuel de l'orbite cramoisie)
+		poseStack.pushPose();
+		poseStack.mulPose(
+			new Matrix4f()
+				.rotateY(ageSeconds * 4.6f)
+				.rotateX((float) Math.toRadians(68.0))
+				.rotateZ((float) Math.toRadians(22.0))
+		);
+		collector.order(3).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(ELECTRIC_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, elecHalf * 1.65f, 0.0f, altV0, altV1, 255, 210, 215, alpha)
+		);
+		poseStack.popPose();
+
+		poseStack.pushPose();
+		poseStack.mulPose(
+			new Matrix4f()
+				.rotateY(-ageSeconds * 3.4f)
+				.rotateX((float) Math.toRadians(86.0))
+		);
+		collector.order(4).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(ELECTRIC_TEXTURE),
+			(pose, consumer) -> renderDoubleSidedQuad(pose, consumer, elecHalf * 2.45f, 0.0f, v0, v1, 255, 185, 195, Math.round(alpha * 0.8f))
+		);
+		poseStack.popPose();
+
+		// Rubans cramoisis & poussière rayonnante dans le champ d'orbite
+		poseStack.pushPose();
+		collector.order(5).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(WIND_TEXTURE),
+			(pose, consumer) -> emitOutwardWindRibbons(
+				pose, consumer, ageSeconds * 1.9f, baseFrameIndex, camFx, camFy, camFz,
+				2.85f * scaleFactor, closeFrac
+			)
+		);
+		collector.order(6).submitCustomGeometry(
+			poseStack,
+			RenderTypes.eyes(DUST_TEXTURE),
+			(pose, consumer) -> emitOutwardDustParticles(
+				pose, consumer, ageSeconds * 1.8f, baseFrameIndex,
+				camRx, camRy, camRz, camUx, camUy, camUz, camFx, camFy, camFz,
+				3.45f * scaleFactor, closeFrac
 			)
 		);
 		poseStack.popPose();

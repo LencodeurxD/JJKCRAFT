@@ -7,58 +7,66 @@ import java.util.ArrayList;
 import java.util.List;
 
 public enum CombatSpell {
-	// INFINITY — 5 sorts Blox Fruits (Z, X, C, V, F)
-	INFINITE_PULSE(
-		0, "spell.jjkcraft.infinity_z", "Z", 1, true, 16, 28, 0xFF38BDF8, JjkCharacter.GOJO
+	// INFINITY (Gojo) — 8 techniques sur les touches numériques [1] à [8]
+	RED_REPULSE(
+		0, "spell.jjkcraft.gojo_1", "1", false, 35, 35, 0xFFEF4444, JjkCharacter.GOJO
 	),
-	INFINITE_PROJECTILE(
-		1, "spell.jjkcraft.infinity_x", "X", 100, false, 18, 25, 0xFFEF4444, JjkCharacter.GOJO
+	BLUE_GRASP(
+		1, "spell.jjkcraft.gojo_2", "2", false, 50, 50, 0xFF38BDF8, JjkCharacter.GOJO
 	),
-	LIMITLESS_MAXIMUM(
-		2, "spell.jjkcraft.infinity_c", "C", 250, false, 140, 120, 0xFFEC4899, JjkCharacter.GOJO
+	INFINITY_FLASH(
+		2, "spell.jjkcraft.gojo_3", "3", false, 25, 25, 0xFFE0F2FE, JjkCharacter.GOJO
+	),
+	RED_DETONATION(
+		3, "spell.jjkcraft.gojo_4", "4", false, 40, 40, 0xFFFB7185, JjkCharacter.GOJO
+	),
+	BLUE_SINGULARITY(
+		4, "spell.jjkcraft.gojo_5", "5", false, 70, 70, 0xFF0EA5E9, JjkCharacter.GOJO
+	),
+	CRIMSON_ORBIT(
+		5, "spell.jjkcraft.gojo_6", "6", false, 110, 110, 0xFFDC2626, JjkCharacter.GOJO
+	),
+	HOLLOW_PURPLE(
+		6, "spell.jjkcraft.gojo_7", "7", false, 140, 140, 0xFFA855F7, JjkCharacter.GOJO
 	),
 	DOMAIN_EXPANSION(
-		3, "spell.jjkcraft.infinity_v", "V", 500, false, 900, 900, 0xFF38BDF8, JjkCharacter.GOJO
-	),
-	LIMITLESS_MOBILITY(
-		4, "spell.jjkcraft.infinity_f", "F", 150, false, 35, 30, 0xFF60A5FA, JjkCharacter.GOJO
+		7, "spell.jjkcraft.gojo_8", "8", false, 260, 260, 0xFF8B5CF6, JjkCharacter.GOJO
 	),
 
-	// SLASH — 4 sorts Blox Fruits (Z, X, C, V)
+	// SLASH (Sukuna) — 4 sorts (Z, X, C, V)
 	SUKUNA_DISMANTLE(
-		0, "spell.jjkcraft.slash_z", "Z", 1, false, 8, 10, 0xFFF1F5F9, JjkCharacter.SUKUNA
+		0, "spell.jjkcraft.slash_z", "Z", false, 8, 10, 0xFFF1F5F9, JjkCharacter.SUKUNA
 	),
 	SUKUNA_CLEAVE(
-		1, "spell.jjkcraft.slash_x", "X", 100, false, 50, 50, 0xFFEF4444, JjkCharacter.SUKUNA
+		1, "spell.jjkcraft.slash_x", "X", false, 50, 50, 0xFFEF4444, JjkCharacter.SUKUNA
 	),
 	SUKUNA_WORLD_SLASH(
-		2, "spell.jjkcraft.slash_c", "C", 300, false, 220, 220, 0xFFDC2626, JjkCharacter.SUKUNA
+		2, "spell.jjkcraft.slash_c", "C", false, 220, 220, 0xFFDC2626, JjkCharacter.SUKUNA
 	),
 	SUKUNA_DOMAIN(
-		3, "spell.jjkcraft.slash_v", "V", 500, false, 900, 900, 0xFFDC2626, JjkCharacter.SUKUNA
+		3, "spell.jjkcraft.slash_v", "V", false, 900, 900, 0xFFDC2626, JjkCharacter.SUKUNA
 	),
 
-	// EAGLE — 5 sorts Blox Fruits (Z, X, C, V, F)
+	// EAGLE — 5 sorts (Z, X, C, V, F)
 	EAGLE_Z(
-		0, "spell.jjkcraft.eagle_z", "Z", 1, false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
+		0, "spell.jjkcraft.eagle_z", "Z", false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
 	),
 	EAGLE_X(
-		1, "spell.jjkcraft.eagle_x", "X", 50, false, 140, 140, 0xFFDC2626, JjkCharacter.EAGLE
+		1, "spell.jjkcraft.eagle_x", "X", false, 140, 140, 0xFFDC2626, JjkCharacter.EAGLE
 	),
 	EAGLE_C(
-		2, "spell.jjkcraft.eagle_c", "C", 150, false, 180, 180, 0xFFDC2626, JjkCharacter.EAGLE
+		2, "spell.jjkcraft.eagle_c", "C", false, 180, 180, 0xFFDC2626, JjkCharacter.EAGLE
 	),
 	EAGLE_V(
-		3, "spell.jjkcraft.eagle_v", "V", 300, false, 220, 220, 0xFFDC2626, JjkCharacter.EAGLE
+		3, "spell.jjkcraft.eagle_v", "V", false, 220, 220, 0xFFDC2626, JjkCharacter.EAGLE
 	),
 	EAGLE_FLIGHT(
-		4, "spell.jjkcraft.eagle_f", "F", 150, false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
+		4, "spell.jjkcraft.eagle_f", "F", false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
 	);
 
 	private final int slotIndex;
 	private final String translationKey;
 	private final String defaultKeyLabel;
-	private final int masteryRequirement;
 	private final boolean channeled;
 	private final int redCooldownTicks;
 	private final int blueCooldownTicks;
@@ -69,7 +77,6 @@ public enum CombatSpell {
 		int slotIndex,
 		String translationKey,
 		String defaultKeyLabel,
-		int masteryRequirement,
 		boolean channeled,
 		int redCooldownTicks,
 		int blueCooldownTicks,
@@ -79,7 +86,6 @@ public enum CombatSpell {
 		this.slotIndex = slotIndex;
 		this.translationKey = translationKey;
 		this.defaultKeyLabel = defaultKeyLabel;
-		this.masteryRequirement = masteryRequirement;
 		this.channeled = channeled;
 		this.redCooldownTicks = redCooldownTicks;
 		this.blueCooldownTicks = blueCooldownTicks;
@@ -99,16 +105,12 @@ public enum CombatSpell {
 		return defaultKeyLabel;
 	}
 
-	public int masteryRequirement() {
-		return masteryRequirement;
-	}
-
 	public boolean isChanneled() {
 		return channeled;
 	}
 
 	public boolean isRightClickChanneled() {
-		return channeled || this == LIMITLESS_MAXIMUM;
+		return false;
 	}
 
 	public boolean isDualInputSpell() {
@@ -116,11 +118,7 @@ public enum CombatSpell {
 	}
 
 	public boolean hasHoldVariant() {
-		return this == INFINITE_PULSE
-			|| this == INFINITE_PROJECTILE
-			|| this == LIMITLESS_MAXIMUM
-			|| this == LIMITLESS_MOBILITY
-			|| this == SUKUNA_DISMANTLE;
+		return this == SUKUNA_DISMANTLE;
 	}
 
 	public int cooldownTicks(boolean shortTapRed) {

@@ -1,5 +1,6 @@
 package com.jjkcraft.client.render;
 
+import com.jjkcraft.spell.GojoSkillManager;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
@@ -12,11 +13,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 1. IDLE (4,0 s / 80 ticks, bouclable) : mains dans les poches, épaules relâchées, transfert d'appui discret.
  * 2. WALK (cycle 2 pas ~0,9 s, bouclable) : marche nonchalante, mains dans les poches, zéro glissement.
  * 3. RUN (cycle ~0,45 s, bouclable) : mains hors des poches, balancement maîtrisé, torse légèrement incliné.
- * 4. M1 (combo 3 coups : Bim droit -> Bam gauche -> Boum uppercut lourd avec cooldown 0,5 s).
- *
- * Toutes les transitions (IDLE <-> WALK <-> RUN, retour aux poches après la course,
- * enchaînement Bim -> Bam -> Boum et sortie de M1/accroupissement) sont lissées temporellement
- * par joueur avec mémoire de pose pour qu'aucun membre ne se téléporte jamais.
+ * 4. M1 (combo 3 coups : Bim droit -> Bam gauche -> Boum uppercut lourd).
+ * 5. SKILLS 1..8 : poses multi-phases dynamiques pour les 8 techniques de Gojo.
  */
 public final class GojoAnimationHelper {
 	private static final float IDLE_PERIOD_TICKS = 80.0f;
@@ -136,9 +134,19 @@ public final class GojoAnimationHelper {
 	) {
 		float age = duck.jjkcraft$getGojoAgeTicks();
 		int entityId = duck.jjkcraft$getGojoEntityId();
+		int skillId = duck.jjkcraft$getGojoSkillId();
+		int skillPhase = duck.jjkcraft$getGojoSkillPhase();
+		float skillAge = duck.jjkcraft$getGojoSkillAge();
+		int skillTotal = duck.jjkcraft$getGojoSkillTotal();
+		boolean hasSkill = skillId > 0 && !(skillId == GojoSkillManager.SKILL_UNLIMITED_VOID && skillPhase >= 3);
+
 		float walkPos = state.walkAnimationPos;
-		float walkSpeed = Mth.clamp(state.walkAnimationSpeed, 0.0f, 1.0f);
-		float moveSpeed = duck.jjkcraft$getGojoMoveSpeed();
+		float walkSpeed = (hasSkill && skillId == GojoSkillManager.SKILL_INFINITY_FLASH)
+			? 0.0f
+			: Mth.clamp(state.walkAnimationSpeed, 0.0f, 1.0f);
+		float moveSpeed = (hasSkill && skillId == GojoSkillManager.SKILL_INFINITY_FLASH)
+			? 0.0f
+			: duck.jjkcraft$getGojoMoveSpeed();
 
 		AnimState anim = STATES.computeIfAbsent(entityId, id -> new AnimState());
 
@@ -155,10 +163,9 @@ public final class GojoAnimationHelper {
 			anim.crossfadeT = 1.0f;
 			anim.lastAgeTicks = age;
 		} else if (age - anim.lastAgeTicks > 1.5f) {
-			// Reprise après crouch / nage / sort : capture la pose sortante et fond fluidement vers Gojo
 			anim.blendFromPose.captureParts(head, body, rightArm, leftArm, rightLeg, leftLeg);
 			anim.crossfadeT = 0.0f;
-			anim.crossfadeDur = 0.24f;
+			anim.crossfadeDur = 0.22f;
 			dtSec = 0.016f;
 			advanceTime = true;
 		} else if (age > anim.lastAgeTicks + 0.0001f) {
@@ -171,7 +178,6 @@ public final class GojoAnimationHelper {
 			float moveRate = targetMove >= anim.moveBlend ? 11.0f : 5.2f;
 			anim.moveBlend = damp(anim.moveBlend, targetMove, moveRate, dtSec);
 
-			// Descente plus douce en sortie de course (4.2/s -> ~0,35-0,45 s) pour ramener les mains dans les poches sans téléportation
 			float sprintRate = targetSprint >= anim.sprintBlend ? 8.5f : 4.2f;
 			anim.sprintBlend = damp(anim.sprintBlend, targetSprint, sprintRate, dtSec);
 
@@ -184,10 +190,12 @@ public final class GojoAnimationHelper {
 		float runBlend = moveBlend * sprintWeight;
 		float walkBlend = moveBlend * (1.0f - sprintWeight);
 		float idleBlend = 1.0f - moveBlend;
-		float legAmp = Mth.clamp(anim.legAmp, 0.0f, 1.0f);
+		float legAmp = (hasSkill && skillId == GojoSkillManager.SKILL_INFINITY_FLASH)
+			? 0.0f
+			: Mth.clamp(anim.legAmp, 0.0f, 1.0f);
 
 		// =====================================================================
-		// ÉTAPE 1 — IDLE (80 ticks = 4,0 s, boucle exacte)
+		// IDLE / WALK / RUN BASE
 		// =====================================================================
 		float idlePhase = (age % IDLE_PERIOD_TICKS) * ((float) (Math.PI * 2.0) / IDLE_PERIOD_TICKS);
 		float breath = Mth.sin(idlePhase);
@@ -212,9 +220,6 @@ public final class GojoAnimationHelper {
 		float idleRightLegZ = 0.05f;
 		float idleLeftLegZ = -0.02f;
 
-		// =====================================================================
-		// ÉTAPE 2 & 3 — WALK / RUN (phase unifiée walkPos * 0.6662f = zéro décalage)
-		// =====================================================================
 		float gaitCycle = walkPos * 0.6662f;
 		float gaitStride = Mth.cos(gaitCycle);
 		float gaitBounce = Math.abs(Mth.sin(gaitCycle));
@@ -279,17 +284,21 @@ public final class GojoAnimationHelper {
 		target.extraLeftZ = 0.0f;
 
 		// =====================================================================
-		// ÉTAPE 4 — M1 (Combo 3 coups : 0=Bim droit, 1=Bam gauche, 2=Boum uppercut)
+		// M1 & 8 TECHNIQUES GOJO
 		// =====================================================================
 		float m1 = duck.jjkcraft$getGojoM1Progress();
 		int comboIndex = duck.jjkcraft$getGojoM1ComboIndex();
-		int modeTag = (m1 >= 0.0f && m1 < 1.0f) ? (10 + comboIndex) : 0;
+		int modeTag = hasSkill
+			? (100 + skillId * 10 + skillPhase)
+			: ((m1 >= 0.0f && m1 < 1.0f) ? (10 + comboIndex) : 0);
 
 		if (anim.hasRenderedPose && modeTag != anim.lastModeTag) {
 			anim.blendFromPose.copyFrom(anim.prevPose);
 			anim.crossfadeT = 0.0f;
-			if (modeTag == 0) {
-				anim.crossfadeDur = 0.26f;
+			if (modeTag >= 100) {
+				anim.crossfadeDur = (skillId == GojoSkillManager.SKILL_INFINITY_FLASH || skillId == GojoSkillManager.SKILL_RED_REPULSE) ? 0.05f : 0.08f;
+			} else if (modeTag == 0) {
+				anim.crossfadeDur = 0.24f;
 			} else if (anim.lastModeTag >= 10) {
 				anim.crossfadeDur = 0.09f;
 			} else {
@@ -302,7 +311,9 @@ public final class GojoAnimationHelper {
 			anim.crossfadeT = Mth.clamp(anim.crossfadeT + dtSec / Math.max(0.01f, anim.crossfadeDur), 0.0f, 1.0f);
 		}
 
-		if (modeTag >= 10) {
+		if (hasSkill) {
+			applySkillOverlay(state, skillId, skillPhase, skillAge, Math.max(1, skillTotal), target);
+		} else if (modeTag >= 10) {
 			boolean groundedIdle = duck.jjkcraft$isGojoOnGround() && moveSpeed < 0.05f;
 			applyM1Overlay(state, m1, comboIndex, groundedIdle, target);
 		}
@@ -319,7 +330,6 @@ public final class GojoAnimationHelper {
 			anim.hasRenderedPose = true;
 		}
 
-		// Application sur le squelette + verrouillage anatomique taille/épaules
 		head.xRot = out.headX;
 		head.yRot = out.headY;
 		head.zRot = out.headZ;
@@ -348,7 +358,7 @@ public final class GojoAnimationHelper {
 		body.y = out.dip + waistY;
 		body.z = waistZ;
 
-		head.y = out.dip + waistY + idleBlend * (breath * 0.06f);
+		head.y = out.dip + waistY + (hasSkill ? 0.0f : idleBlend * (breath * 0.06f));
 		head.z = waistZ;
 
 		float shoulderWaistZ = -10.0f * Mth.sin(out.bodyX);
@@ -359,6 +369,351 @@ public final class GojoAnimationHelper {
 		leftArm.y = 2.0f + out.dip + shoulderWaistY + out.shoulderDrop;
 		rightArm.z = shoulderWaistZ + 5.0f * Mth.sin(out.bodyY) + out.extraRightZ;
 		leftArm.z = shoulderWaistZ - 5.0f * Mth.sin(out.bodyY) + out.extraLeftZ;
+	}
+
+	private static void applySkillOverlay(
+		AvatarRenderState state,
+		int skillId,
+		int phase,
+		float age,
+		int total,
+		PoseSnapshot pose
+	) {
+		float pitchRad = state.xRot * ((float) Math.PI / 180.0f) * 0.55f;
+		float p = Mth.clamp(age / (float) total, 0.0f, 1.0f);
+		float vib = Mth.sin(age * 1.45f) * 0.035f;
+
+		switch (skillId) {
+			case GojoSkillManager.SKILL_RED_REPULSE -> {
+				pose.shoulderDrop = 0.0f;
+				if (phase <= 1) {
+					// Compression au torse : deux bras repliés vers le plexus
+					float k = smoothStep(Math.min(1.0f, age / 4.5f));
+					pose.bodyX = Mth.lerp(k, 0.0f, 0.16f);
+					pose.bodyY = 0.0f;
+					pose.rArmX = -1.15f + vib;
+					pose.rArmY = 0.58f;
+					pose.rArmZ = 0.28f;
+					pose.lArmX = -1.15f - vib;
+					pose.lArmY = -0.58f;
+					pose.lArmZ = -0.28f;
+					pose.extraRightZ = -0.45f;
+					pose.extraLeftZ = -0.45f;
+					pose.dip = 1.25f * k;
+					pose.rLegX = 0.25f;
+					pose.lLegX = -0.22f;
+				} else if (phase == 2) {
+					// Explosion : projection violente des deux paumes vers l'avant
+					float k = smoothStep((age - 5.0f) / 3.0f);
+					pose.bodyX = Mth.lerp(k, 0.16f, -0.14f);
+					pose.rArmX = -1.48f + pitchRad * 0.35f;
+					pose.rArmY = -0.35f;
+					pose.rArmZ = 0.48f;
+					pose.lArmX = -1.48f + pitchRad * 0.35f;
+					pose.lArmY = 0.35f;
+					pose.lArmZ = -0.48f;
+					pose.extraRightZ = -0.85f;
+					pose.extraLeftZ = -0.85f;
+					pose.dip = 0.35f * (1.0f - k);
+					pose.rLegX = -0.30f;
+					pose.lLegX = 0.34f;
+				} else {
+					float k = smoothStep((age - 9.0f) / 4.0f);
+					pose.bodyX = Mth.lerp(k, -0.10f, 0.0f);
+					pose.rArmX = Mth.lerp(k, -1.35f, POCKET_ARM_X);
+					pose.rArmY = Mth.lerp(k, -0.30f, -POCKET_ARM_Y);
+					pose.rArmZ = Mth.lerp(k, 0.38f, POCKET_ARM_Z);
+					pose.lArmX = Mth.lerp(k, -1.35f, POCKET_ARM_X);
+					pose.lArmY = Mth.lerp(k, 0.30f, POCKET_ARM_Y);
+					pose.lArmZ = Mth.lerp(k, -0.38f, -POCKET_ARM_Z);
+					pose.dip = 0.0f;
+				}
+			}
+			case GojoSkillManager.SKILL_BLUE_GRASP -> {
+				pose.shoulderDrop = 0.0f;
+				if (phase == 0 || phase == 1) {
+					// Pointe vers la cible puis verrouillage magnétique
+					pose.bodyY = -0.22f;
+					pose.bodyX = 0.05f;
+					pose.rArmX = -1.55f + pitchRad + vib * 0.6f;
+					pose.rArmY = -0.06f;
+					pose.rArmZ = 0.06f;
+					pose.extraRightZ = -0.45f;
+					pose.lArmX = POCKET_ARM_X;
+					pose.lArmY = POCKET_ARM_Y;
+					pose.lArmZ = -POCKET_ARM_Z;
+					pose.rLegX = -0.18f;
+					pose.lLegX = 0.16f;
+				} else if (phase == 2) {
+					// Traction puissante : bras droit ramené vers le corps
+					float k = smoothStep((age - 4.0f) / 7.0f);
+					pose.bodyY = Mth.lerp(k, -0.22f, 0.30f);
+					pose.bodyX = Mth.lerp(k, 0.05f, -0.12f);
+					pose.rArmX = Mth.lerp(k, -1.55f, -0.95f) + pitchRad * 0.4f;
+					pose.rArmY = Mth.lerp(k, -0.06f, 0.32f);
+					pose.extraRightZ = Mth.lerp(k, -0.45f, 0.25f);
+					pose.lArmX = Mth.lerp(k, POCKET_ARM_X, -1.05f);
+					pose.lArmY = Mth.lerp(k, POCKET_ARM_Y, -0.24f);
+					pose.lArmZ = Mth.lerp(k, -POCKET_ARM_Z, -0.12f);
+					pose.dip = 0.45f * k;
+				} else if (phase == 3) {
+					// Saisie des deux bras devant soi
+					pose.bodyY = 0.0f;
+					pose.bodyX = 0.08f;
+					pose.rArmX = -1.58f;
+					pose.rArmY = 0.30f;
+					pose.rArmZ = -0.12f;
+					pose.lArmX = -1.58f;
+					pose.lArmY = -0.30f;
+					pose.lArmZ = 0.12f;
+					pose.extraRightZ = -0.55f;
+					pose.extraLeftZ = -0.55f;
+					pose.dip = 0.65f;
+				} else if (phase == 4) {
+					// Slam au sol + hitstop (genoux pliés, bras plaqués vers le bas)
+					float k = smoothStep((age - 14.0f) / 2.2f);
+					pose.bodyX = Mth.lerp(k, 0.08f, 0.48f);
+					pose.bodyY = 0.0f;
+					pose.rArmX = Mth.lerp(k, -2.05f, -0.55f);
+					pose.lArmX = Mth.lerp(k, -2.05f, -0.55f);
+					pose.rArmY = 0.22f;
+					pose.lArmY = -0.22f;
+					pose.extraRightZ = -0.45f;
+					pose.extraLeftZ = -0.45f;
+					pose.dip = 2.15f;
+					pose.rLegX = -0.48f;
+					pose.lLegX = 0.42f;
+				} else {
+					float k = smoothStep((age - 22.0f) / 3.0f);
+					pose.bodyX = Mth.lerp(k, 0.48f, 0.0f);
+					pose.rArmX = Mth.lerp(k, -0.55f, POCKET_ARM_X);
+					pose.lArmX = Mth.lerp(k, -0.55f, POCKET_ARM_X);
+					pose.dip = Mth.lerp(k, 2.15f, 0.0f);
+					pose.rLegX = Mth.lerp(k, -0.48f, 0.0f);
+					pose.lLegX = Mth.lerp(k, 0.42f, 0.0f);
+				}
+			}
+			case GojoSkillManager.SKILL_INFINITY_FLASH -> {
+				// AUCUN cycle de marche/course : appui comprimé -> dash aérodynamique -> arrêt net
+				pose.shoulderDrop = 0.0f;
+				if (phase == 0) {
+					pose.bodyX = 0.34f;
+					pose.bodyY = 0.08f;
+					pose.dip = 2.1f;
+					pose.rArmX = 0.62f;
+					pose.rArmZ = 0.20f;
+					pose.lArmX = -0.88f;
+					pose.lArmZ = -0.15f;
+					pose.rLegX = 0.46f;
+					pose.lLegX = -0.42f;
+				} else if (phase == 1) {
+					pose.bodyX = 0.28f;
+					pose.bodyY = -0.18f;
+					pose.dip = 1.0f;
+					pose.rArmX = 0.72f;
+					pose.rArmZ = 0.24f;
+					pose.lArmX = -1.18f;
+					pose.lArmZ = -0.16f;
+					pose.rLegX = 0.38f;
+					pose.lLegX = -0.22f;
+				} else {
+					float k = smoothStep((age - 5.0f) / 5.0f);
+					pose.bodyX = Mth.lerp(k, 0.22f, -0.02f);
+					pose.bodyY = Mth.lerp(k, -0.14f, 0.0f);
+					pose.dip = Mth.lerp(k, 0.85f, 0.0f);
+					pose.rArmX = Mth.lerp(k, 0.45f, POCKET_ARM_X);
+					pose.rArmY = Mth.lerp(k, 0.0f, -POCKET_ARM_Y);
+					pose.rArmZ = Mth.lerp(k, 0.16f, POCKET_ARM_Z);
+					pose.lArmX = Mth.lerp(k, -0.75f, POCKET_ARM_X);
+					pose.lArmY = Mth.lerp(k, 0.0f, POCKET_ARM_Y);
+					pose.lArmZ = Mth.lerp(k, -0.14f, -POCKET_ARM_Z);
+					pose.rLegX = Mth.lerp(k, 0.25f, -0.06f);
+					pose.lLegX = Mth.lerp(k, -0.18f, 0.04f);
+				}
+			}
+			case GojoSkillManager.SKILL_RED_DETONATION -> {
+				pose.shoulderDrop = 0.0f;
+				if (phase <= 1) {
+					// Armement épaule droite en arrière, bras gauche pointant la cible
+					float k = smoothStep(Math.min(1.0f, age / 5.5f));
+					pose.bodyY = Mth.lerp(k, 0.0f, 0.36f);
+					pose.bodyX = 0.04f;
+					pose.rArmX = Mth.lerp(k, POCKET_ARM_X, -0.95f) + vib * 0.7f;
+					pose.rArmY = Mth.lerp(k, -POCKET_ARM_Y, -0.35f);
+					pose.rArmZ = 0.34f;
+					pose.lArmX = -1.48f + pitchRad * 0.6f;
+					pose.lArmY = -0.08f;
+					pose.lArmZ = -0.06f;
+					pose.extraRightZ = 0.25f;
+				} else if (phase == 2) {
+					// Projection tendue droit vers l'avant
+					pose.bodyY = -0.32f;
+					pose.bodyX = 0.10f;
+					pose.rArmX = -1.58f + pitchRad;
+					pose.rArmY = -0.04f;
+					pose.rArmZ = 0.04f;
+					pose.extraRightZ = -0.68f;
+					pose.lArmX = 0.24f;
+					pose.lArmY = 0.14f;
+					pose.lArmZ = -0.14f;
+				} else {
+					float k = smoothStep((age - 9.0f) / 3.0f);
+					pose.bodyY = Mth.lerp(k, -0.32f, 0.0f);
+					pose.rArmX = Mth.lerp(k, -1.58f + pitchRad, POCKET_ARM_X);
+					pose.rArmY = Mth.lerp(k, -0.04f, -POCKET_ARM_Y);
+					pose.lArmX = Mth.lerp(k, 0.24f, POCKET_ARM_X);
+					pose.lArmY = Mth.lerp(k, 0.14f, POCKET_ARM_Y);
+				}
+			}
+			case GojoSkillManager.SKILL_BLUE_SINGULARITY -> {
+				pose.shoulderDrop = 0.0f;
+				if (phase <= 1) {
+					// Deux mains en coupe devant soi autour de l'orbe qui enfle
+					float k = smoothStep(Math.min(1.0f, age / 7.5f));
+					float widen = phase == 1 ? 0.20f : 0.0f;
+					pose.bodyX = -0.08f * k;
+					pose.rArmX = -1.38f + pitchRad * 0.55f + vib * 0.6f;
+					pose.rArmY = -0.34f - widen;
+					pose.rArmZ = 0.24f + widen * 0.5f;
+					pose.lArmX = -1.38f + pitchRad * 0.55f - vib * 0.6f;
+					pose.lArmY = 0.34f + widen;
+					pose.lArmZ = -0.24f - widen * 0.5f;
+					pose.extraRightZ = -0.45f;
+					pose.extraLeftZ = -0.45f;
+					pose.dip = 0.45f * k;
+				} else {
+					float k = smoothStep((age - 8.0f) / 4.0f);
+					pose.rArmX = Mth.lerp(k, -1.55f + pitchRad * 0.5f, POCKET_ARM_X);
+					pose.lArmX = Mth.lerp(k, -1.55f + pitchRad * 0.5f, POCKET_ARM_X);
+					pose.rArmY = Mth.lerp(k, -0.18f, -POCKET_ARM_Y);
+					pose.lArmY = Mth.lerp(k, 0.18f, POCKET_ARM_Y);
+					pose.extraRightZ = Mth.lerp(k, -0.72f, 0.0f);
+					pose.extraLeftZ = Mth.lerp(k, -0.72f, 0.0f);
+				}
+			}
+			case GojoSkillManager.SKILL_CRIMSON_ORBIT -> {
+				pose.shoulderDrop = 0.0f;
+				if (phase <= 1) {
+					// Bras droit levé haut vers le ciel
+					float k = smoothStep(Math.min(1.0f, age / 5.5f));
+					pose.bodyX = -0.08f * k;
+					pose.headX = Mth.lerp(k, pose.headX, -0.34f);
+					pose.rArmX = Mth.lerp(k, POCKET_ARM_X, -2.85f) + vib * 0.45f;
+					pose.rArmY = 0.08f;
+					pose.rArmZ = 0.14f;
+					pose.lArmX = POCKET_ARM_X;
+					pose.lArmY = POCKET_ARM_Y;
+					pose.lArmZ = -POCKET_ARM_Z;
+				} else {
+					float k = smoothStep((age - 8.0f) / 4.0f);
+					pose.rArmX = Mth.lerp(k, -2.85f, POCKET_ARM_X);
+					pose.rArmY = Mth.lerp(k, 0.08f, -POCKET_ARM_Y);
+					pose.rArmZ = Mth.lerp(k, 0.14f, POCKET_ARM_Z);
+				}
+			}
+			case GojoSkillManager.SKILL_HOLLOW_PURPLE -> {
+				pose.shoulderDrop = 0.0f;
+				if (phase == 0) {
+					// Invocation Blue à gauche
+					float k = smoothStep(Math.min(1.0f, age / 5.0f));
+					pose.bodyY = 0.16f * k;
+					pose.lArmX = Mth.lerp(k, POCKET_ARM_X, -1.45f);
+					pose.lArmY = Mth.lerp(k, POCKET_ARM_Y, -0.52f);
+					pose.lArmZ = Mth.lerp(k, -POCKET_ARM_Z, -0.92f);
+					pose.rArmX = POCKET_ARM_X;
+					pose.rArmY = -POCKET_ARM_Y;
+					pose.rArmZ = POCKET_ARM_Z;
+					pose.headY = 0.28f * k;
+				} else if (phase == 1) {
+					// Invocation Red à droite -> les deux bras ouverts en croix
+					float k = smoothStep(Math.min(1.0f, (age - 6.0f) / 5.0f));
+					pose.bodyY = Mth.lerp(k, 0.16f, 0.0f);
+					pose.lArmX = -1.45f + vib * 0.5f;
+					pose.lArmY = -0.52f;
+					pose.lArmZ = -0.92f;
+					pose.rArmX = Mth.lerp(k, POCKET_ARM_X, -1.45f) - vib * 0.5f;
+					pose.rArmY = Mth.lerp(k, -POCKET_ARM_Y, 0.52f);
+					pose.rArmZ = Mth.lerp(k, POCKET_ARM_Z, 0.92f);
+					pose.headY = Mth.lerp(k, 0.28f, 0.0f);
+				} else if (phase == 2) {
+					// Rapprochement des sphères devant le torse
+					float k = smoothStep((age - 12.0f) / 8.0f);
+					pose.bodyX = -0.06f * k;
+					pose.lArmX = -1.46f + pitchRad * 0.35f;
+					pose.rArmX = -1.46f + pitchRad * 0.35f;
+					pose.lArmY = Mth.lerp(k, -0.52f, 0.16f);
+					pose.rArmY = Mth.lerp(k, 0.52f, -0.16f);
+					pose.lArmZ = Mth.lerp(k, -0.92f, -0.14f);
+					pose.rArmZ = Mth.lerp(k, 0.92f, 0.14f);
+				} else if (phase == 3 || phase == 4) {
+					// Fusion & formation Hollow Purple devant les deux mains
+					pose.bodyX = -0.08f;
+					pose.rArmX = -1.54f + pitchRad * 0.65f + vib;
+					pose.lArmX = -1.54f + pitchRad * 0.65f - vib;
+					pose.rArmY = -0.22f;
+					pose.lArmY = 0.22f;
+					pose.rArmZ = 0.12f;
+					pose.lArmZ = -0.12f;
+					pose.extraRightZ = -0.52f;
+					pose.extraLeftZ = -0.52f;
+					pose.dip = 0.35f;
+				} else if (phase == 5) {
+					// Tir brutal
+					float k = smoothStep((age - 33.0f) / 5.0f);
+					pose.bodyX = Mth.lerp(k, -0.08f, 0.16f);
+					pose.rArmX = -1.62f + pitchRad;
+					pose.lArmX = -1.62f + pitchRad;
+					pose.rArmY = -0.06f;
+					pose.lArmY = 0.06f;
+					pose.extraRightZ = -0.86f;
+					pose.extraLeftZ = -0.86f;
+				} else {
+					// Contrecoup (2,0s) : corps relâché vers l'avant, essoufflement
+					float k = smoothStep(Math.min(1.0f, (age - 39.0f) / 8.0f));
+					float breathHeavy = Mth.sin(age * 0.35f) * 0.04f;
+					pose.bodyX = Mth.lerp(k, 0.16f, 0.26f) + breathHeavy;
+					pose.headX = 0.32f + breathHeavy;
+					pose.rArmX = -0.22f + breathHeavy;
+					pose.lArmX = -0.22f - breathHeavy;
+					pose.rArmY = 0.06f;
+					pose.lArmY = -0.06f;
+					pose.rArmZ = 0.10f;
+					pose.lArmZ = -0.10f;
+					pose.dip = 1.65f;
+					pose.rLegX = -0.30f;
+					pose.lLegX = 0.28f;
+				}
+			}
+			case GojoSkillManager.SKILL_UNLIMITED_VOID -> {
+				pose.shoulderDrop = 0.0f;
+				float tremor = Mth.sin(age * 0.75f) * 0.025f;
+				if (phase <= 1) {
+					// Mudra Taishakuten (main droite devant le visage, main gauche calme)
+					pose.rArmX = -1.62f + tremor;
+					pose.rArmY = 0.36f;
+					pose.rArmZ = -0.18f;
+					pose.lArmX = 0.14f;
+					pose.lArmY = 0.05f;
+					pose.lArmZ = -0.08f;
+					pose.headX = -0.08f;
+				} else if (phase == 2) {
+					// Transition warp spatiale : flottement droit
+					pose.bodyX = -0.06f;
+					pose.rArmX = -0.45f;
+					pose.lArmX = -0.45f;
+					pose.rArmZ = 0.28f;
+					pose.lArmZ = -0.28f;
+				}
+			}
+			default -> {
+				// no-op
+			}
+		}
+
+		// Prévenir les jambes de bouger pendant Flash
+		if (skillId == GojoSkillManager.SKILL_INFINITY_FLASH && p > 0.0f) {
+			pose.shoulderDrop = 0.0f;
+		}
 	}
 
 	/**

@@ -66,7 +66,8 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 
 		float blend = duck.jjkcraft$getChannelBlend();
 		if (blend <= 0.02f) {
-			if (duck.jjkcraft$isGojo() && !avatarState.isCrouching && avatarState.swimAmount <= 0.01f) {
+			boolean gojoSkillActive = duck.jjkcraft$getGojoSkillId() > 0;
+			if (duck.jjkcraft$isGojo() && (gojoSkillActive || (!avatarState.isCrouching && avatarState.swimAmount <= 0.01f))) {
 				GojoAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
 				return;
 			}

@@ -12,4 +12,7 @@ public class RedOrbRenderState extends EntityRenderState {
 	public boolean giantRed;
 	public int giantPhase;
 	public float giantPhaseProgress;
+	public boolean detonationMode;
+	public boolean crimsonOrbit;
+	public float crimsonOrbitTicks;
 }

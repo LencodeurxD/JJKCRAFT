@@ -32,10 +32,10 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
     private static final float INK_BIRTH_TICKS = DomainExpansionManager.HAND_SIGN_END - 4;
     // L'encre est completement noire quelques ticks AVANT la fin du deblayage des blocs (tout ce qui disparait reste cache)
     private static final float INK_COVER_TICKS = INK_BIRTH_TICKS - 6.0f;
-    private static final float INK_FADE_TICKS = 28.0f;
+    private static final float INK_FADE_TICKS = 10.0f;
     // L'encre finit de tout recouvrir avec de la marge avant la fin du domaine (le monde est restaure juste apres)
-    private static final float COLLAPSE_INK_LEAD_TICKS = 46.0f;
-    private static final float COLLAPSE_INK_TICKS = 36.0f;
+    private static final float COLLAPSE_INK_LEAD_TICKS = 18.0f;
+    private static final float COLLAPSE_INK_TICKS = 14.0f;
     // Bulle d'encre collee a la camera (1re personne) : recouvre TOUT, y compris les blocs proches du joueur,
     // contrairement a la grande coque a ~19 blocs devant laquelle les blocs restants restaient visibles.
     private static final float COCOON_RADIUS = 0.28f;
@@ -45,7 +45,7 @@ public class DomainExpansionEntityRenderer extends EntityRenderer<DomainExpansio
     private static final float GROUND_LOCAL_Y = -0.46f;
     // Inclinaison des faisceaux : meme point de fuite que le fond du tunnel, l'anneau noir et le Trou Noir
     private static final float BEAM_TILT_RAD = (float) Math.atan2(0.30, 0.95);
-    private static final float WORLD_FADE_IN_TICKS = 60.0f;
+    private static final float WORLD_FADE_IN_TICKS = 14.0f;
     private static final int[][] WARP_COLORS = {
         {147, 51, 234},
         {244, 63, 94},

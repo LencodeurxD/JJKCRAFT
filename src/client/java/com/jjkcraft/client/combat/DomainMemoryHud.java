@@ -23,17 +23,17 @@ import java.util.List;
  * lequel la camera revient sur le joueur. Ensuite le blanc se retire sur le domaine paisible.
  */
 public final class DomainMemoryHud {
-	/** Duree de la transition cote serveur (WARP_TRANSITION_END - HAND_SIGN_END = 140 ticks). */
-	public static final int MEMORY_TICKS = 140;
-	private static final int HOLD_TICKS = 6;
-	private static final int FADE_TICKS = 50;
+	/** Duree de la transition cote serveur (WARP_TRANSITION_END - HAND_SIGN_END = 20 ticks). */
+	public static final int MEMORY_TICKS = 20;
+	private static final int HOLD_TICKS = 2;
+	private static final int FADE_TICKS = 10;
 	private static final float START_RATE = 4.0f;
-	private static final float END_RATE = 20.0f;
+	private static final float END_RATE = 18.0f;
 	/** Cuts de camera par seconde (plus lents que les sons : chaque cut recalcule le terrain visible). */
-	private static final float HOP_START_RATE = 2.5f;
-	private static final float HOP_END_RATE = 7.0f;
-	/** Le monde d'ailleurs ne cache jamais completement la transition avant le blanc final. */
-	private static final float GHOST_MAX = 0.9f;
+	private static final float HOP_START_RATE = 3.0f;
+	private static final float HOP_END_RATE = 8.0f;
+	/** Le monde d'ailleurs ne cache jamais completement la transition avant la stabilisation. */
+	private static final float GHOST_MAX = 0.85f;
 
 	private static final RandomSource RNG = RandomSource.create();
 	private static final List<DomainMemorySound> ACTIVE_SOUNDS = new ArrayList<>();
@@ -176,9 +176,9 @@ public final class DomainMemoryHud {
 		return Math.min(GHOST_MAX, visibility(p));
 	}
 
-	/** 0 = images normales, 1 = tout blanc. Plus le rythme monte, plus les images blanchissent. */
+	/** 0 = images normales, 0.58 = flash lumineux maîtrisé (évite l'aveuglement blanc complet). */
 	private static float whiteness(float p) {
-		return Math.min(1.0f, (float) Math.pow(p, 1.4) * 1.08f);
+		return Math.min(0.58f, (float) Math.pow(p, 1.4) * 0.64f);
 	}
 
 	public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
@@ -192,21 +192,20 @@ public final class DomainMemoryHud {
 		if (ticks <= MEMORY_TICKS) {
 			float p = Math.min(1.0f, (ticks + partial) / MEMORY_TICKS);
 			float wh = whiteness(p);
-			if (wh >= 0.995f) {
-				graphics.fill(0, 0, w, h, 0xFFFFFFFF);
-				return;
-			}
 			float vis = visibility(p);
 			// le monde d'ailleurs est rendu en direct par le jeu (voir DomainWorldTour) : ici seulement le look "souvenir"
 			souvenirLook(graphics, w, h, vis);
 			int alpha = Math.round(255.0f * wh);
-			graphics.fill(0, 0, w, h, (alpha << 24) | 0xFFFFFF);
+			if (alpha > 0) {
+				graphics.fill(0, 0, w, h, (alpha << 24) | 0xFFFFFF);
+			}
 		} else if (ticks <= MEMORY_TICKS + HOLD_TICKS) {
-			graphics.fill(0, 0, w, h, 0xFFFFFFFF);
+			int alpha = Math.round(255.0f * 0.58f);
+			graphics.fill(0, 0, w, h, (alpha << 24) | 0xFFFFFF);
 		} else {
 			float t = Math.min(1.0f, (ticks - MEMORY_TICKS - HOLD_TICKS + partial) / FADE_TICKS);
 			float eased = t * t * (3.0f - 2.0f * t);
-			int alpha = Math.round(255.0f * (1.0f - eased));
+			int alpha = Math.round(255.0f * 0.58f * (1.0f - eased));
 			if (alpha > 0) {
 				graphics.fill(0, 0, w, h, (alpha << 24) | 0xFFFFFF);
 			}

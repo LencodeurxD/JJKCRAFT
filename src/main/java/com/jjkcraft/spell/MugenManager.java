@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Barrière passive Infinity (anciennement Mugen) :
  * - Activée automatiquement dès que le joueur équipe le pouvoir Infinity (/anime power infinity).
- * - Jauge Infinity (0..100%) affichée au-dessus de Mastery 600 :
+ * - Jauge Infinity (0..100%) affichée au-dessus du panneau de techniques :
  *   * Encaisser un coup bloque les dégâts mais réduit la jauge proportionnellement à l'attaque.
  *   * Attaquer un mob ne consomme jamais la jauge Infinity.
  *   * Si la jauge > 0 et < 100 : recharge de +10% toutes les 20 secondes (400 ticks) par paliers.

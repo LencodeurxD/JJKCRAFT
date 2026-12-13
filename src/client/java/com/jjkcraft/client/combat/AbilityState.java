@@ -4,8 +4,7 @@ import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.spell.CombatSpell;
 
 public final class AbilityState {
-	public static final int SLOT_COUNT = 5;
-	public static final int DEFAULT_MASTERY = 600;
+	public static final int SLOT_COUNT = 8;
 	private static final int FLASH_DURATION_TICKS = 6;
 
 	private static final int[] slotFlashTicks = new int[SLOT_COUNT];

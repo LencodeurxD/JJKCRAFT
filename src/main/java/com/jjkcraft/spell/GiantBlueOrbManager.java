@@ -31,7 +31,7 @@ public final class GiantBlueOrbManager {
 		boolean active,
 		Map<UUID, long[]> cooldownMap
 	) {
-		CombatSpell spell = CombatSpell.LIMITLESS_MAXIMUM;
+		CombatSpell spell = CombatSpell.BLUE_SINGULARITY;
 		UUID playerId = player.getUUID();
 
 		if (!active) {
@@ -81,8 +81,8 @@ public final class GiantBlueOrbManager {
 			if (!(entity instanceof BlueOrbEntity orb) || orb.isRemoved() || orb.isGiantClosing()) {
 				long nowTick = level.getGameTime();
 				long[] cooldowns = cooldownMap.computeIfAbsent(player.getUUID(), ignored -> new long[9]);
-				cooldowns[CombatSpell.LIMITLESS_MAXIMUM.slotIndex()] =
-					nowTick + CombatSpell.LIMITLESS_MAXIMUM.cooldownTicks(false);
+				cooldowns[CombatSpell.BLUE_SINGULARITY.slotIndex()] =
+					nowTick + CombatSpell.BLUE_SINGULARITY.cooldownTicks(false);
 				it.remove();
 			}
 		}
@@ -100,8 +100,8 @@ public final class GiantBlueOrbManager {
 		}
 		long nowTick = level.getGameTime();
 		long[] cooldowns = cooldownMap.computeIfAbsent(player.getUUID(), ignored -> new long[9]);
-		cooldowns[CombatSpell.LIMITLESS_MAXIMUM.slotIndex()] =
-			nowTick + CombatSpell.LIMITLESS_MAXIMUM.cooldownTicks(false);
+		cooldowns[CombatSpell.BLUE_SINGULARITY.slotIndex()] =
+			nowTick + CombatSpell.BLUE_SINGULARITY.cooldownTicks(false);
 	}
 
 	public static void stopForPlayer(ServerPlayer player) {

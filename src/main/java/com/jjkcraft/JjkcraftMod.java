@@ -17,6 +17,7 @@ import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.CharacterStatePayload;
 import com.jjkcraft.network.EntityCharacterStatePayload;
 import com.jjkcraft.network.GojoM1SyncPayload;
+import com.jjkcraft.network.GojoSkillAnimPayload;
 import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.network.SukunaHoldPayload;
 import com.jjkcraft.network.SukunaSlashPayload;
@@ -37,6 +38,7 @@ import com.jjkcraft.spell.DomainExpansionManager;
 import com.jjkcraft.spell.EagleAttackManager;
 import com.jjkcraft.spell.EagleFlightManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
+import com.jjkcraft.spell.GojoSkillManager;
 import com.jjkcraft.spell.HollowPurpleManager;
 import com.jjkcraft.spell.LimitlessHoldManager;
 import com.jjkcraft.spell.MalevolentShrineManager;
@@ -156,6 +158,10 @@ public class JjkcraftMod implements ModInitializer {
 			GojoM1SyncPayload.CODEC
 		);
 		PayloadTypeRegistry.clientboundPlay().register(
+			GojoSkillAnimPayload.TYPE,
+			GojoSkillAnimPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
 			EagleStatePayload.TYPE,
 			EagleStatePayload.CODEC
 		);
@@ -195,52 +201,18 @@ public class JjkcraftMod implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(
 			ChannelCombatSlotPayload.TYPE,
 			(payload, context) -> context.server().execute(() -> {
-				int slot = payload.slotIndex();
-				if (slot < 0 || slot >= 9) {
-					return;
-				}
+				// Anciens canaux Gojo maintenus désactivés au profit des touches 1-8
 				ServerPlayer player = context.player();
-				if (player.isSpectator() || PlayerCharacterManager.getCharacter(player) != JjkCharacter.GOJO) {
-					LimitlessHoldManager.stopForPlayer(player);
-					GiantBlueOrbManager.stopForPlayer(player);
-					HollowPurpleManager.stopForPlayer(player);
-					return;
-				}
-				if (payload.active()) {
-					ChannelWatchdog.beat(player);
-				}
-				if (slot == CombatSpell.LIMITLESS_MAXIMUM.slotIndex() && !payload.leftClick()) {
-					GiantBlueOrbManager.handleChannelPacket(player, payload.active(), PLAYER_COOLDOWN_UNTIL);
-					return;
-				}
-				LimitlessHoldManager.handleChannelPacket(
-					player,
-					slot,
-					payload.active(),
-					payload.leftClick(),
-					PLAYER_COOLDOWN_UNTIL
-				);
+				LimitlessHoldManager.stopForPlayer(player);
+				GiantBlueOrbManager.stopForPlayer(player);
+				HollowPurpleManager.stopForPlayer(player);
 			})
 		);
 
 		ServerPlayNetworking.registerGlobalReceiver(
 			ChannelHollowPurplePayload.TYPE,
 			(payload, context) -> context.server().execute(() -> {
-				ServerPlayer player = context.player();
-				if (player.isSpectator() || PlayerCharacterManager.getCharacter(player) != JjkCharacter.GOJO) {
-					HollowPurpleManager.stopForPlayer(player);
-					return;
-				}
-				if (payload.leftHeld() || payload.rightHeld()) {
-					ChannelWatchdog.beat(player);
-				}
-				HollowPurpleManager.handleInput(
-					player,
-					payload.leftHeld(),
-					payload.rightHeld(),
-					payload.moving(),
-					PLAYER_COOLDOWN_UNTIL
-				);
+				HollowPurpleManager.stopForPlayer(context.player());
 			})
 		);
 
@@ -287,6 +259,8 @@ public class JjkcraftMod implements ModInitializer {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			DomainExpansionManager.endTick(server);
 			MalevolentShrineManager.tick(server);
+			HitstunManager.tick(server);
+			GojoSkillManager.tick(server);
 			LimitlessHoldManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
@@ -308,6 +282,8 @@ public class JjkcraftMod implements ModInitializer {
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			ServerPlayer player = handler.getPlayer();
 			UUID playerId = player.getUUID();
+			HitstunManager.clear(server, playerId);
+			GojoSkillManager.stopForPlayer(player);
 			LimitlessHoldManager.stopForPlayer(player);
 			GiantBlueOrbManager.stopForPlayer(player);
 			HollowPurpleManager.stopForPlayer(player);
@@ -325,6 +301,8 @@ public class JjkcraftMod implements ModInitializer {
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			HitstunManager.stopAll(server);
+			GojoSkillManager.stopAll(server);
 			LimitlessHoldManager.stopAll(server);
 			EagleAttackManager.stopAll(server);
 			EagleFlightManager.stopAll(server);
@@ -336,6 +314,8 @@ public class JjkcraftMod implements ModInitializer {
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			HitstunManager.clearAll();
+			GojoSkillManager.clearAll();
 			LimitlessHoldManager.clearAll();
 			EagleAttackManager.clearAll();
 			EagleFlightManager.clearAll();
@@ -550,48 +530,13 @@ public class JjkcraftMod implements ModInitializer {
 		Vec3 spawnPos = player.getEyePosition().add(look.scale(1.1)).subtract(0.0, 0.25, 0.0);
 
 		switch (spell) {
-			case INFINITE_PULSE -> {
-				if (leftClick) {
-					LimitlessHoldManager.castCrimsonConePush(player);
-				}
-			}
-			case INFINITE_PROJECTILE -> {
-				if (leftClick) {
-					int curveSign = PLAYER_CURVE_SIGN.merge(player.getUUID(), -1, (prev, unused) -> -prev);
-					RedOrbEntity redOrb = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
-					redOrb.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
-					redOrb.launchInfinieBall(player, look, curveSign);
-					level.addFreshEntity(redOrb);
-					level.playSound(null, spawnPos.x, spawnPos.y, spawnPos.z, ModSounds.RED_LAUNCH, SoundSource.PLAYERS, 1.0f, 1.0f);
-				} else {
-					BlueOrbEntity blueOrb = new BlueOrbEntity(ModEntityTypes.BLUE_ORB, level);
-					blueOrb.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
-					blueOrb.launchSlowBlue(player, look);
-					level.addFreshEntity(blueOrb);
-					level.playSound(null, spawnPos.x, spawnPos.y, spawnPos.z, ModSounds.BLUE_OPEN, SoundSource.PLAYERS, 1.0f, 1.0f);
-				}
-			}
-			case LIMITLESS_MAXIMUM -> {
-				if (leftClick) {
-					RedOrbEntity giantRed = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
-					giantRed.startGiantRepulsion(player);
-					level.addFreshEntity(giantRed);
-				}
-			}
-			case LIMITLESS_MOBILITY -> {
-				if (leftClick) {
-					RedOrbEntity dashOrb = new RedOrbEntity(ModEntityTypes.RED_ORB, level);
-					dashOrb.launchPropulsionBurst(player, look);
-					level.addFreshEntity(dashOrb);
-					DASH_FALL_IMMUNE_UNTIL.put(player.getUUID(), nowTick + 50L);
-					level.playSound(null, dashOrb.getX(), dashOrb.getY(), dashOrb.getZ(), ModSounds.RED_LAUNCH, SoundSource.PLAYERS, 1.0f, 1.2f);
-				} else {
-					BlueOrbEntity tpOrb = new BlueOrbEntity(ModEntityTypes.BLUE_ORB, level);
-					tpOrb.launchTeleportMarker(player, look);
-					level.addFreshEntity(tpOrb);
-					level.playSound(null, tpOrb.getX(), tpOrb.getY(), tpOrb.getZ(), ModSounds.BLUE_OPEN, SoundSource.PLAYERS, 0.9f, 1.35f);
-				}
-			}
+			case RED_REPULSE -> GojoSkillManager.startRedRepulse(player);
+			case BLUE_GRASP -> GojoSkillManager.startBlueGrasp(player, cooldowns, slot);
+			case INFINITY_FLASH -> GojoSkillManager.startInfinityFlash(player);
+			case RED_DETONATION -> GojoSkillManager.startRedDetonation(player);
+			case BLUE_SINGULARITY -> GojoSkillManager.startBlueSingularity(player);
+			case CRIMSON_ORBIT -> GojoSkillManager.startCrimsonOrbit(player);
+			case HOLLOW_PURPLE -> GojoSkillManager.startHollowPurple(player);
 			case DOMAIN_EXPANSION -> {
 				if (DomainExpansionManager.isOwnerInActiveDomain(player.getUUID()) || nowTick >= cooldowns[slot]) {
 					DomainExpansionManager.tryActivate(player, PLAYER_COOLDOWN_UNTIL);

@@ -6,16 +6,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.EnumSet;
 
 /**
- * Table des actions de combat. Valeurs PROVISOIRES (à régler en jeu).
- * Un sort sans définition (null) n'est pas contrôlé par la machine à états : comportement inchangé.
- * Pour l'instant seul Infinity (Gojo) est branché.
+ * Table des actions de combat.
  */
 public final class ActionDefs {
-	/** Coups 1 et 2 (Bim / Bam) : démarrage 3, impact 2, récupération 5 ; enchaînable au tick 10 (0,50 s, même rythme que la preview). */
+	/** Coups 1 et 2 (Bim / Bam) */
 	public static final ActionDef M1 = new ActionDef(ActionKind.M1, 3, 2, 5, 10,
 		EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
 
-	/** Coup 3 finisseur (Boum) : démarrage 4, impact 2, cooldown 10 ticks (0,50 s) après l'impact avant le combo suivant. */
+	/** Coup 3 finisseur (Boum) */
 	public static final ActionDef M1_FINISHER = new ActionDef(ActionKind.M1, 4, 2, 10, 16,
 		EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
 
@@ -24,14 +22,20 @@ public final class ActionDefs {
 	@Nullable
 	public static ActionDef of(CombatSpell spell) {
 		return switch (spell) {
-			case INFINITE_PULSE -> new ActionDef(ActionKind.SPELL, 2, 6, 6, 8,
+			case RED_REPULSE -> new ActionDef(ActionKind.SPELL, 5, 4, 4, 13,
 				EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
-			case INFINITE_PROJECTILE -> new ActionDef(ActionKind.SPELL, 3, 4, 8, 7,
+			case BLUE_GRASP -> new ActionDef(ActionKind.SPELL, 5, 11, 9, 25,
 				EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
-			case LIMITLESS_MAXIMUM -> new ActionDef(ActionKind.SPELL, 4, 10, 10, 14,
+			case INFINITY_FLASH -> new ActionDef(ActionKind.MOBILITY, 2, 3, 5, 10, ActionDef.ANY);
+			case RED_DETONATION -> new ActionDef(ActionKind.SPELL, 6, 3, 3, 12,
 				EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
-			case LIMITLESS_MOBILITY -> new ActionDef(ActionKind.MOBILITY, 1, 4, 4, 1, ActionDef.ANY);
-			default -> null; // Domaine, Sukuna, Eagle : pas encore migrés
+			case BLUE_SINGULARITY -> new ActionDef(ActionKind.SPELL, 8, 2, 2, 12,
+				EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
+			case CRIMSON_ORBIT -> new ActionDef(ActionKind.SPELL, 8, 2, 2, 12,
+				EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
+			case HOLLOW_PURPLE -> new ActionDef(ActionKind.ULTIMATE, 34, 5, 40, 79,
+				EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
+			default -> null; // Domaine, Sukuna, Eagle
 		};
 	}
 }

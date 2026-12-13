@@ -1,9 +1,11 @@
 package com.jjkcraft.spell;
 
+import com.jjkcraft.combat.HitstunManager;
 import com.jjkcraft.entity.DomainExpansionEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.SpellOrb;
 import com.jjkcraft.network.DomainStatePayload;
+import com.jjkcraft.network.HitstunPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -36,32 +38,24 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Sort 7 - Extension du Territoire : Sphere de l'Espace Infini (Muryokusho).
- * Sequence epuree :
- * 1. HAND_SIGN (0..40 ticks = 2.0s)
- * 2. WARP_TRANSITION (40..180 ticks = 7.0s) : bulle invisible (BARRIER) deja creee + marche infinie + faisceaux 3D
- * 3. ACTIVE (180..680 ticks = 25.0s, musique du domaine) : espace 360 infini sans limite ni drops, puis retour a startPos a la fin
- * 4. Apres la fin : l'encre noire se retire (INK_RECEDE_TICKS = 42 ticks, ~2.1s) en laissant revoir le monde
+ * Attaque 8 — Unlimited Void (Muryokusho) :
+ * - Rayon : 15 blocs
+ * - HAND_SIGN (0..16 ticks = 0.8s) + WARP_TRANSITION (17..36 ticks = 1.0s) : lanceur et victimes immobilisés
+ * - ACTIVE (37..136 ticks = 5.0s exactes) : le lanceur bouge librement, les victimes restent paralysées
+ * - COLLAPSE : restauration propre du terrain et des entités
  */
 public final class DomainExpansionManager {
-    public static final int DOMAIN_RADIUS = 20;
-    public static final int HAND_SIGN_END = 40;
-    public static final int WARP_TRANSITION_END = 180;
-    public static final int ACTIVE_END = 680;
-    // Formation de la bulle : les blocs interieurs disparaissent du bord vers le centre, au rythme de l'encre
-    public static final int FORMATION_TICKS = HAND_SIGN_END - 4;
+    public static final int DOMAIN_RADIUS = 15;
+    public static final int HAND_SIGN_END = 16;
+    public static final int WARP_TRANSITION_END = 36;
+    public static final int ACTIVE_END = 136; // 100 ticks = 5.0 secondes actives
+    public static final int FORMATION_TICKS = HAND_SIGN_END - 2;
 
-    // UPDATE_CLIENTS (2) | UPDATE_KNOWN_SHAPE (16) | UPDATE_SUPPRESS_DROPS (32) = 50
-    // Empeche les plantes/fleurs/herbes hautes de casser et de dropper des items au sol.
     private static final int SILENT_SET_BLOCK_FLAGS = 2 | 16 | 32;
 
-    // Marche infinie : quand le joueur s'eloigne de 14 blocs, il est ramene au centre ET toute la scene
-    // (creatures figees) est decalee du meme vecteur. Les distances relatives ne changent jamais :
-    // ce qu'on laisse derriere soi ne reapparait pas, ce qui est devant reste devant.
-    private static final double INFINITE_WALK_TRIGGER_RADIUS = 14.0;
+    private static final double INFINITE_WALK_TRIGGER_RADIUS = 10.5;
     private static final double INFINITE_WALK_TARGET_RADIUS = 0.0;
-    // Une creature decalee a plus de 17 blocs du centre est "rangee" hors de vue (au-dessus du domaine).
-    private static final double VISIBLE_RADIUS = 17.0;
+    private static final double VISIBLE_RADIUS = 13.5;
     private static final double PARK_HEIGHT = 40.0;
     private static final int BLINK_TICKS = 3;
     private static final Set<Relative> INFINITE_WRAP_RELATIVES = EnumSet.of(
@@ -238,6 +232,9 @@ public final class DomainExpansionManager {
         long[] cooldowns = cooldownMap.computeIfAbsent(ownerId, ignored -> new long[9]);
         cooldowns[CombatSpell.DOMAIN_EXPANSION.slotIndex()] = nowTick + CombatSpell.DOMAIN_EXPANSION.cooldownTicks(true);
 
+        // Lanceur immobilisé uniquement pendant la préparation et la transition
+        HitstunManager.applyParalysis(player, WARP_TRANSITION_END, nowTick);
+        GojoSkillManager.broadcastDomainAnim(player, 0, 0, ACTIVE_END);
         broadcastState(instance, player, true, false, DomainExpansionEntity.PHASE_HAND_SIGN, List.of());
         return true;
     }
@@ -337,10 +334,11 @@ public final class DomainExpansionManager {
 
             if (t <= HAND_SIGN_END) {
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_HAND_SIGN, t);
-                // Pendant la formation de la bulle (encre), les blocs interieurs disparaissent progressivement
                 formationStep(instance, owner, t);
+                if (owner != null && (t == 1 || t == 9)) {
+                    GojoSkillManager.broadcastDomainAnim(owner, t < 9 ? 0 : 1, t, ACTIVE_END);
+                }
             } else if (t <= WARP_TRANSITION_END) {
-                // La bulle invisible (BARRIER) et l'espace interieur vide sont deja crees des le debut de la transition
                 if (!instance.terrainAndShellBuilt) {
                     flattenInteriorAndSealShell(instance);
                     stabilizeEntitiesInsideBubble(instance);
@@ -348,20 +346,24 @@ public final class DomainExpansionManager {
                     instance.terrainAndShellBuilt = true;
                 }
                 discardDomainGeneratedItems(instance);
-                wrapOwnerForInfiniteWalk(instance, owner, t);
                 if (visual != null) visual.setDomainPhase(DomainExpansionEntity.PHASE_WARP_TRANSITION, t - HAND_SIGN_END);
                 if (owner != null) owner.resetFallDistance();
                 if (t == HAND_SIGN_END + 1) {
-                    // Les victimes sont envoyees tout de suite : leur client lance les souvenirs et la paralysie
+                    GojoSkillManager.broadcastDomainAnim(owner, 2, t, ACTIVE_END);
                     broadcastState(instance, owner, false, false, DomainExpansionEntity.PHASE_WARP_TRANSITION, collectCapturedIds(instance));
                 }
             } else if (t <= ACTIVE_END) {
-                // Transition directe WARP -> ACTIVE (aucun Impact Frame ni flash blanc)
                 if (!instance.terrainAndShellBuilt) {
                     flattenInteriorAndSealShell(instance);
                     stabilizeEntitiesInsideBubble(instance);
                     captureVictims(instance, owner);
                     instance.terrainAndShellBuilt = true;
+                }
+                if (t == WARP_TRANSITION_END + 1 && owner != null) {
+                    // Le lanceur retrouve sa liberté totale pendant que le Domaine reste actif
+                    HitstunManager.clear(server, owner.getUUID());
+                    ServerPlayNetworking.send(owner, new HitstunPayload(0));
+                    GojoSkillManager.broadcastDomainAnim(owner, 3, t, ACTIVE_END);
                 }
                 discardDomainGeneratedItems(instance);
                 wrapOwnerForInfiniteWalk(instance, owner, t);
@@ -371,7 +373,9 @@ public final class DomainExpansionManager {
                     broadcastState(instance, owner, false, true, DomainExpansionEntity.PHASE_ACTIVE, collectCapturedIds(instance));
                 }
             } else {
-                // Fin du domaine : le monde revient sous l'encre noire, qui se retire ensuite
+                if (owner != null) {
+                    GojoSkillManager.broadcastDomainAnim(owner, 4, t, ACTIVE_END);
+                }
                 cleanupInstance(instance, owner, true);
                 it.remove();
             }
@@ -883,6 +887,9 @@ public final class DomainExpansionManager {
             }
 
             if (owner != null && owner.isAlive() && !owner.isSpectator() && owner.level() == instance.level) {
+                HitstunManager.clear(owner.level().getServer(), owner.getUUID());
+                ServerPlayNetworking.send(owner, new HitstunPayload(0));
+                GojoSkillManager.broadcastDomainAnim(owner, 0, 0, 0);
                 owner.stopRiding();
                 owner.setDeltaMovement(Vec3.ZERO);
                 owner.resetFallDistance();

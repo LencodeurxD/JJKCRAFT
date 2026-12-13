@@ -1,8 +1,8 @@
 package com.jjkcraft.client.render;
 
 /**
- * Interface injectee sur AvatarRenderState pour transporter l'etat d'animation du Sort 1,
- * du mudra de Domain Expansion, des animations de coupure de Sukuna et du personnage 74.
+ * Interface injectée sur AvatarRenderState pour transporter l'état d'animation
+ * des 8 techniques Gojo, de Sukuna, d'Eagle et du personnage 74.
  */
 public interface AvatarRenderStateDuck {
 	float jjkcraft$getChannelBlend();
@@ -47,4 +47,29 @@ public interface AvatarRenderStateDuck {
 	float jjkcraft$getGojoM1Progress();
 	int jjkcraft$getGojoM1ComboIndex();
 	void jjkcraft$setGojoState(boolean active, int entityId, boolean sprinting, boolean onGround, float ageTicks, float moveSpeed, float m1Progress, int m1ComboIndex);
+
+	int jjkcraft$getGojoSkillId();
+	int jjkcraft$getGojoSkillPhase();
+	float jjkcraft$getGojoSkillAge();
+	int jjkcraft$getGojoSkillTotal();
+	boolean jjkcraft$hasGojoTarget();
+	float jjkcraft$getGojoTargetRelX();
+	float jjkcraft$getGojoTargetRelY();
+	float jjkcraft$getGojoTargetRelZ();
+	float jjkcraft$getGojoOriginRelX();
+	float jjkcraft$getGojoOriginRelY();
+	float jjkcraft$getGojoOriginRelZ();
+	void jjkcraft$setGojoSkillState(
+		int skillId,
+		int phase,
+		float age,
+		int total,
+		boolean hasTarget,
+		float targetRelX,
+		float targetRelY,
+		float targetRelZ,
+		float originRelX,
+		float originRelY,
+		float originRelZ
+	);
 }

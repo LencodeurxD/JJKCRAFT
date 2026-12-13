@@ -39,6 +39,18 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Unique private float jjkcraft$gojoM1Progress = -1.0f;
 	@Unique private int jjkcraft$gojoM1ComboIndex = 0;
 
+	@Unique private int jjkcraft$gojoSkillId = 0;
+	@Unique private int jjkcraft$gojoSkillPhase = 0;
+	@Unique private float jjkcraft$gojoSkillAge = 0.0f;
+	@Unique private int jjkcraft$gojoSkillTotal = 0;
+	@Unique private boolean jjkcraft$hasGojoTarget = false;
+	@Unique private float jjkcraft$gojoTargetRelX = 0.0f;
+	@Unique private float jjkcraft$gojoTargetRelY = 0.0f;
+	@Unique private float jjkcraft$gojoTargetRelZ = 0.0f;
+	@Unique private float jjkcraft$gojoOriginRelX = 0.0f;
+	@Unique private float jjkcraft$gojoOriginRelY = 0.0f;
+	@Unique private float jjkcraft$gojoOriginRelZ = 0.0f;
+
 	@Override public float jjkcraft$getChannelBlend() { return this.jjkcraft$blend; }
 	@Override public boolean jjkcraft$isChannelRed() { return this.jjkcraft$red; }
 	@Override public float jjkcraft$getChannelAgeTicks() { return this.jjkcraft$ageTicks; }
@@ -118,6 +130,7 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Override public float jjkcraft$getGojoMoveSpeed() { return this.jjkcraft$gojoMoveSpeed; }
 	@Override public float jjkcraft$getGojoM1Progress() { return this.jjkcraft$gojoM1Progress; }
 	@Override public int jjkcraft$getGojoM1ComboIndex() { return this.jjkcraft$gojoM1ComboIndex; }
+
 	@Override
 	public void jjkcraft$setGojoState(boolean active, int entityId, boolean sprinting, boolean onGround, float ageTicks, float moveSpeed, float m1Progress, int m1ComboIndex) {
 		this.jjkcraft$isGojo = active;
@@ -128,5 +141,44 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 		this.jjkcraft$gojoMoveSpeed = moveSpeed;
 		this.jjkcraft$gojoM1Progress = m1Progress;
 		this.jjkcraft$gojoM1ComboIndex = m1ComboIndex;
+	}
+
+	@Override public int jjkcraft$getGojoSkillId() { return this.jjkcraft$gojoSkillId; }
+	@Override public int jjkcraft$getGojoSkillPhase() { return this.jjkcraft$gojoSkillPhase; }
+	@Override public float jjkcraft$getGojoSkillAge() { return this.jjkcraft$gojoSkillAge; }
+	@Override public int jjkcraft$getGojoSkillTotal() { return this.jjkcraft$gojoSkillTotal; }
+	@Override public boolean jjkcraft$hasGojoTarget() { return this.jjkcraft$hasGojoTarget; }
+	@Override public float jjkcraft$getGojoTargetRelX() { return this.jjkcraft$gojoTargetRelX; }
+	@Override public float jjkcraft$getGojoTargetRelY() { return this.jjkcraft$gojoTargetRelY; }
+	@Override public float jjkcraft$getGojoTargetRelZ() { return this.jjkcraft$gojoTargetRelZ; }
+	@Override public float jjkcraft$getGojoOriginRelX() { return this.jjkcraft$gojoOriginRelX; }
+	@Override public float jjkcraft$getGojoOriginRelY() { return this.jjkcraft$gojoOriginRelY; }
+	@Override public float jjkcraft$getGojoOriginRelZ() { return this.jjkcraft$gojoOriginRelZ; }
+
+	@Override
+	public void jjkcraft$setGojoSkillState(
+		int skillId,
+		int phase,
+		float age,
+		int total,
+		boolean hasTarget,
+		float targetRelX,
+		float targetRelY,
+		float targetRelZ,
+		float originRelX,
+		float originRelY,
+		float originRelZ
+	) {
+		this.jjkcraft$gojoSkillId = skillId;
+		this.jjkcraft$gojoSkillPhase = phase;
+		this.jjkcraft$gojoSkillAge = age;
+		this.jjkcraft$gojoSkillTotal = total;
+		this.jjkcraft$hasGojoTarget = hasTarget;
+		this.jjkcraft$gojoTargetRelX = targetRelX;
+		this.jjkcraft$gojoTargetRelY = targetRelY;
+		this.jjkcraft$gojoTargetRelZ = targetRelZ;
+		this.jjkcraft$gojoOriginRelX = originRelX;
+		this.jjkcraft$gojoOriginRelY = originRelY;
+		this.jjkcraft$gojoOriginRelZ = originRelZ;
 	}
 }

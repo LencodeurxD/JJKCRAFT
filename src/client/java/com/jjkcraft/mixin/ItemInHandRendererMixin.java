@@ -3,12 +3,15 @@ package com.jjkcraft.mixin;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.ClientActionState;
+import com.jjkcraft.client.combat.ClientGojoActionState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.render.HandOrbRenderer;
+import com.jjkcraft.spell.GojoSkillManager;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
@@ -56,7 +59,6 @@ public abstract class ItemInHandRendererMixin {
 			float tremor = Mth.sin(ageTicks * 0.82f) * 0.008f * blend;
 			float enterY = (1.0f - blend) * -0.45f;
 			if (DomainClientState.isLocalSukunaDomain()) {
-				// Enmaten à deux mains devant l'écran
 				jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.RIGHT, 0.35f * blend, 0.36f * blend + tremor, -0.32f * blend);
 				jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.LEFT, -0.35f * blend, 0.36f * blend - tremor, 0.32f * blend);
 			} else {
@@ -76,6 +78,16 @@ public abstract class ItemInHandRendererMixin {
 			return;
 		}
 		if (ClientCharacterState.get() == JjkCharacter.GOJO) {
+			Minecraft mc = Minecraft.getInstance();
+			ClientGojoActionState.GojoAnimState gojoSkill = mc != null && mc.player != null
+				? ClientGojoActionState.get(mc.player.getId())
+				: null;
+			if (gojoSkill != null && !(gojoSkill.skillId == GojoSkillManager.SKILL_UNLIMITED_VOID && gojoSkill.phase >= 3)) {
+				renderGojoSkillFirstPerson(partialTick, poseStack, submitNodeCollector, playerState, gojoSkill);
+				ci.cancel();
+				return;
+			}
+
 			float m1 = ClientActionState.getLocalM1Progress(partialTick);
 			if (m1 >= 0.0f && m1 < 1.0f) {
 				int comboIdx = ClientActionState.getLocalM1ComboIndex();
@@ -157,6 +169,175 @@ public abstract class ItemInHandRendererMixin {
 		);
 		poseStack.popPose();
 		ci.cancel();
+	}
+
+	private void renderGojoSkillFirstPerson(
+		float partialTick,
+		PoseStack poseStack,
+		SubmitNodeCollector collector,
+		PlayerRenderState playerState,
+		ClientGojoActionState.GojoAnimState st
+	) {
+		float age = st.smoothAge(partialTick);
+		int phase = st.phase;
+		float tremor = Mth.sin(age * 1.4f) * 0.012f;
+
+		switch (st.skillId) {
+			case GojoSkillManager.SKILL_RED_REPULSE -> {
+				if (phase <= 1) {
+					// Mains rapprochées au torse + cœur rouge vibrant
+					poseStack.pushPose();
+					poseStack.translate(0.26f + tremor, 0.12f, -0.04f);
+					this.jjkcraft$invokeRenderPlayerArm(poseStack, collector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.LEFT, playerState);
+					poseStack.popPose();
+					poseStack.pushPose();
+					poseStack.translate(-0.26f - tremor, 0.12f, -0.04f);
+					this.jjkcraft$invokeRenderPlayerArm(poseStack, collector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.RIGHT, playerState);
+					poseStack.popPose();
+					poseStack.pushPose();
+					poseStack.translate(0.0f, -0.10f, -0.74f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f, 0.34f);
+					poseStack.popPose();
+				} else {
+					float spread = phase == 2 ? 0.16f : 0.05f;
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, -0.25f - spread, 0.30f, -0.22f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, 0.25f + spread, 0.30f, 0.22f);
+				}
+			}
+			case GojoSkillManager.SKILL_BLUE_GRASP -> {
+				if (phase <= 1) {
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.28f, 0.32f + tremor, -0.08f);
+					poseStack.pushPose();
+					poseStack.translate(0.22f, -0.06f, -0.78f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.28f);
+					poseStack.popPose();
+				} else if (phase == 2) {
+					float k = Mth.clamp((age - 4.0f) / 7.0f, 0.0f, 1.0f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, Mth.lerp(k, 0.28f, -0.18f), Mth.lerp(k, 0.32f, -0.25f), 0.10f);
+					poseStack.pushPose();
+					poseStack.translate(Mth.lerp(k, 0.22f, 0.05f), -0.04f, Mth.lerp(k, -0.78f, -0.58f));
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.26f);
+					poseStack.popPose();
+				} else if (phase == 3) {
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.32f, 0.42f, -0.20f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.32f, 0.42f, 0.20f);
+				} else {
+					float slam = phase == 4 ? 0.95f : 0.25f;
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.18f, slam, -0.12f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.18f, slam, 0.12f);
+				}
+			}
+			case GojoSkillManager.SKILL_INFINITY_FLASH -> {
+				float rush = phase == 1 ? -0.35f : 0.0f;
+				poseStack.pushPose();
+				poseStack.translate(-0.08f, -0.12f, -0.20f + rush * 0.25f);
+				jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.18f, 0.24f, 0.12f);
+				poseStack.popPose();
+			}
+			case GojoSkillManager.SKILL_RED_DETONATION -> {
+				if (phase <= 1) {
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.22f, 0.26f, 0.06f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, -0.35f, -0.22f + tremor, 0.12f);
+					poseStack.pushPose();
+					poseStack.translate(0.36f, -0.12f, -0.68f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f, 0.30f);
+					poseStack.popPose();
+				} else {
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.24f, 0.55f, -0.08f);
+				}
+			}
+			case GojoSkillManager.SKILL_BLUE_SINGULARITY -> {
+				if (phase <= 1) {
+					float grow = Mth.clamp(age / 7.5f, 0.25f, 1.0f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.22f, 0.22f + tremor, -0.18f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.22f, 0.22f - tremor, 0.18f);
+					poseStack.pushPose();
+					poseStack.translate(0.0f, -0.06f, -0.92f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.30f + grow * 0.42f);
+					poseStack.popPose();
+				} else {
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.12f, 0.45f, -0.15f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.12f, 0.45f, 0.15f);
+				}
+			}
+			case GojoSkillManager.SKILL_CRIMSON_ORBIT -> {
+				if (phase <= 1) {
+					poseStack.pushPose();
+					poseStack.translate(-0.14f + tremor, 0.36f, -0.12f);
+					this.jjkcraft$invokeRenderPlayerArm(poseStack, collector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.RIGHT, playerState);
+					poseStack.popPose();
+					poseStack.pushPose();
+					poseStack.translate(0.24f, 0.24f, -0.78f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f, 0.34f);
+					poseStack.popPose();
+				} else {
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.08f, 0.15f, -0.08f);
+				}
+			}
+			case GojoSkillManager.SKILL_HOLLOW_PURPLE -> {
+				if (phase == 0) {
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.45f, 0.20f, 0.22f);
+					poseStack.pushPose();
+					poseStack.translate(-0.56f, -0.06f, -0.82f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.38f);
+					poseStack.popPose();
+				} else if (phase == 1) {
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.45f, 0.20f, 0.22f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.45f, 0.20f, -0.22f);
+					poseStack.pushPose();
+					poseStack.translate(-0.56f, -0.06f, -0.82f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f, 0.38f);
+					poseStack.popPose();
+					poseStack.pushPose();
+					poseStack.translate(0.56f, -0.06f, -0.82f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f, 0.38f);
+					poseStack.popPose();
+				} else if (phase == 2) {
+					float conv = Mth.clamp((age - 12.0f) / 8.0f, 0.0f, 1.0f);
+					float xOff = Mth.lerp(conv, 0.56f, 0.0f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, Mth.lerp(conv, -0.45f, -0.18f), 0.26f, 0.14f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, Mth.lerp(conv, 0.45f, 0.18f), 0.26f, -0.14f);
+					poseStack.pushPose();
+					poseStack.translate(-xOff, -0.06f, -0.86f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.BLUE, age, 1.0f - conv * 0.3f, 0.38f);
+					poseStack.popPose();
+					poseStack.pushPose();
+					poseStack.translate(xOff, -0.06f, -0.86f);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.RED, age, 1.0f - conv * 0.3f, 0.38f);
+					poseStack.popPose();
+				} else if (phase <= 5) {
+					float push = phase == 5 ? -0.12f : 0.0f;
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.RIGHT, 0.22f, 0.30f + tremor, -0.12f);
+					jjkcraft$renderArmSwing(poseStack, collector, playerState, HumanoidArm.LEFT, -0.22f, 0.30f - tremor, 0.12f);
+					poseStack.pushPose();
+					poseStack.translate(0.0f, -0.06f, -0.94f + push);
+					HandOrbRenderer.submitOrb(poseStack, collector, HandOrbRenderer.OrbColor.PURPLE, age, 1.0f, 0.52f);
+					poseStack.popPose();
+				} else {
+					// Contrecoup (2,0s) : mains basses et tremblantes
+					float slump = Mth.sin(age * 0.35f) * 0.025f;
+					poseStack.pushPose();
+					poseStack.translate(0.10f, -0.28f + slump, 0.0f);
+					this.jjkcraft$invokeRenderPlayerArm(poseStack, collector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.RIGHT, playerState);
+					poseStack.popPose();
+					poseStack.pushPose();
+					poseStack.translate(-0.10f, -0.28f - slump, 0.0f);
+					this.jjkcraft$invokeRenderPlayerArm(poseStack, collector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.LEFT, playerState);
+					poseStack.popPose();
+				}
+			}
+			case GojoSkillManager.SKILL_UNLIMITED_VOID -> {
+				if (phase <= 1) {
+					poseStack.pushPose();
+					poseStack.translate(-0.28f + tremor, 0.22f, -0.09f);
+					this.jjkcraft$invokeRenderPlayerArm(poseStack, collector, FULL_BRIGHT_LIGHT, 0.0f, 0.0f, HumanoidArm.RIGHT, playerState);
+					poseStack.popPose();
+				}
+			}
+			default -> {
+				// no-op
+			}
+		}
 	}
 
 	private static final float SHOULDER_X = 0.45f;
