@@ -8,6 +8,7 @@ import com.jjkcraft.client.combat.GuardClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
 import com.jjkcraft.client.render.GojoAnimationHelper;
 import com.jjkcraft.client.render.SukunaAnimationHelper;
+import com.jjkcraft.network.SukunaAnimPayload;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -35,14 +36,29 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 			return;
 		}
 
-		if (duck.jjkcraft$isGojo() && GuardClientState.isGuardingEntity(duck.jjkcraft$getGojoEntityId())) {
-			// Garde : bras croises devant le torse
-			this.rightArm.xRot = -1.25f;
-			this.rightArm.yRot = -0.95f;
-			this.rightArm.zRot = 0.10f;
-			this.leftArm.xRot = -1.25f;
-			this.leftArm.yRot = 0.95f;
-			this.leftArm.zRot = -0.10f;
+		int guardEntityId = duck.jjkcraft$isSukuna()
+			? duck.jjkcraft$getSukunaEntityId()
+			: duck.jjkcraft$getGojoEntityId();
+		if ((duck.jjkcraft$isGojo() || duck.jjkcraft$isSukuna())
+			&& GuardClientState.isGuardingEntity(guardEntityId)) {
+			if (duck.jjkcraft$isSukuna()) {
+				// Les quatre bras protegent le visage et le torse.
+				this.rightArm.xRot = -1.38f;
+				this.rightArm.yRot = -0.78f;
+				this.rightArm.zRot = 0.18f;
+				this.leftArm.xRot = -1.38f;
+				this.leftArm.yRot = 0.78f;
+				this.leftArm.zRot = -0.18f;
+				SukunaAnimationHelper.syncGuardPose(duck);
+			} else {
+				// Garde de Gojo : bras croises devant le torse.
+				this.rightArm.xRot = -1.25f;
+				this.rightArm.yRot = -0.95f;
+				this.rightArm.zRot = 0.10f;
+				this.leftArm.xRot = -1.25f;
+				this.leftArm.yRot = 0.95f;
+				this.leftArm.zRot = -0.10f;
+			}
 			return;
 		}
 
@@ -76,6 +92,84 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 
 		int sukunaMode = duck.jjkcraft$getSukunaMode();
 		float sukunaHoldBlend = duck.jjkcraft$getSukunaHoldBlend();
+		if ((sukunaMode == 4 || sukunaMode == 5 || sukunaMode == SukunaAnimPayload.MODE_FUGA_CHARGE
+			|| sukunaMode == SukunaAnimPayload.MODE_FUGA_RELEASE) && duck.jjkcraft$isSukuna()) {
+			// Conserve idle/marche/course sous la pose speciale des quatre bras.
+			if (!avatarState.isCrouching && avatarState.swimAmount <= 0.01f) {
+				SukunaAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
+			} else {
+				SukunaAnimationHelper.syncAuxiliaryPose(duck, 0.0f, avatarState.isCrouching);
+			}
+
+			float p = duck.jjkcraft$getSukunaProgress();
+			float strength = Mth.sin(p * p * (3.0f - 2.0f * p) * (float) Math.PI);
+			if (sukunaMode == 4 || sukunaMode == SukunaAnimPayload.MODE_FUGA_CHARGE) {
+				float gather = Mth.clamp(p / 0.78f, 0.0f, 1.0f);
+				gather = gather * gather * (3.0f - 2.0f * gather);
+				if (sukunaMode == SukunaAnimPayload.MODE_FUGA_CHARGE) {
+					float draw = Mth.clamp(p / 0.82f, 0.0f, 1.0f);
+					this.rightArm.xRot = Mth.lerp(0.92f, this.rightArm.xRot, -0.92f - 0.46f * draw - 0.035f * strength);
+					this.rightArm.yRot = Mth.lerp(0.92f, this.rightArm.yRot, -1.02f - 0.30f * draw);
+					this.rightArm.zRot = Mth.lerp(0.92f, this.rightArm.zRot, 0.48f + 0.04f * draw);
+					this.leftArm.xRot = Mth.lerp(0.92f, this.leftArm.xRot, -1.08f - 0.18f * draw - 0.035f * strength);
+					this.leftArm.yRot = Mth.lerp(0.92f, this.leftArm.yRot, -0.52f - 0.12f * draw);
+					this.leftArm.zRot = Mth.lerp(0.92f, this.leftArm.zRot, -0.48f - 0.04f * draw);
+				} else {
+					this.rightArm.xRot = Mth.lerp(0.9f, this.rightArm.xRot, -0.72f - 0.16f * gather - 0.05f * strength);
+					this.rightArm.yRot = Mth.lerp(0.9f, this.rightArm.yRot, -0.88f - 0.30f * gather);
+					this.rightArm.zRot = Mth.lerp(0.9f, this.rightArm.zRot, 0.42f + 0.08f * gather);
+					this.leftArm.xRot = Mth.lerp(0.9f, this.leftArm.xRot, -0.78f - 0.18f * gather - 0.05f * strength);
+					this.leftArm.yRot = Mth.lerp(0.9f, this.leftArm.yRot, -1.12f - 0.25f * gather);
+					this.leftArm.zRot = Mth.lerp(0.9f, this.leftArm.zRot, 0.38f + 0.08f * gather);
+				}
+				this.body.yRot -= 0.28f + 0.08f * gather;
+			} else {
+				float sweep = p * p * (3.0f - 2.0f * p);
+				if (sukunaMode == SukunaAnimPayload.MODE_FUGA_RELEASE) {
+					float flick = Mth.sin(sweep * (float) Math.PI);
+					this.rightArm.xRot = Mth.lerp(0.92f, this.rightArm.xRot, Mth.lerp(sweep, -1.32f, -0.46f) - 0.18f * flick);
+					this.rightArm.yRot = Mth.lerp(0.92f, this.rightArm.yRot, Mth.lerp(sweep, -1.28f, -0.22f));
+					this.rightArm.zRot = Mth.lerp(0.92f, this.rightArm.zRot, 0.42f * (1.0f - sweep));
+					this.leftArm.xRot = Mth.lerp(0.92f, this.leftArm.xRot, Mth.lerp(sweep, -1.24f, -0.68f));
+					this.leftArm.yRot = Mth.lerp(0.92f, this.leftArm.yRot, Mth.lerp(sweep, -0.62f, -0.18f));
+					this.leftArm.zRot = Mth.lerp(0.92f, this.leftArm.zRot, -0.38f * (1.0f - sweep));
+					this.body.yRot -= 0.20f * (1.0f - sweep);
+					SukunaAnimationHelper.syncRealitySlashPose(duck, sukunaMode, p);
+					return;
+				}
+				this.rightArm.xRot = Mth.lerp(0.92f, this.rightArm.xRot, Mth.lerp(sweep, -0.88f, -1.86f));
+				this.rightArm.yRot = Mth.lerp(0.92f, this.rightArm.yRot, Mth.lerp(sweep, -1.12f, -0.12f));
+				this.rightArm.zRot = Mth.lerp(0.92f, this.rightArm.zRot, Mth.lerp(sweep, 0.48f, 0.12f));
+				this.leftArm.xRot = Mth.lerp(0.92f, this.leftArm.xRot, Mth.lerp(sweep, -0.96f, -1.72f));
+				this.leftArm.yRot = Mth.lerp(0.92f, this.leftArm.yRot, Mth.lerp(sweep, -1.35f, 0.12f));
+				this.leftArm.zRot = Mth.lerp(0.92f, this.leftArm.zRot, Mth.lerp(sweep, 0.46f, -0.12f));
+				this.body.yRot -= Mth.lerp(sweep, 0.30f, -0.18f);
+			}
+			SukunaAnimationHelper.syncRealitySlashPose(duck, sukunaMode, p);
+			return;
+		}
+		if (sukunaMode == 3 && duck.jjkcraft$isSukuna()) {
+			// Garde d'abord la pose procedurale courante de Sukuna (idle, marche ou course).
+			if (!avatarState.isCrouching && avatarState.swimAmount <= 0.01f) {
+				SukunaAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
+			} else {
+				SukunaAnimationHelper.syncAuxiliaryPose(duck, 0.0f, avatarState.isCrouching);
+			}
+
+			// Cleave ne remplace que le bras superieur droit; les autres membres gardent leur pose.
+			float p = duck.jjkcraft$getSukunaProgress();
+			float raise = Mth.clamp(p / 0.48f, 0.0f, 1.0f);
+			float settle = Mth.clamp((p - 0.72f) / 0.28f, 0.0f, 1.0f);
+			float snapPhase = Mth.clamp((p - 0.46f) / 0.27f, 0.0f, 1.0f);
+			float snap = Mth.sin(snapPhase * (float) Math.PI);
+			float overhead = Mth.lerp(raise, -0.30f, -2.72f) - 0.22f * snap;
+			overhead = Mth.lerp(settle, overhead, -2.62f);
+			float pitchRad = avatarState.xRot * ((float) Math.PI / 180.0f) * 0.55f;
+			this.rightArm.xRot = Mth.lerp(0.9f, this.rightArm.xRot, overhead + pitchRad * 0.15f);
+			this.rightArm.yRot = Mth.lerp(0.9f, this.rightArm.yRot, -0.22f + snap * 0.14f);
+			this.rightArm.zRot = Mth.lerp(0.9f, this.rightArm.zRot, -0.08f);
+			return;
+		}
 		if (sukunaMode >= 0 || sukunaHoldBlend > 0.02f) {
 			applySukunaThirdPersonPose(avatarState, duck, sukunaMode, sukunaHoldBlend);
 			if (duck.jjkcraft$isSukuna()) {
@@ -220,6 +314,21 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 			this.leftArm.xRot = Mth.lerp(env * 0.65f, this.leftArm.xRot, 0.28f);
 			this.body.yRot = Mth.lerp(env, this.body.yRot, Mth.lerp(sweep, -0.22f * dx, 0.22f * dx));
 			this.body.xRot = Mth.lerp(env, this.body.xRot, 0.14f);
+			return;
+		}
+		if (sukunaMode == 3) {
+			float p = duck.jjkcraft$getSukunaProgress();
+			float raise = Mth.clamp(p / 0.48f, 0.0f, 1.0f);
+			float settle = Mth.clamp((p - 0.72f) / 0.28f, 0.0f, 1.0f);
+			float snapPhase = Mth.clamp((p - 0.46f) / 0.27f, 0.0f, 1.0f);
+			float snap = Mth.sin(snapPhase * (float) Math.PI);
+			float overhead = Mth.lerp(raise, -0.30f, -2.72f) - 0.22f * snap;
+			overhead = Mth.lerp(settle, overhead, -2.62f);
+			this.rightArm.xRot = Mth.lerp(0.9f, this.rightArm.xRot, overhead + pitchRad * 0.15f);
+			this.rightArm.yRot = Mth.lerp(0.9f, this.rightArm.yRot, -0.22f + snap * 0.14f);
+			this.rightArm.zRot = Mth.lerp(0.9f, this.rightArm.zRot, -0.08f);
+			this.head.xRot = Mth.lerp(0.25f, this.head.xRot, -0.12f);
+			this.body.xRot = Mth.lerp(0.35f, this.body.xRot, -0.04f);
 			return;
 		}
 		float age = duck.jjkcraft$getSukunaHoldTicks();

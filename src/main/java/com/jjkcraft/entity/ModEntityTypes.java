@@ -54,6 +54,10 @@ public final class ModEntityTypes {
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("spider_cut_fx")
 	);
+	public static final ResourceKey<EntityType<?>> FUGA_ARROW_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("fuga_arrow")
+	);
 
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
@@ -206,6 +210,16 @@ public final class ModEntityTypes {
 			.clientTrackingRange(32)
 			.updateInterval(1)
 			.build(SPIDER_CUT_FX_KEY)
+	);
+	public static final EntityType<FugaArrowEntity> FUGA_ARROW = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		FUGA_ARROW_KEY,
+		EntityType.Builder.<FugaArrowEntity>of(FugaArrowEntity::new, MobCategory.MISC)
+			.sized(0.35f, 0.35f)
+			.fireImmune()
+			.clientTrackingRange(48)
+			.updateInterval(1)
+			.build(FUGA_ARROW_KEY)
 	);
 
 	private ModEntityTypes() {

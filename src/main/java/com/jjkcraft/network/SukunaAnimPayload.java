@@ -19,6 +19,11 @@ public record SukunaAnimPayload(
 	public static final int MODE_CROSS_X = 0;
 	public static final int MODE_PROJECTILE = 1;
 	public static final int MODE_HOLD = 2;
+	public static final int MODE_CLEAVE_SNAP = 3;
+	public static final int MODE_REALITY_CHARGE = 4;
+	public static final int MODE_REALITY_RELEASE = 5;
+	public static final int MODE_FUGA_CHARGE = 6;
+	public static final int MODE_FUGA_RELEASE = 7;
 
 	public static final Type<SukunaAnimPayload> TYPE =
 		new Type<>(JjkcraftMod.id("sukuna_anim"));

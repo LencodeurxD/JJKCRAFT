@@ -1,6 +1,7 @@
 package com.jjkcraft.client.render;
 
 import com.jjkcraft.client.combat.SukunaIntroState;
+import com.jjkcraft.network.SukunaAnimPayload;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
@@ -314,6 +315,69 @@ public final class SukunaAnimationHelper {
 		anim.layerState.markingAlpha = target.markingAlpha;
 		anim.layerState.smirkAlpha = target.smirkAlpha;
 		anim.lastModeTag = 100;
+		anim.lastAgeTicks = age;
+	}
+
+	/** Pose les deux bras inferieurs en garde pour completer le blocage des deux bras superieurs. */
+	public static void syncGuardPose(AvatarRenderStateDuck duck) {
+		int entityId = duck.jjkcraft$getSukunaEntityId();
+		float age = duck.jjkcraft$getSukunaAgeTicks();
+		AnimState anim = STATES.computeIfAbsent(entityId, ignored -> new AnimState());
+		PoseSnapshot target = anim.targetPose;
+		float introElapsed = SukunaIntroState.sampleElapsed(entityId, age);
+		setTransformedFullLower(entityId, introElapsed, target);
+
+		setLowerArm(target.rLower, 1.0f, -1.28f, -0.34f, 0.24f, -0.72f, -0.12f, 0.14f);
+		setLowerArm(target.lLower, 1.0f, -1.28f, 0.34f, -0.24f, -0.72f, 0.12f, -0.14f);
+
+		anim.layerState.rightLower.copyFrom(target.rLower);
+		anim.layerState.leftLower.copyFrom(target.lLower);
+		anim.layerState.markingAlpha = target.markingAlpha;
+		anim.layerState.smirkAlpha = target.smirkAlpha;
+		anim.lastModeTag = 101;
+		anim.lastAgeTicks = age;
+	}
+
+	/** Animation de charge et de liberation de Reality Slash sur les deux bras inferieurs. */
+	public static void syncRealitySlashPose(AvatarRenderStateDuck duck, int mode, float progress) {
+		int entityId = duck.jjkcraft$getSukunaEntityId();
+		float age = duck.jjkcraft$getSukunaAgeTicks();
+		AnimState anim = STATES.computeIfAbsent(entityId, ignored -> new AnimState());
+		PoseSnapshot target = anim.targetPose;
+		float introElapsed = SukunaIntroState.sampleElapsed(entityId, age);
+		setTransformedFullLower(entityId, introElapsed, target);
+
+		if (mode == 4 || mode == SukunaAnimPayload.MODE_FUGA_CHARGE) {
+			float charge = Mth.clamp(progress, 0.0f, 1.0f);
+			charge = charge * charge * (3.0f - 2.0f * charge);
+			float pulse = Mth.sin(charge * (float) Math.PI);
+			if (mode == SukunaAnimPayload.MODE_FUGA_CHARGE) {
+				setLowerArm(target.rLower, 1.0f, -0.95f - charge * 0.18f, -0.28f, 0.54f,
+					-0.78f - pulse * 0.10f, -0.08f, 0.10f);
+				setLowerArm(target.lLower, 1.0f, -1.08f - charge * 0.10f, -0.62f, -0.48f,
+					-0.72f - pulse * 0.08f, 0.08f, -0.08f);
+			} else {
+				setLowerArm(target.rLower, 1.0f, -0.72f - charge * 0.12f, -0.72f, 0.46f,
+					-0.82f - pulse * 0.12f, -0.18f, 0.18f);
+				setLowerArm(target.lLower, 1.0f, -0.78f - charge * 0.10f, -1.02f, 0.40f,
+					-0.78f - pulse * 0.12f, -0.22f, 0.16f);
+			}
+		} else {
+			float sweep = Mth.clamp(progress, 0.0f, 1.0f);
+			float ease = sweep * sweep * (3.0f - 2.0f * sweep);
+			setLowerArm(target.rLower, 1.0f,
+				Mth.lerp(ease, -0.84f, -1.45f), Mth.lerp(ease, -0.72f, -0.08f),
+				Mth.lerp(ease, 0.46f, 0.18f), -0.72f, -0.10f, 0.10f);
+			setLowerArm(target.lLower, 1.0f,
+				Mth.lerp(ease, -0.88f, -1.42f), Mth.lerp(ease, -1.02f, 0.08f),
+				Mth.lerp(ease, 0.40f, -0.18f), -0.70f, 0.10f, -0.10f);
+		}
+
+		anim.layerState.rightLower.copyFrom(target.rLower);
+		anim.layerState.leftLower.copyFrom(target.lLower);
+		anim.layerState.markingAlpha = target.markingAlpha;
+		anim.layerState.smirkAlpha = target.smirkAlpha;
+		anim.lastModeTag = 102;
 		anim.lastAgeTicks = age;
 	}
 

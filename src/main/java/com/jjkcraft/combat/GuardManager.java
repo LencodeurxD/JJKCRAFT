@@ -61,7 +61,8 @@ public final class GuardManager {
 	private static boolean canGuard(ServerPlayer player) {
 		return player.isAlive()
 			&& !player.isSpectator()
-			&& PlayerCharacterManager.getCharacter(player) == JjkCharacter.GOJO
+			&& (PlayerCharacterManager.getCharacter(player) == JjkCharacter.GOJO
+				|| PlayerCharacterManager.getCharacter(player) == JjkCharacter.SUKUNA)
 			&& !HitstunManager.isStunned(player.getUUID(), player.level().getGameTime())
 			&& !DomainExpansionManager.isCapturedVictim(player.getUUID());
 	}

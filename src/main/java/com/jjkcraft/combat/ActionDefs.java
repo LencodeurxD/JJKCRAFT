@@ -36,6 +36,16 @@ public final class ActionDefs {
 				EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
 			case HOLLOW_PURPLE -> new ActionDef(ActionKind.ULTIMATE, GojoParameters.HOLLOW_PURPLE_STARTUP, GojoParameters.HOLLOW_PURPLE_ACTIVE, GojoParameters.HOLLOW_PURPLE_RECOVERY, GojoParameters.HOLLOW_PURPLE_CANCEL_FROM,
 				EnumSet.of(ActionKind.M1, ActionKind.SPELL, ActionKind.MOBILITY, ActionKind.ULTIMATE));
+			case SUKUNA_REALITY_SLASH -> new ActionDef(ActionKind.SPELL,
+				com.jjkcraft.parameter.SukunaParameters.REALITY_SLASH_CHARGE_TICKS, 1,
+				com.jjkcraft.parameter.SukunaParameters.REALITY_SLASH_RELEASE_TICKS,
+				com.jjkcraft.parameter.SukunaParameters.REALITY_SLASH_CHARGE_TICKS + 1,
+				EnumSet.noneOf(ActionKind.class));
+			case SUKUNA_FUGA -> new ActionDef(ActionKind.SPELL,
+				com.jjkcraft.parameter.SukunaParameters.FUGA_CHARGE_TICKS, 1,
+				com.jjkcraft.parameter.SukunaParameters.FUGA_RELEASE_ANIMATION_TICKS,
+				com.jjkcraft.parameter.SukunaParameters.FUGA_CHARGE_TICKS + 1,
+				EnumSet.noneOf(ActionKind.class));
 			default -> null; // Domaine, Sukuna, Eagle
 		};
 	}

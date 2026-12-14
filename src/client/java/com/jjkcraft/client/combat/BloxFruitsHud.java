@@ -4,6 +4,7 @@ import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.JjkcraftClient;
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.network.EagleActionPayload;
+import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.GojoSkillManager;
 import net.minecraft.client.DeltaTracker;
@@ -44,6 +45,7 @@ public final class BloxFruitsHud {
 
 		List<CombatSpell> spells = CombatSpell.forCharacter(character).stream()
 			.filter(spell -> !spell.isLegacyDisabled())
+			.sorted((first, second) -> Integer.compare(first.slotIndex(), second.slotIndex()))
 			.toList();
 		if (spells.isEmpty()) {
 			return;
@@ -143,6 +145,12 @@ public final class BloxFruitsHud {
 				|| (spell == CombatSpell.SUKUNA_SLASH_PROJECTILE && ClientSukunaAnimState.isKickSequenceBusy())
 				|| (spell == CombatSpell.SUKUNA_CUTTING_DASH && ClientSukunaAnimState.isDashBusy())
 				|| (spell == CombatSpell.SUKUNA_SPIDER_CUT && ClientSukunaAnimState.isSpiderCutBusy())
+				|| (spell == CombatSpell.SUKUNA_REALITY_SLASH
+					&& (ClientSukunaAnimState.getLocalSlashMode() == SukunaAnimPayload.MODE_REALITY_CHARGE
+						|| ClientSukunaAnimState.getLocalSlashMode() == SukunaAnimPayload.MODE_REALITY_RELEASE))
+				|| (spell == CombatSpell.SUKUNA_FUGA
+					&& (ClientSukunaAnimState.getLocalSlashMode() == SukunaAnimPayload.MODE_FUGA_CHARGE
+						|| ClientSukunaAnimState.getLocalSlashMode() == SukunaAnimPayload.MODE_FUGA_RELEASE))
 				|| (spell == CombatSpell.EAGLE_FLIGHT && EagleClientState.isFlying())
 				|| (spell == CombatSpell.EAGLE_X && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_VORTEX_X)
 				|| (spell == CombatSpell.EAGLE_C && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_CLAW_C)
@@ -187,7 +195,7 @@ public final class BloxFruitsHud {
 			);
 
 			float keyScale = spells.size() > 5 ? 0.92f : 0.98f;
-			String keyLabel = (spell == CombatSpell.SUKUNA_SLASH_PROJECTILE || spell == CombatSpell.SUKUNA_CUTTING_DASH || spell == CombatSpell.SUKUNA_SPIDER_CUT)
+			String keyLabel = (spell == CombatSpell.SUKUNA_SLASH_PROJECTILE || spell == CombatSpell.SUKUNA_CUTTING_DASH || spell == CombatSpell.SUKUNA_SPIDER_CUT || spell == CombatSpell.SUKUNA_REALITY_SLASH || spell == CombatSpell.SUKUNA_FUGA)
 				? spell.defaultKeyLabel()
 				: JjkcraftClient.getMoveKeyLabel(slot, spell.defaultKeyLabel());
 			String keyText = "[" + keyLabel + "]";

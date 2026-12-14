@@ -34,7 +34,8 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 
 	@Override
 	protected boolean affectedByCulling(SukunaSlashEntity entity) {
-		return entity.getSlashMode() != SukunaSlashEntity.MODE_WORLD_CUTTING;
+		return entity.getSlashMode() != SukunaSlashEntity.MODE_WORLD_CUTTING
+			&& entity.getSlashMode() != SukunaSlashEntity.MODE_REALITY_SLASH;
 	}
 
 	@Override
@@ -69,7 +70,8 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 		}
 
 		boolean isProj = state.slashMode == SukunaSlashEntity.MODE_PROJECTILE;
-		boolean isWorldCut = state.slashMode == SukunaSlashEntity.MODE_WORLD_CUTTING;
+		boolean isWorldCut = state.slashMode == SukunaSlashEntity.MODE_WORLD_CUTTING
+			|| state.slashMode == SukunaSlashEntity.MODE_REALITY_SLASH;
 		boolean isCleave = state.slashMode == SukunaSlashEntity.MODE_CLEAVE;
 		boolean isM1X = state.slashMode == SukunaSlashEntity.MODE_M1_X;
 		float maxTicks = isWorldCut

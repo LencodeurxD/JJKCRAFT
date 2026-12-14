@@ -42,6 +42,7 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	public static final int MODE_WORLD_CUTTING = 2;
 	public static final int MODE_CLEAVE = 3;
 	public static final int MODE_M1_X = 4;
+	public static final int MODE_REALITY_SLASH = 5;
 
 	public static final double SPEED_BLOCKS_PER_TICK = SukunaParameters.SLASH_PROJECTILE_SPEED;
 	public static final int PROJECTILE_LIFE_TICKS = SukunaParameters.SLASH_PROJECTILE_LIFE_TICKS;
@@ -56,6 +57,7 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	public static final double WORLD_SLASH_HALF_SPAN = SukunaParameters.WORLD_SLASH_HALF_SPAN;
 	public static final int WORLD_SLASH_MAX_SLICED_ENTITIES = SukunaParameters.WORLD_SLASH_MAX_SLICED_ENTITIES;
 	public static final float WORLD_SLASH_MIN_DAMAGE = SukunaParameters.WORLD_SLASH_MIN_DAMAGE;
+	public static final float REALITY_SLASH_DAMAGE = SukunaParameters.REALITY_SLASH_DAMAGE;
 
 	private static final int[] BLADE_SAMPLE_ORDER = {4, 3, 5, 2, 6, 1, 7, 0, 8};
 
@@ -176,6 +178,7 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 		int maxAge = switch (mode) {
 			case MODE_PROJECTILE -> PROJECTILE_LIFE_TICKS;
 			case MODE_WORLD_CUTTING -> WORLD_SLASH_LIFE_TICKS;
+			case MODE_REALITY_SLASH -> WORLD_SLASH_LIFE_TICKS;
 			case MODE_CLEAVE -> CLEAVE_LIFE_TICKS;
 			default -> CROSS_LIFE_TICKS;
 		};
@@ -276,6 +279,36 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 					this.distanceTraveled += SPEED_BLOCKS_PER_TICK;
 					Vec3 end = start.add(stepDelta);
 					this.setPos(end.x, end.y, end.z);
+				} else if (mode == MODE_REALITY_SLASH) {
+					Vec3 start = this.position();
+					if (activeAge == 0) {
+						serverLevel.playSound(null, start.x, start.y, start.z, ModSounds.DOMAIN_IMPACT, SoundSource.PLAYERS, 1.35f, 0.82f);
+					}
+					if (activeAge == 1) {
+						ImpactFramePayload boom = new ImpactFramePayload(0.78f, ImpactFramePayload.PHASE_BOOM);
+						for (ServerPlayer watcher : serverLevel.players()) {
+							if (watcher.position().distanceToSqr(start) <= 2304.0) {
+								ServerPlayNetworking.send(watcher, boom);
+							}
+						}
+					}
+
+					Vec3 stepDelta = this.forwardDir.scale(SPEED_BLOCKS_PER_TICK);
+					int substeps = 14;
+					Vec3 subVec = stepDelta.scale(1.0 / substeps);
+					for (int i = 0; i < substeps; i++) {
+						Vec3 probe = start.add(subVec.scale(i + 0.5));
+						damageIntersectingMobs(serverLevel, probe, false, true);
+					}
+
+					if (activeAge == 6 || activeAge == 13) {
+						Vec3 mid = start.add(stepDelta.scale(0.5));
+						serverLevel.playSound(null, mid.x, mid.y, mid.z, ModSounds.HOLLOW_PURPLE_TRAVEL, SoundSource.PLAYERS, 0.90f, 1.35f);
+					}
+
+					this.distanceTraveled += SPEED_BLOCKS_PER_TICK;
+					Vec3 end = start.add(stepDelta);
+					this.setPos(end.x, end.y, end.z);
 				}
 			}
 			if (activeAge >= maxAge) {
@@ -285,8 +318,10 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 			this.entityData.set(DATA_AGE_TICKS, age + 1);
 		} else {
 			if (activeAge >= 0) {
-				emitClientSweepParticles(level, mode, activeAge);
-				if ((mode == MODE_PROJECTILE || mode == MODE_WORLD_CUTTING) && activeAge < maxAge) {
+				if (mode != MODE_REALITY_SLASH) {
+					emitClientSweepParticles(level, mode, activeAge);
+				}
+				if ((mode == MODE_PROJECTILE || mode == MODE_WORLD_CUTTING || mode == MODE_REALITY_SLASH) && activeAge < maxAge) {
 					Vec3 dir = computeForwardFromAngles(getBaseYaw(), getBasePitch());
 					this.setPos(
 						this.getX() + dir.x * SPEED_BLOCKS_PER_TICK,
@@ -668,6 +703,10 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	}
 
 	private void damageIntersectingMobs(ServerLevel level, Vec3 center, boolean worldCut) {
+		damageIntersectingMobs(level, center, worldCut, false);
+	}
+
+	private void damageIntersectingMobs(ServerLevel level, Vec3 center, boolean worldCut, boolean realitySlash) {
 		ServerPlayer owner = this.ownerUuid != null ? level.getServer().getPlayerList().getPlayer(this.ownerUuid) : null;
 		Vec3 fwd = this.forwardDir;
 		Vec3 worldUp = Math.abs(fwd.y) > 0.96 ? new Vec3(0.0, 0.0, 1.0) : new Vec3(0.0, 1.0, 0.0);
@@ -679,10 +718,11 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 		Vec3 bladeDir = camRight.scale(cosR).subtract(camUp.scale(sinR)).normalize();
 		Vec3 bladeNormal = camRight.scale(sinR).add(camUp.scale(cosR)).normalize();
 
-		double halfLength = worldCut ? 7.5 : 1.45;
-		double halfThickness = worldCut ? 1.35 : 0.28;
-		double halfDepth = worldCut ? 1.10 : 0.65;
-		double broadInflate = worldCut ? 8.5 : 2.4;
+		boolean megaSlash = worldCut || realitySlash;
+		double halfLength = megaSlash ? 7.5 : 1.45;
+		double halfThickness = megaSlash ? 1.35 : 0.28;
+		double halfDepth = megaSlash ? 1.10 : 0.65;
+		double broadInflate = megaSlash ? 8.5 : 2.4;
 
 		AABB broad = new AABB(center, center).inflate(broadInflate);
 		List<LivingEntity> candidates = level.getEntitiesOfClass(
@@ -707,6 +747,8 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 				if (worldCut) {
 					float dmg = Math.max(WORLD_SLASH_MIN_DAMAGE, target.getMaxHealth() * SukunaParameters.WORLD_SLASH_MAX_HEALTH_FRACTION);
 					SukunaSlashManager.applyWorldCuttingDamage(level, owner, target, dmg);
+				} else if (realitySlash) {
+					SukunaSlashManager.applySlashDamage(level, owner, target, REALITY_SLASH_DAMAGE);
 				} else {
 					SukunaSlashManager.applySlashDamage(level, owner, target, SLASH_DAMAGE);
 				}

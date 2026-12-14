@@ -13,30 +13,36 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Pouvoirs tranchants de Sukuna :
  * - Dismantle : coupure en X ou projectile lancé au mouvement de souris.
- * - Cleave : coupe instantanément 40 % de la vie de la cible regardée (dégâts directs).
+	 * - Cleave : entaille la cible regardée après un claquement de doigts.
  * - World Cutting Slash : immense lame verticale de 200 m qui tranche tout (y compris Bedrock)
  *   sur sa trajectoire.
  */
 public final class SukunaSlashManager {
 	private static final double CLEAVE_RANGE = SukunaParameters.CLEAVE_RANGE;
 	private static final float CLEAVE_HEALTH_FRACTION = SukunaParameters.CLEAVE_MAX_HEALTH_FRACTION;
+	private static final Map<UUID, PendingCleave> PENDING_CLEAVES = new HashMap<>();
+	private static final Map<UUID, PendingRealitySlash> PENDING_REALITY_SLASHES = new HashMap<>();
+
+	private record PendingCleave(UUID targetId, long impactTick) {}
+	private record PendingRealitySlash(Vec3 forward, long releaseTick) {}
 
 	private SukunaSlashManager() {}
 
@@ -93,53 +99,88 @@ public final class SukunaSlashManager {
 	}
 
 	/**
-	 * Cleave : verrouille l'entité que regarde le joueur (jusqu'à 22 blocs) et coupe directement
-	 * 40 % de sa vie maximale (dégâts directs).
+	 * Cleave : verrouille la cible regardée, joue le claquement de doigts, puis inflige 5 %
+	 * de sa vie maximale à l'impact.
 	 */
 	public static void castCleave(ServerPlayer player) {
 		ServerLevel level = player.level();
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle().normalize();
-		Vec3 maxEnd = eye.add(look.scale(CLEAVE_RANGE));
+		LivingEntity bestTarget = GojoSkillManager.findGraspTarget(player, CLEAVE_RANGE);
 
-		HitResult blockHit = level.clip(new ClipContext(
-			eye, maxEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player
-		));
-		double maxDist = blockHit.getType() != HitResult.Type.MISS
-			? blockHit.getLocation().distanceTo(eye)
-			: CLEAVE_RANGE;
-
-		Vec3 searchEnd = eye.add(look.scale(maxDist));
-		AABB searchBox = new AABB(eye, searchEnd).inflate(1.2);
-		List<LivingEntity> candidates = level.getEntitiesOfClass(
-			LivingEntity.class,
-			searchBox,
-			e -> e.isAlive() && !e.isSpectator() && !e.getUUID().equals(player.getUUID())
-		);
-
-		LivingEntity bestTarget = null;
-		double bestDist = maxDist;
-		for (LivingEntity candidate : candidates) {
-			AABB box = candidate.getBoundingBox().inflate(0.45);
-			Optional<Vec3> hit = box.clip(eye, searchEnd);
-			if (hit.isPresent()) {
-				double d = hit.get().distanceTo(eye);
-				if (d < bestDist) {
-					bestDist = d;
-					bestTarget = candidate;
-		}
-		}
-		}
-
-		broadcastAnim(player, SukunaAnimPayload.MODE_CROSS_X, 0.0f, false);
+		broadcastAnim(player, SukunaAnimPayload.MODE_CLEAVE_SNAP, 0.0f, false);
 
 		if (bestTarget == null) {
-			Vec3 missPos = eye.add(look.scale(Math.min(2.2, maxDist)));
+			Vec3 missPos = eye.add(look.scale(Math.min(2.2, CLEAVE_RANGE)));
 			level.playSound(null, missPos.x, missPos.y, missPos.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.7f, 1.5f);
 			player.sendOverlayMessage(Component.translatable("hud.jjkcraft.cleave_no_target"));
 			return;
 		}
 
+		level.playSound(null, player.getX(), player.getY() + 1.0, player.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.85f, 1.7f);
+		PENDING_CLEAVES.put(player.getUUID(), new PendingCleave(
+			bestTarget.getUUID(), level.getGameTime() + SukunaParameters.CLEAVE_IMPACT_TICK
+		));
+	}
+
+	public static void tick(MinecraftServer server) {
+		long now = server.overworld().getGameTime();
+		var iterator = PENDING_CLEAVES.entrySet().iterator();
+		while (iterator.hasNext()) {
+			var entry = iterator.next();
+			if (now < entry.getValue().impactTick()) {
+				continue;
+			}
+			ServerPlayer caster = server.getPlayerList().getPlayer(entry.getKey());
+			iterator.remove();
+			if (caster == null || caster.isRemoved()) {
+				continue;
+			}
+			ServerLevel level = caster.level();
+			net.minecraft.world.entity.Entity entity = level.getEntity(entry.getValue().targetId());
+			if (entity instanceof LivingEntity target && target.isAlive() && !target.isSpectator()) {
+				performCleave(level, caster, target);
+			}
+		}
+
+		var realityIterator = PENDING_REALITY_SLASHES.entrySet().iterator();
+		while (realityIterator.hasNext()) {
+			var entry = realityIterator.next();
+			if (now < entry.getValue().releaseTick()) {
+				continue;
+			}
+			ServerPlayer caster = server.getPlayerList().getPlayer(entry.getKey());
+			PendingRealitySlash pending = entry.getValue();
+			realityIterator.remove();
+			if (caster != null && !caster.isRemoved()) {
+				releaseRealitySlash(caster, pending.forward());
+			}
+		}
+	}
+
+	public static void clearPending() {
+		PENDING_CLEAVES.clear();
+		PENDING_REALITY_SLASHES.clear();
+	}
+
+	private static void releaseRealitySlash(ServerPlayer player, Vec3 forward) {
+		ServerLevel level = player.level();
+		Vec3 spawnPos = player.getEyePosition().add(forward.scale(2.2));
+		float verticalRoll = (float) (Math.PI * 0.5);
+		SukunaSlashEntity slash = new SukunaSlashEntity(ModEntityTypes.SUKUNA_SLASH, level);
+		slash.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
+		slash.configure(player, SukunaSlashEntity.MODE_REALITY_SLASH, forward, verticalRoll, 0);
+		level.addFreshEntity(slash);
+
+		SukunaAnimPayload release = new SukunaAnimPayload(player.getId(), SukunaAnimPayload.MODE_REALITY_RELEASE, verticalRoll, false);
+		ServerPlayNetworking.send(player, release);
+		for (ServerPlayer watcher : PlayerLookup.tracking(player)) {
+			ServerPlayNetworking.send(watcher, release);
+		}
+	}
+
+	private static void performCleave(ServerLevel level, ServerPlayer player, LivingEntity bestTarget) {
+		Vec3 look = player.getLookAngle().normalize();
 		Vec3 targetCenter = bestTarget.getBoundingBox().getCenter();
 		Vec3 worldUp = Math.abs(look.y) > 0.96 ? new Vec3(0.0, 0.0, 1.0) : new Vec3(0.0, 1.0, 0.0);
 		Vec3 camRight = look.cross(worldUp).normalize();
@@ -172,7 +213,7 @@ public final class SukunaSlashManager {
 		level.playSound(null, targetCenter.x, targetCenter.y, targetCenter.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.05f, 1.48f);
 		level.playSound(null, targetCenter.x, targetCenter.y, targetCenter.z, ModSounds.RED_HOLD_CLOSE, SoundSource.PLAYERS, 0.60f, 1.68f);
 
-		float cutDamage = Math.max(2.0f, bestTarget.getMaxHealth() * CLEAVE_HEALTH_FRACTION);
+		float cutDamage = bestTarget.getMaxHealth() * CLEAVE_HEALTH_FRACTION;
 		applyDirectPercentCut(level, player, bestTarget, cutDamage);
 	}
 
@@ -180,6 +221,24 @@ public final class SukunaSlashManager {
 	 * World Cutting Slash : déchaîne un slash vertical colossal de 200 m qui coupe tous les blocs
 	 * (Bedrock incluse), toutes les entités, sur sa trajectoire.
 	 */
+	/** Prépare Reality Slash pendant une seconde, puis libère une lame sans détruire de blocs. */
+	public static void castRealitySlash(ServerPlayer player, @Nullable Vec3 aimDirection) {
+		ServerLevel level = player.level();
+		if (PENDING_REALITY_SLASHES.containsKey(player.getUUID())) {
+			return;
+		}
+		Vec3 forward = validAim(aimDirection) ? aimDirection.normalize() : player.getLookAngle().normalize();
+		PENDING_REALITY_SLASHES.put(player.getUUID(), new PendingRealitySlash(
+			forward, level.getGameTime() + SukunaParameters.REALITY_SLASH_CHARGE_TICKS
+		));
+		broadcastAnim(player, SukunaAnimPayload.MODE_REALITY_CHARGE, 0.0f, false);
+	}
+
+	private static boolean validAim(@Nullable Vec3 aim) {
+		return aim != null && Double.isFinite(aim.x) && Double.isFinite(aim.y) && Double.isFinite(aim.z)
+			&& aim.lengthSqr() > 1.0e-6;
+	}
+
 	public static void castWorldCuttingSlash(ServerPlayer player) {
 		ServerLevel level = player.level();
 		// Direction HORIZONTALE (seulement le yaw) : la lame reste toujours bien verticale,

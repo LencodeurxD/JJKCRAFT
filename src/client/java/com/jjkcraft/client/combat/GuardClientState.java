@@ -31,7 +31,8 @@ public final class GuardClientState {
 		boolean want = client.player != null
 			&& client.gui.screen() == null
 			&& client.player.isAlive()
-			&& com.jjkcraft.client.character.ClientCharacterState.get() == com.jjkcraft.character.JjkCharacter.GOJO
+			&& (com.jjkcraft.client.character.ClientCharacterState.get() == com.jjkcraft.character.JjkCharacter.GOJO
+				|| com.jjkcraft.client.character.ClientCharacterState.get() == com.jjkcraft.character.JjkCharacter.SUKUNA)
 			&& BattleCameraController.isActive(client)
 			&& client.options.keyUse.isDown()
 			&& !DomainClientState.isLocalParalyzed()

@@ -109,8 +109,24 @@ public final class ClientSukunaAnimState {
 	public static void triggerLocalSlash(int mode, float rollAngle) {
 		localSlashMode = mode;
 		localSlashTicks = 0;
-		localSlashDuration = (mode == SukunaAnimPayload.MODE_PROJECTILE) ? DRAG_ANIM_TICKS : CROSS_ANIM_TICKS;
+		localSlashDuration = slashDuration(mode);
 		localSlashRoll = rollAngle;
+	}
+
+	public static boolean canStartRealitySlash() {
+		return localSlashMode < 0 && !localHolding && !isAnyActionBusy();
+	}
+
+	private static int slashDuration(int mode) {
+		return switch (mode) {
+			case SukunaAnimPayload.MODE_CLEAVE_SNAP -> SukunaParameters.CLEAVE_ANIMATION_TICKS;
+			case SukunaAnimPayload.MODE_REALITY_CHARGE -> SukunaParameters.REALITY_SLASH_ANIMATION_TICKS;
+			case SukunaAnimPayload.MODE_REALITY_RELEASE -> SukunaParameters.REALITY_SLASH_RELEASE_TICKS;
+			case SukunaAnimPayload.MODE_FUGA_CHARGE -> SukunaParameters.FUGA_CHARGE_TICKS;
+			case SukunaAnimPayload.MODE_FUGA_RELEASE -> SukunaParameters.FUGA_RELEASE_ANIMATION_TICKS;
+			case SukunaAnimPayload.MODE_PROJECTILE -> DRAG_ANIM_TICKS;
+			default -> CROSS_ANIM_TICKS;
+		};
 	}
 
 	/**
@@ -308,7 +324,7 @@ public final class ClientSukunaAnimState {
 			anim.holding = false;
 			anim.slashMode = animMode;
 			anim.slashTicks = 0;
-			anim.slashDuration = (animMode == SukunaAnimPayload.MODE_PROJECTILE) ? DRAG_ANIM_TICKS : CROSS_ANIM_TICKS;
+			anim.slashDuration = slashDuration(animMode);
 			anim.slashRoll = rollAngle;
 		}
 	}

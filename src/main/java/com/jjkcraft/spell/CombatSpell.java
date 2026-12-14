@@ -40,7 +40,13 @@ public enum CombatSpell {
 		0, "spell.jjkcraft.slash_z", "Z", false, SukunaParameters.DISMANTLE_COOLDOWN, SukunaParameters.DISMANTLE_HELD_COOLDOWN, 0xFFF1F5F9, JjkCharacter.SUKUNA
 	),
 	SUKUNA_CLEAVE(
-		1, "spell.jjkcraft.slash_x", "X", false, SukunaParameters.CLEAVE_COOLDOWN, SukunaParameters.CLEAVE_COOLDOWN, 0xFFEF4444, JjkCharacter.SUKUNA
+		7, "spell.jjkcraft.slash_cleave", "4", false, SukunaParameters.CLEAVE_COOLDOWN, SukunaParameters.CLEAVE_COOLDOWN, 0xFFEF4444, JjkCharacter.SUKUNA
+	),
+	SUKUNA_REALITY_SLASH(
+		8, "spell.jjkcraft.reality_slash", "5", false, SukunaParameters.REALITY_SLASH_COOLDOWN, SukunaParameters.REALITY_SLASH_COOLDOWN, 0xFFDC2626, JjkCharacter.SUKUNA
+	),
+	SUKUNA_FUGA(
+		9, "spell.jjkcraft.fuga", "6", false, SukunaParameters.FUGA_COOLDOWN, SukunaParameters.FUGA_COOLDOWN, 0xFFFF7A18, JjkCharacter.SUKUNA
 	),
 	SUKUNA_WORLD_SLASH(
 		2, "spell.jjkcraft.slash_c", "C", false, SukunaParameters.WORLD_SLASH_COOLDOWN, SukunaParameters.WORLD_SLASH_COOLDOWN, 0xFFDC2626, JjkCharacter.SUKUNA
@@ -81,8 +87,8 @@ public enum CombatSpell {
 	);
 
 	/**
-	 * Interrupteur des anciennes attaques de Sukuna (Z, X, C, V). A false : elles sont desactivees (aucune activation),
-	 * mais toute leur logique et leurs fichiers sont conserves. Passer a true pour les reactiver.
+	 * Interrupteur des anciennes attaques de Sukuna (Z, X, C, V). A false : elles restent desactivees,
+	 * tandis que les nouvelles techniques jouables gardent leurs raccourcis dedies.
 	 */
 	public static final boolean LEGACY_SUKUNA_ATTACKS_ENABLED = false;
 
@@ -118,7 +124,8 @@ public enum CombatSpell {
 	/** Vrai si ce sort est une ancienne attaque de Sukuna actuellement desactivee. */
 	public boolean isLegacyDisabled() {
 		return !LEGACY_SUKUNA_ATTACKS_ENABLED && owner == JjkCharacter.SUKUNA
-			&& this != SUKUNA_SLASH_PROJECTILE && this != SUKUNA_CUTTING_DASH && this != SUKUNA_SPIDER_CUT;
+			&& this != SUKUNA_SLASH_PROJECTILE && this != SUKUNA_CUTTING_DASH
+			&& this != SUKUNA_SPIDER_CUT && this != SUKUNA_CLEAVE && this != SUKUNA_REALITY_SLASH && this != SUKUNA_FUGA;
 	}
 
 	public int slotIndex() {

@@ -9,6 +9,7 @@ import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.render.HandOrbRenderer;
+import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.spell.GojoSkillManager;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -445,6 +446,46 @@ public abstract class ItemInHandRendererMixin {
 		PlayerRenderState playerState
 	) {
 		int slashMode = ClientSukunaAnimState.getLocalSlashMode();
+		if (slashMode == SukunaAnimPayload.MODE_FUGA_CHARGE) {
+			float p = ClientSukunaAnimState.getLocalSlashProgress(partialTick);
+			float draw = Mth.clamp(p / 0.82f, 0.0f, 1.0f);
+			float pulse = Mth.sin(draw * (float) Math.PI);
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.LEFT,
+				-0.52f - 0.12f * draw, -1.08f - 0.18f * draw - 0.035f * pulse, -0.48f - 0.04f * draw);
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.RIGHT,
+				-1.02f - 0.30f * draw, -0.92f - 0.46f * draw - 0.035f * pulse, 0.48f + 0.04f * draw);
+			return;
+		}
+		if (slashMode == SukunaAnimPayload.MODE_FUGA_RELEASE) {
+			float p = ClientSukunaAnimState.getLocalSlashProgress(partialTick);
+			float release = p * p * (3.0f - 2.0f * p);
+			float flick = Mth.sin(release * (float) Math.PI);
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.RIGHT,
+				Mth.lerp(release, -1.28f, -0.22f), Mth.lerp(release, -1.36f, -0.48f) - 0.18f * flick, 0.42f * (1.0f - release));
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.LEFT,
+				Mth.lerp(release, -0.62f, -0.18f), Mth.lerp(release, -1.22f, -0.66f), -0.38f * (1.0f - release));
+			return;
+		}
+		if (slashMode == SukunaAnimPayload.MODE_REALITY_CHARGE) {
+			float p = ClientSukunaAnimState.getLocalSlashProgress(partialTick);
+			float gather = Mth.clamp(p / 0.78f, 0.0f, 1.0f);
+			gather = gather * gather * (3.0f - 2.0f * gather);
+			float pulse = Mth.sin(gather * (float) Math.PI);
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.RIGHT,
+				-0.82f - 0.28f * gather, -0.72f - 0.10f * gather - 0.06f * pulse, 0.42f + 0.08f * gather);
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.LEFT,
+				-1.05f - 0.24f * gather, -0.78f - 0.10f * gather - 0.06f * pulse, 0.38f + 0.08f * gather);
+			return;
+		}
+		if (slashMode == SukunaAnimPayload.MODE_REALITY_RELEASE) {
+			float p = ClientSukunaAnimState.getLocalSlashProgress(partialTick);
+			float sweep = p * p * (3.0f - 2.0f * p);
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.RIGHT,
+				Mth.lerp(sweep, -1.10f, -0.12f), Mth.lerp(sweep, -0.92f, -1.86f), Mth.lerp(sweep, 0.48f, 0.12f));
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.LEFT,
+				Mth.lerp(sweep, -1.34f, 0.12f), Mth.lerp(sweep, -0.98f, -1.72f), Mth.lerp(sweep, 0.46f, -0.12f));
+			return;
+		}
 		if (slashMode == 0) {
 			float p = ClientSukunaAnimState.getLocalSlashProgress(partialTick);
 			float uRight = Mth.clamp(p / 0.64f, 0.0f, 1.0f);
@@ -471,6 +512,17 @@ public abstract class ItemInHandRendererMixin {
 				new float[] { 0.25f - dx * 0.80f, 0.25f + dyUp * 0.50f, tilt });
 			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.RIGHT, right[0], right[1], right[2]);
 			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.LEFT, -0.15f, 0.15f, 0.0f);
+			return;
+		}
+		if (slashMode == SukunaAnimPayload.MODE_CLEAVE_SNAP) {
+			float p = ClientSukunaAnimState.getLocalSlashProgress(partialTick);
+			float raise = Mth.clamp(p / 0.48f, 0.0f, 1.0f);
+			float settle = Mth.clamp((p - 0.72f) / 0.28f, 0.0f, 1.0f);
+			float snapPhase = Mth.clamp((p - 0.46f) / 0.27f, 0.0f, 1.0f);
+			float snap = Mth.sin(snapPhase * (float) Math.PI);
+			float pitch = Mth.lerp(settle, Mth.lerp(raise, -0.25f, -2.72f) - 0.22f * snap, -2.62f);
+			float yaw = -0.20f + snap * 0.14f;
+			jjkcraft$renderArmSwing(poseStack, submitNodeCollector, playerState, HumanoidArm.RIGHT, yaw, pitch, -0.08f);
 			return;
 		}
 		float blend = ClientSukunaAnimState.getLocalHoldBlend();

@@ -646,10 +646,15 @@ public final class GojoSkillManager {
 
 	@Nullable
 	private static LivingEntity findGraspTarget(ServerPlayer caster) {
+		return findGraspTarget(caster, GRASP_MAX_RANGE);
+	}
+
+	@Nullable
+	public static LivingEntity findGraspTarget(ServerPlayer caster, double maxRange) {
 		ServerLevel level = caster.level();
 		Vec3 eye = caster.getEyePosition();
 		Vec3 look = caster.getLookAngle().normalize();
-		AABB box = new AABB(eye, eye.add(look.scale(GRASP_MAX_RANGE))).inflate(2.5);
+		AABB box = new AABB(eye, eye.add(look.scale(maxRange))).inflate(2.5);
 
 		List<LivingEntity> candidates = level.getEntitiesOfClass(
 			LivingEntity.class,
@@ -663,7 +668,7 @@ public final class GojoSkillManager {
 			Vec3 targetCenter = candidate.position().add(0.0, candidate.getBbHeight() * 0.5, 0.0);
 			Vec3 toTarget = targetCenter.subtract(eye);
 			double dist = toTarget.length();
-			if (dist > GRASP_MAX_RANGE || dist < 0.1) {
+			if (dist > maxRange || dist < 0.1) {
 				continue;
 			}
 			Vec3 dir = toTarget.scale(1.0 / dist);
@@ -681,7 +686,7 @@ public final class GojoSkillManager {
 
 			// Privilégie fortement l'alignement au centre du réticule, puis la distance
 			double angularPenalty = (1.0 - dot) * 45.0;
-			double distBonus = candidate.getBoundingBox().inflate(0.35).clip(eye, eye.add(look.scale(GRASP_MAX_RANGE))).isPresent() ? -3.0 : 0.0;
+			double distBonus = candidate.getBoundingBox().inflate(0.35).clip(eye, eye.add(look.scale(maxRange))).isPresent() ? -3.0 : 0.0;
 			double score = angularPenalty + dist * 0.35 + distBonus;
 			if (score < bestScore) {
 				bestScore = score;

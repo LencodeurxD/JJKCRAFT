@@ -50,6 +50,7 @@ import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.DomainExpansionManager;
 import com.jjkcraft.spell.EagleAttackManager;
 import com.jjkcraft.spell.EagleFlightManager;
+import com.jjkcraft.spell.FugaManager;
 import com.jjkcraft.spell.GiantBlueOrbManager;
 import com.jjkcraft.spell.GojoSkillManager;
 import com.jjkcraft.spell.HollowPurpleManager;
@@ -88,6 +89,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.jetbrains.annotations.Nullable;
 
 public class JjkcraftMod implements ModInitializer {
 	public static final String MOD_ID = "jjkcraft";
@@ -224,6 +226,7 @@ public class JjkcraftMod implements ModInitializer {
 
 		EagleFlightManager.registerFallDamageProtection();
 		AttackBlocker.register();
+		CuttingDashManager.registerDamageImmunity();
 		GuardManager.register();
 		ServerPlayNetworking.registerGlobalReceiver(
 			GuardPayload.TYPE,
@@ -234,7 +237,7 @@ public class JjkcraftMod implements ModInitializer {
 			CastCombatSlotPayload.TYPE,
 			(payload, context) -> context.server().execute(() -> {
 				int slot = payload.slotIndex();
-				if (slot < 0 || slot >= 9) {
+				if (slot < 0 || slot >= 10) {
 					return;
 				}
 				ServerPlayer player = context.player();
@@ -242,7 +245,7 @@ public class JjkcraftMod implements ModInitializer {
 				if (player.isSpectator() || !ch.canUseSpell(CombatSpell.byCharacterAndSlot(ch, slot))) {
 					return;
 				}
-				handleSpellCast(player, ch, slot, payload.leftClick());
+				handleSpellCast(player, ch, slot, payload.leftClick(), payload.aimDirection());
 			})
 		);
 
@@ -336,6 +339,8 @@ public class JjkcraftMod implements ModInitializer {
 			MalevolentShrineManager.tick(server);
 			HitstunManager.tick(server);
 			GojoSkillManager.tick(server);
+			SukunaSlashManager.tick(server);
+			FugaManager.tick(server);
 			LimitlessHoldManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			GiantBlueOrbManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
@@ -357,6 +362,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
 			ServerPlayer player = handler.getPlayer();
 			UUID playerId = player.getUUID();
+			FugaManager.clear(playerId);
 			HitstunManager.clear(server, playerId);
 			GuardManager.clear(playerId);
 			GojoSkillManager.stopForPlayer(player);
@@ -378,6 +384,8 @@ public class JjkcraftMod implements ModInitializer {
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			SukunaSlashManager.clearPending();
+			FugaManager.clearAll();
 			HitstunManager.stopAll(server);
 			GojoSkillManager.stopAll(server);
 			LimitlessHoldManager.stopAll(server);
@@ -391,6 +399,7 @@ public class JjkcraftMod implements ModInitializer {
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			FugaManager.clearAll();
 			HitstunManager.clearAll();
 			GuardManager.clearAll();
 			GojoSkillManager.clearAll();
@@ -572,7 +581,7 @@ public class JjkcraftMod implements ModInitializer {
 		}
 	}
 
-	private static void handleSpellCast(ServerPlayer player, JjkCharacter character, int slot, boolean leftClick) {
+	private static void handleSpellCast(ServerPlayer player, JjkCharacter character, int slot, boolean leftClick, @Nullable Vec3 aimDirection) {
 		if (DomainExpansionManager.isCapturedVictim(player.getUUID())) {
 			return;
 		}
@@ -587,7 +596,7 @@ public class JjkcraftMod implements ModInitializer {
 		if (HitstunManager.isStunned(player.getUUID(), nowTick)) {
 			return;
 		}
-		long[] cooldowns = PLAYER_COOLDOWN_UNTIL.computeIfAbsent(player.getUUID(), ignored -> new long[9]);
+		long[] cooldowns = PLAYER_COOLDOWN_UNTIL.computeIfAbsent(player.getUUID(), ignored -> new long[10]);
 		boolean isDomainSpell = spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN;
 		boolean isEagleManeuver = spell == CombatSpell.EAGLE_X || spell == CombatSpell.EAGLE_C || spell == CombatSpell.EAGLE_V;
 		if (isEagleManeuver && EagleAttackManager.hasActiveAction(player)) {
@@ -629,6 +638,8 @@ public class JjkcraftMod implements ModInitializer {
 				}
 			}
 			case SUKUNA_CLEAVE -> SukunaSlashManager.castCleave(player);
+			case SUKUNA_REALITY_SLASH -> SukunaSlashManager.castRealitySlash(player, aimDirection);
+			case SUKUNA_FUGA -> FugaManager.startFuga(player, aimDirection);
 			case SUKUNA_WORLD_SLASH -> SukunaSlashManager.castWorldCuttingSlash(player);
 			case SUKUNA_DOMAIN -> {
 				if (MalevolentShrineManager.isOwnerInActiveDomain(player.getUUID()) || nowTick >= cooldowns[slot]) {

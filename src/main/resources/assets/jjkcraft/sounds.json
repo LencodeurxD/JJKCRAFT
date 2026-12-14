@@ -1,195 +1,41 @@
 {
-  "blue_orb_open": {
-    "sounds": [
-      "jjkcraft:blue_orb_open"
-    ]
-  },
-  "blue_orb_loop": {
-    "sounds": [
-      "jjkcraft:blue_orb_loop"
-    ]
-  },
-  "blue_orb_close": {
-    "sounds": [
-      "jjkcraft:blue_orb_close"
-    ]
-  },
-  "red_orb_launch": {
-    "sounds": [
-      "jjkcraft:red_orb_launch"
-    ]
-  },
-  "red_orb_explosion": {
-    "sounds": [
-      "jjkcraft:red_orb_explosion"
-    ]
-  },
-  "red_hold_open": {
-    "sounds": [
-      "jjkcraft:red_hold_open"
-    ]
-  },
-  "red_hold_loop": {
-    "sounds": [
-      "jjkcraft:red_hold_loop"
-    ]
-  },
-  "red_hold_close": {
-    "sounds": [
-      "jjkcraft:red_hold_close"
-    ]
-  },
-  "hollow_purple_freeze": {
-    "sounds": [
-      "jjkcraft:hollow_purple_freeze"
-    ]
-  },
-  "hollow_purple_launch": {
-    "sounds": [
-      "jjkcraft:hollow_purple_launch"
-    ]
-  },
-  "hollow_purple_converge": {
-    "sounds": [
-      "jjkcraft:hollow_purple_converge"
-    ]
-  },
-  "hollow_purple_emerge": {
-    "sounds": [
-      "jjkcraft:hollow_purple_emerge"
-    ]
-  },
-  "hollow_purple_ready_loop": {
-    "sounds": [
-      "jjkcraft:hollow_purple_ready_loop"
-    ]
-  },
-  "hollow_purple_travel": {
-    "sounds": [
-      "jjkcraft:hollow_purple_travel"
-    ]
-  },
-  "hollow_purple_end": {
-    "sounds": [
-      "jjkcraft:hollow_purple_end"
-    ]
-  },
-  "domain_hand_sign": {
-    "sounds": [
-      "jjkcraft:domain_hand_sign"
-    ]
-  },
-  "domain_warp": {
-    "sounds": [
-      "jjkcraft:domain_warp"
-    ]
-  },
-  "domain_impact": {
-    "sounds": [
-      "jjkcraft:domain_impact"
-    ]
-  },
-  "domain_ambient": {
-    "sounds": [
-      "jjkcraft:domain_ambient"
-    ]
-  },
-  "domain_music": {
-    "sounds": [
-      {
-        "name": "jjkcraft:domain_music",
-        "stream": true
-      }
-    ]
-  },
-  "domain_collapse": {
-    "sounds": [
-      "jjkcraft:domain_collapse"
-    ]
-  },
-  "sukuna_domain": {
-    "sounds": [
-      {
-        "name": "jjkcraft:sukuna_domain",
-        "stream": true
-      }
-    ]
-  },
-  "eagle_feather_hit": {
-    "sounds": [
-      "jjkcraft:eagle_feather_hit"
-    ]
-  },
-  "eagle_feather_stick": {
-    "sounds": [
-      "jjkcraft:eagle_feather_stick"
-    ]
-  },
-  "eagle_screech": {
-    "sounds": [
-      "jjkcraft:eagle_screech"
-    ]
-  },
-  "eagle_screech_short": {
-    "sounds": [
-      "jjkcraft:eagle_screech_short"
-    ]
-  },
-  "eagle_storm_start": {
-    "sounds": [
-      "jjkcraft:eagle_storm_start"
-    ]
-  },
-  "eagle_storm_whirl": {
-    "sounds": [
-      "jjkcraft:eagle_storm_whirl"
-    ]
-  },
-  "eagle_storm_tick": {
-    "sounds": [
-      "jjkcraft:eagle_storm_tick"
-    ]
-  },
-  "eagle_storm_burst": {
-    "sounds": [
-      "jjkcraft:eagle_storm_burst"
-    ]
-  },
-  "eagle_claw_lunge": {
-    "sounds": [
-      "jjkcraft:eagle_claw_lunge"
-    ]
-  },
-  "eagle_claw_ascend": {
-    "sounds": [
-      "jjkcraft:eagle_claw_ascend"
-    ]
-  },
-  "eagle_claw_slam": {
-    "sounds": [
-      "jjkcraft:eagle_claw_slam"
-    ]
-  },
-  "eagle_dive_launch": {
-    "sounds": [
-      "jjkcraft:eagle_dive_launch"
-    ]
-  },
-  "eagle_dive_hit": {
-    "sounds": [
-      "jjkcraft:eagle_dive_hit"
-    ]
-  },
-  "eagle_dive_end": {
-    "sounds": [
-      "jjkcraft:eagle_dive_end"
-    ]
-  },
-  "eagle_flight_start": {
-    "sounds": [
-      "jjkcraft:eagle_flight_start"
-    ]
-  },
+  "blue_orb_open": { "sounds": ["jjkcraft:blue_orb_open"] },
+  "blue_orb_loop": { "sounds": ["jjkcraft:blue_orb_loop"] },
+  "blue_orb_close": { "sounds": ["jjkcraft:blue_orb_close"] },
+  "red_orb_launch": { "sounds": ["jjkcraft:red_orb_launch"] },
+  "red_orb_explosion": { "sounds": ["jjkcraft:red_orb_explosion"] },
+  "red_hold_open": { "sounds": ["jjkcraft:red_hold_open"] },
+  "red_hold_loop": { "sounds": ["jjkcraft:red_hold_loop"] },
+  "red_hold_close": { "sounds": ["jjkcraft:red_hold_close"] },
+  "hollow_purple_freeze": { "sounds": ["jjkcraft:hollow_purple_freeze"] },
+  "hollow_purple_launch": { "sounds": ["jjkcraft:hollow_purple_launch"] },
+  "hollow_purple_converge": { "sounds": ["jjkcraft:hollow_purple_converge"] },
+  "hollow_purple_emerge": { "sounds": ["jjkcraft:hollow_purple_emerge"] },
+  "hollow_purple_ready_loop": { "sounds": ["jjkcraft:hollow_purple_ready_loop"] },
+  "hollow_purple_travel": { "sounds": ["jjkcraft:hollow_purple_travel"] },
+  "hollow_purple_end": { "sounds": ["jjkcraft:hollow_purple_end"] },
+  "domain_hand_sign": { "sounds": ["jjkcraft:domain_hand_sign"] },
+  "domain_warp": { "sounds": ["jjkcraft:domain_warp"] },
+  "domain_impact": { "sounds": ["jjkcraft:domain_impact"] },
+  "domain_ambient": { "sounds": ["jjkcraft:domain_ambient"] },
+  "domain_music": { "sounds": [{ "name": "jjkcraft:domain_music", "stream": true }] },
+  "domain_collapse": { "sounds": ["jjkcraft:domain_collapse"] },
+  "sukuna_domain": { "sounds": [{ "name": "jjkcraft:sukuna_domain", "stream": true }] },
+  "eagle_feather_hit": { "sounds": ["jjkcraft:eagle_feather_hit"] },
+  "eagle_feather_stick": { "sounds": ["jjkcraft:eagle_feather_stick"] },
+  "eagle_screech": { "sounds": ["jjkcraft:eagle_screech"] },
+  "eagle_screech_short": { "sounds": ["jjkcraft:eagle_screech_short"] },
+  "eagle_storm_start": { "sounds": ["jjkcraft:eagle_storm_start"] },
+  "eagle_storm_whirl": { "sounds": ["jjkcraft:eagle_storm_whirl"] },
+  "eagle_storm_tick": { "sounds": ["jjkcraft:eagle_storm_tick"] },
+  "eagle_storm_burst": { "sounds": ["jjkcraft:eagle_storm_burst"] },
+  "eagle_claw_lunge": { "sounds": ["jjkcraft:eagle_claw_lunge"] },
+  "eagle_claw_ascend": { "sounds": ["jjkcraft:eagle_claw_ascend"] },
+  "eagle_claw_slam": { "sounds": ["jjkcraft:eagle_claw_slam"] },
+  "eagle_dive_launch": { "sounds": ["jjkcraft:eagle_dive_launch"] },
+  "eagle_dive_hit": { "sounds": ["jjkcraft:eagle_dive_hit"] },
+  "eagle_dive_end": { "sounds": ["jjkcraft:eagle_dive_end"] },
+  "eagle_flight_start": { "sounds": ["jjkcraft:eagle_flight_start"] },
   "eagle_feather_shot": {
     "sounds": [
       "jjkcraft:eagle_feather_shot_1",
@@ -197,50 +43,16 @@
       "jjkcraft:eagle_feather_shot_3"
     ]
   },
-  "gojo_theme": {
-    "sounds": [
-      {
-        "name": "jjkcraft:gojo_theme",
-        "stream": true
-      }
-    ]
-  },
-  "sukuna_theme": {
-    "sounds": [
-      {
-        "name": "jjkcraft:sukuna_theme",
-        "stream": true
-      }
-    ]
-  },
-  "sukuna_swing_1": {
-    "sounds": [
-      "jjkcraft:sukuna_swing_1"
-    ]
-  },
-  "sukuna_swing_2": {
-    "sounds": [
-      "jjkcraft:sukuna_swing_2"
-    ]
-  },
-  "sukuna_swing_3": {
-    "sounds": [
-      "jjkcraft:sukuna_swing_3"
-    ]
-  },
-  "sukuna_swing_finisher": {
-    "sounds": [
-      "jjkcraft:sukuna_swing_finisher"
-    ]
-  },
-  "sukuna_hit_light": {
-    "sounds": [
-      "jjkcraft:sukuna_hit_light"
-    ]
-  },
-  "sukuna_hit_heavy": {
-    "sounds": [
-      "jjkcraft:sukuna_hit_heavy"
-    ]
-  }
+  "gojo_theme": { "sounds": [{ "name": "jjkcraft:gojo_theme", "stream": true }] },
+  "sukuna_theme": { "sounds": [{ "name": "jjkcraft:sukuna_theme", "stream": true }] },
+  "sukuna_swing_1": { "sounds": ["jjkcraft:sukuna_swing_1"] },
+  "sukuna_swing_2": { "sounds": ["jjkcraft:sukuna_swing_2"] },
+  "sukuna_swing_3": { "sounds": ["jjkcraft:sukuna_swing_3"] },
+  "sukuna_swing_finisher": { "sounds": ["jjkcraft:sukuna_swing_finisher"] },
+  "sukuna_hit_light": { "sounds": ["jjkcraft:sukuna_hit_light"] },
+  "sukuna_hit_heavy": { "sounds": ["jjkcraft:sukuna_hit_heavy"] },
+  "spider_cut_stomp": { "sounds": ["jjkcraft:spider_cut_stomp"] },
+  "spider_cut_web_spread": { "sounds": ["jjkcraft:spider_cut_web_spread"] },
+  "spider_cut_guillotine": { "sounds": ["jjkcraft:spider_cut_guillotine"] },
+  "spider_cut_hit": { "sounds": ["jjkcraft:spider_cut_hit"] }
 }

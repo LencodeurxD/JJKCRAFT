@@ -19,7 +19,7 @@ import java.util.UUID;
 
 /**
  * Effet visuel 3D de Spider Cut (toile d'araignée au sol puis guillotines verticales).
- * Synchronisé automatiquement avec tous les joueurs proches via EntityTracking.
+ * Compteur client local fluide pour éviter tout saccadement réseau SynchedEntityData.
  */
 public class SpiderCutFxEntity extends Entity implements SpellOrb {
 	private static final EntityDataAccessor<Integer> DATA_AGE =
@@ -27,6 +27,7 @@ public class SpiderCutFxEntity extends Entity implements SpellOrb {
 
 	@Nullable
 	private UUID ownerUuid;
+	private int clientTickAge = 0;
 
 	public SpiderCutFxEntity(EntityType<? extends SpiderCutFxEntity> type, Level level) {
 		super(type, level);
@@ -49,6 +50,10 @@ public class SpiderCutFxEntity extends Entity implements SpellOrb {
 	@Override
 	public void tick() {
 		super.tick();
+		if (this.level().isClientSide()) {
+			clientTickAge++;
+			return;
+		}
 		if (this.level() instanceof ServerLevel) {
 			int age = getAgeTicks();
 			if (age >= SpiderCutAbility.TOTAL_TICKS) {
@@ -61,6 +66,10 @@ public class SpiderCutFxEntity extends Entity implements SpellOrb {
 
 	public int getAgeTicks() {
 		return this.entityData.get(DATA_AGE);
+	}
+
+	public float getSmoothAgeTicks(float partialTick) {
+		return Math.max(clientTickAge, getAgeTicks()) + partialTick;
 	}
 
 	@Override

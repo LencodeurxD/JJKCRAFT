@@ -29,7 +29,7 @@ public class SpiderCutFxEntityRenderer extends EntityRenderer<SpiderCutFxEntity,
 	@Override
 	public void extractRenderState(SpiderCutFxEntity entity, SpiderCutFxRenderState state, float partialTick) {
 		super.extractRenderState(entity, state, partialTick);
-		state.ageTicks = entity.getAgeTicks() + partialTick;
+		state.ageTicks = entity.getSmoothAgeTicks(partialTick);
 	}
 
 	@Override

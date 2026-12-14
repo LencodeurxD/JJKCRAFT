@@ -5,6 +5,7 @@ import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.character.PlayerCharacterManager;
 import com.jjkcraft.entity.CuttingDashFxEntity;
 import com.jjkcraft.entity.ModEntityTypes;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import com.jjkcraft.network.CuttingDashCutPayload;
 import com.jjkcraft.network.SukunaM1ImpactPayload;
 import com.jjkcraft.network.SukunaM1SyncPayload;
@@ -41,7 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *    Premiere sequence de degats : tout ce qu'il traverse est touche (une seule fois).
  * 2) A 0,5 s, les griffures tracees pendant le dash coupent la realite : seconde sequence de degats sur tout le couloir.
  *
- * Pendant tout le deroule (0,5 s), Sukuna ne subit ni recul ni stun (mais peut perdre de la vie).
+	 * Sukuna est invulnerable pendant le dash et 0,2 s apres son arrivee.
  */
 public final class CuttingDashManager {
 	private static final class State {
@@ -60,6 +61,7 @@ public final class CuttingDashManager {
 	}
 
 	private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
+	private static final int ARRIVAL_INVULNERABILITY_TICKS = 4;
 
 	private CuttingDashManager() {}
 
@@ -80,6 +82,23 @@ public final class CuttingDashManager {
 		}
 		long elapsed = player.level().getGameTime() - state.startTick;
 		return elapsed <= CuttingDashTiming.SLASH_TICK;
+	}
+
+	public static boolean isInvulnerable(LivingEntity entity) {
+		if (!(entity instanceof ServerPlayer player)) {
+			return false;
+		}
+		State state = STATES.get(player.getUUID());
+		if (state == null || !state.active) {
+			return false;
+		}
+		long elapsed = player.level().getGameTime() - state.startTick;
+		return elapsed >= 0 && elapsed < CuttingDashTiming.DASH_TICKS + ARRIVAL_INVULNERABILITY_TICKS;
+	}
+
+	public static void registerDamageImmunity() {
+		ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) ->
+			!isInvulnerable(victim));
 	}
 
 	public static void handle(ServerPlayer player) {

@@ -36,7 +36,7 @@ public final class ModSounds {
 	public static final SoundEvent SUKUNA_THEME = register("sukuna_theme");
 
 	// Sons Eagle (synthétisés, 100 % originaux)
-	public static final SoundEvent EAGLE_FEATHER_SHOT = register("eagle_feather_shot"); // 3 variantes aléatoires
+	public static final SoundEvent EAGLE_FEATHER_SHOT = register("eagle_feather_shot");
 	public static final SoundEvent EAGLE_FEATHER_HIT = register("eagle_feather_hit");
 	public static final SoundEvent EAGLE_FEATHER_STICK = register("eagle_feather_stick");
 	public static final SoundEvent EAGLE_SCREECH = register("eagle_screech");
@@ -60,6 +60,12 @@ public final class ModSounds {
 	public static final SoundEvent SUKUNA_SWING_FINISHER = register("sukuna_swing_finisher");
 	public static final SoundEvent SUKUNA_HIT_LIGHT = register("sukuna_hit_light");
 	public static final SoundEvent SUKUNA_HIT_HEAVY = register("sukuna_hit_heavy");
+
+	// Sons Spider Cut 12x12 (Anime Cleave / Guillotine)
+	public static final SoundEvent SPIDER_CUT_STOMP = register("spider_cut_stomp");
+	public static final SoundEvent SPIDER_CUT_WEB = register("spider_cut_web_spread");
+	public static final SoundEvent SPIDER_CUT_GUILLOTINE = register("spider_cut_guillotine");
+	public static final SoundEvent SPIDER_CUT_HIT = register("spider_cut_hit");
 
 	private ModSounds() {}
 
