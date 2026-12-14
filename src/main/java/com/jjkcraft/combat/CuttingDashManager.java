@@ -1,5 +1,6 @@
 package com.jjkcraft.combat;
 
+import com.jjkcraft.ability.SpiderCutManager;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.character.PlayerCharacterManager;
 import com.jjkcraft.entity.CuttingDashFxEntity;
@@ -92,7 +93,7 @@ public final class CuttingDashManager {
 		if (HitstunManager.isStunned(player.getUUID(), now)) {
 			return;
 		}
-		if (SukunaSlashProjectileManager.isBusy(player)) {
+		if (SukunaSlashProjectileManager.isBusy(player) || SpiderCutManager.isBusy(player)) {
 			return;
 		}
 		State state = STATES.computeIfAbsent(player.getUUID(), ignored -> new State());

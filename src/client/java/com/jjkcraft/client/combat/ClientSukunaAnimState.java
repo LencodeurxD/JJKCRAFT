@@ -1,6 +1,8 @@
 package com.jjkcraft.client.combat;
 
+import com.jjkcraft.ability.SpiderCutAbility;
 import com.jjkcraft.combat.CuttingDashTiming;
+import com.jjkcraft.parameter.SukunaParameters;
 import com.jjkcraft.combat.SukunaM1Timing;
 import com.jjkcraft.combat.SukunaSlashProjectileTiming;
 import com.jjkcraft.network.SukunaAnimPayload;
@@ -25,7 +27,7 @@ public final class ClientSukunaAnimState {
 
 	public static final int M1_COMBO_LENGTH = SukunaM1Timing.COMBO_LENGTH;
 	/** Variantes d'animation : les 4 coups du combo + le coup de pied inverse du Slash Projectile. */
-	public static final int M1_ANIM_VARIANTS = SukunaM1Timing.COMBO_LENGTH + 2;
+	public static final int M1_ANIM_VARIANTS = SukunaM1Timing.COMBO_LENGTH + 3;
 	private static final int[] M1_DURATIONS = SukunaM1Timing.DURATIONS;
 	private static final int[] M1_CHAIN_FROM = SukunaM1Timing.CHAIN_FROM;
 	private static final long M1_COMBO_WINDOW_TICKS = SukunaM1Timing.COMBO_RESET_TICKS;
@@ -62,6 +64,9 @@ public final class ClientSukunaAnimState {
 	private static boolean localDashAnim = false;
 	private static long localDashBusyUntil = -1L;
 	private static long localDashCooldownUntil = -1L;
+	private static boolean localSpiderCutAnim = false;
+	private static long localSpiderCutBusyUntil = -1L;
+	private static long localSpiderCutCooldownUntil = -1L;
 
 	private ClientSukunaAnimState() {}
 
@@ -157,6 +162,7 @@ public final class ClientSukunaAnimState {
 		int idx = (sinceLast > M1_COMBO_WINDOW_TICKS) ? 0 : localM1NextIndex;
 		localKickMirrored = false;
 		localDashAnim = false;
+		localSpiderCutAnim = false;
 		localM1Index = idx;
 		localM1NextIndex = (idx + 1) % M1_COMBO_LENGTH;
 		localM1StartTick = clockTick;
@@ -173,6 +179,9 @@ public final class ClientSukunaAnimState {
 	}
 
 	public static int getLocalM1ComboIndex() {
+		if (localSpiderCutAnim) {
+			return SpiderCutAbility.ANIM_SPIDER_CUT;
+		}
 		if (localDashAnim) {
 			return CuttingDashTiming.ANIM_DASH;
 		}
@@ -193,21 +202,50 @@ public final class ClientSukunaAnimState {
 		return clockTick < localDashBusyUntil;
 	}
 
-	/** Une sequence d'attaque (coups de pied du Slash Projectile ou Cutting Dash) est en cours. */
+	/** Vrai pendant la frappe du pied de Spider Cut (touche [3]). */
+	public static boolean isSpiderCutBusy() {
+		return clockTick < localSpiderCutBusyUntil;
+	}
+
+	/** Une sequence d'attaque (Slash Projectile, Cutting Dash ou Spider Cut) est en cours. */
 	public static boolean isAnyActionBusy() {
-		return isKickSequenceBusy() || isDashBusy();
+		return isKickSequenceBusy() || isDashBusy() || isSpiderCutBusy();
 	}
 
 	public static boolean canStartDash() {
 		return clockTick >= localDashCooldownUntil && !isAnyActionBusy() && !localHolding && localSlashMode < 0;
 	}
 
+	public static void clearSpiderCutCooldown() {
+		localSpiderCutBusyUntil = -1L;
+		localSpiderCutCooldownUntil = -1L;
+		localSpiderCutAnim = false;
+	}
+
+	public static boolean canStartSpiderCut() {
+		return clockTick >= localSpiderCutCooldownUntil && !isAnyActionBusy() && !localHolding && localSlashMode < 0;
+	}
+
 	/** Debut du Cutting Dash : animation (canal M1, index ANIM_DASH) lancee tout de suite pour le joueur local. */
+	public static void beginLocalSpiderCut() {
+		localSpiderCutBusyUntil = clockTick + SukunaParameters.SPIDER_CUT_BUSY_TICKS;
+		localSpiderCutCooldownUntil = clockTick + SukunaParameters.SPIDER_CUT_COOLDOWN;
+		localM1BufferUntil = -1L;
+		localKickMirrored = false;
+		localDashAnim = false;
+		localSpiderCutAnim = true;
+		localM1StartTick = clockTick;
+		localM1Index = SukunaSlashProjectileTiming.ANIM_KICK;
+		localM1NextIndex = 0;
+		localM1Duration = SpiderCutAbility.TOTAL_TICKS;
+	}
+
 	public static void beginLocalDash() {
 		localDashBusyUntil = clockTick + CuttingDashTiming.TOTAL_TICKS;
 		localDashCooldownUntil = clockTick + CuttingDashTiming.COOLDOWN_TICKS;
 		localM1BufferUntil = -1L;
 		localKickMirrored = false;
+		localSpiderCutAnim = false;
 		localDashAnim = true;
 		localM1StartTick = clockTick;
 		localM1Index = SukunaSlashProjectileTiming.ANIM_KICK; // index "sur" pour les tableaux du combo
@@ -226,6 +264,7 @@ public final class ClientSukunaAnimState {
 	/** Lance le coup de pied tournant du M1-2 (ou son inverse) pour le joueur local. */
 	public static void startLocalKick(boolean mirrored) {
 		localDashAnim = false;
+		localSpiderCutAnim = false;
 		localKickMirrored = mirrored;
 		localM1StartTick = clockTick;
 		localM1Index = SukunaSlashProjectileTiming.ANIM_KICK;
@@ -353,6 +392,9 @@ public final class ClientSukunaAnimState {
 		localDashAnim = false;
 		localDashBusyUntil = -1L;
 		localDashCooldownUntil = -1L;
+		localSpiderCutAnim = false;
+		localSpiderCutBusyUntil = -1L;
+		localSpiderCutCooldownUntil = -1L;
 		REMOTE_ANIMS.clear();
 		REMOTE_M1.clear();
 	}

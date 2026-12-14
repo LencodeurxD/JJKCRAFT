@@ -1,5 +1,6 @@
 package com.jjkcraft.combat;
 
+import com.jjkcraft.ability.SpiderCutManager;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.character.PlayerCharacterManager;
 import com.jjkcraft.entity.ModEntityTypes;
@@ -75,7 +76,7 @@ public final class SukunaM1Manager {
 		ServerLevel level = player.level();
 		long now = level.getGameTime();
 		if (HitstunManager.isStunned(player.getUUID(), now)) return;
-		if (SukunaSlashProjectileManager.isBusy(player) || CuttingDashManager.isBusy(player)) return;
+		if (SukunaSlashProjectileManager.isBusy(player) || CuttingDashManager.isBusy(player) || SpiderCutManager.isBusy(player)) return;
 
 		State state = STATES.computeIfAbsent(player.getUUID(), ignored -> new State());
 		long sinceLast = now - state.lastStartTick;
@@ -107,7 +108,7 @@ public final class SukunaM1Manager {
 				state.pendingHitTick = -1L;
 				continue;
 			}
-			if (SukunaSlashProjectileManager.isBusy(player) || CuttingDashManager.isBusy(player)) {
+			if (SukunaSlashProjectileManager.isBusy(player) || CuttingDashManager.isBusy(player) || SpiderCutManager.isBusy(player)) {
 				state.pendingHitTick = -1L;
 				continue;
 			}

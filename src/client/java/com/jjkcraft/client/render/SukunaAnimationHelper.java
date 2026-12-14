@@ -616,9 +616,9 @@ public final class SukunaAnimationHelper {
 	// =========================================================================
 
 	/** Moment du contact dans chaque coup (0 a 1) : la pose se fige brievement ici. */
-	private static final float[] M1_STRIKE = { 0.38f, 0.40f, 0.44f, 0.44f, 0.40f, 0.38f };
+	private static final float[] M1_STRIKE = { 0.38f, 0.40f, 0.44f, 0.44f, 0.40f, 0.38f, 0.19f };
 	/** Duree du gel au contact (en fraction du coup). */
-	private static final float[] M1_HOLD = { 0.10f, 0.10f, 0.10f, 0.14f, 0.10f, 0.26f };
+	private static final float[] M1_HOLD = { 0.10f, 0.10f, 0.10f, 0.14f, 0.10f, 0.26f, 0.08f };
 
 	// Types de courbes entre deux images cles
 	private static final float SM = 0.0f;   // doux
@@ -672,14 +672,14 @@ public final class SukunaAnimationHelper {
 		int comboIndex,
 		PoseSnapshot pose
 	) {
-		int idx = Mth.clamp(comboIndex, 0, 5); // 4 = coup de pied inverse du Slash Projectile, 5 = Cutting Dash
+		int idx = Mth.clamp(comboIndex, 0, 6); // 4 = coup de pied inverse, 5 = Cutting Dash, 6 = Spider Cut
 		float strike = M1_STRIKE[idx];
 		float hold = M1_HOLD[idx];
 		float t = impactClock(p, strike, hold);
 		float pitchRad = Mth.clamp(state.xRot * Mth.DEG_TO_RAD * 0.65f, -0.60f, 0.60f);
 		// Plein effet des la premiere image (le fondu de depart est fait par le croisement de poses),
 		// retour progressif a la marche/idle seulement a la toute fin si on n'enchaine pas.
-		float fadeStart = idx == 3 ? 0.72f : (idx == 5 ? 0.86f : 0.80f);
+		float fadeStart = idx == 3 ? 0.72f : (idx == 5 ? 0.86f : (idx == 6 ? 0.78f : 0.80f));
 		float w = 1.0f - smoothStep((p - fadeStart) / (1.0f - fadeStart));
 		// Le coup suit un peu la hauteur de la visee (haut / bas)
 		float aim = smoothBellWindow(t, 0.12f, strike, 0.55f, 0.90f) * pitchRad;
@@ -691,6 +691,7 @@ public final class SukunaAnimationHelper {
 			case 1 -> m1Hit1(pose, w, t, strike, shiver, false);
 			case 4 -> m1Hit1(pose, w, t, strike, shiver, true);
 			case 5 -> cuttingDash(pose, w, t, strike, shiver);
+			case 6 -> spiderCutStomp(pose, w, t, strike, shiver);
 			case 2 -> m1Hit2(pose, w, t, strike, shiver);
 			default -> m1Hit3(pose, w, t, strike, aim, shiver);
 		}
@@ -837,6 +838,33 @@ public final class SukunaAnimationHelper {
 		float lowEl = kf(t, 0f, -0.32f, SM, 0.30f, -1.30f, SM, S, -0.40f, SM, 1f, -0.34f, SM);
 		mixLower(pose.rLower, w, lowSh, 0.0f, 0.22f, lowEl, 0.0f);
 		mixLower(pose.lLower, w, lowSh, 0.0f, -0.20f, lowEl, 0.0f);
+	}
+
+	// Spider Cut (touche [3]) : transfert d'appui -> pied droit levé (genou plié) -> frappe brutale au sol -> retour calme.
+	private static void spiderCutStomp(PoseSnapshot pose, float w, float t, float S, float shiver) {
+		float bodyX = kf(t, 0f, 0.0f, SM, 0.04f, -0.05f, SM, 0.14f, -0.16f, SM, S, 0.24f, IN, 0.42f, 0.10f, OUT, 0.78f, 0.04f, SM, 1f, 0.0f, SM);
+		float bodyZ = kf(t, 0f, 0.0f, SM, 0.04f, 0.07f, SM, 0.14f, 0.12f, SM, S, 0.02f + shiver, IN, 0.78f, 0.02f, SM, 1f, 0.0f, SM);
+		float dip = kf(t, 0f, 0.15f, SM, 0.14f, -0.2f, SM, S, 1.85f, IN, 0.45f, 0.9f, OUT, 1f, 0.15f, SM);
+		blendM1Common(pose, w, bodyX, 0.0f, bodyZ);
+		pose.dip = mx(w, pose.dip, dip);
+
+		float rLegX = kf(t, 0f, 0.0f, SM, 0.04f, -0.10f, SM, 0.14f, -1.15f, SM, S, 0.24f, IN, 0.55f, 0.14f, OUT, 0.78f, 0.06f, SM, 1f, 0.0f, SM);
+		float lLegX = kf(t, 0f, 0.0f, SM, 0.04f, 0.14f, SM, 0.14f, 0.22f, SM, S, -0.18f, IN, 0.78f, -0.04f, SM, 1f, 0.0f, SM);
+		pose.rLegX = mx(w, pose.rLegX, rLegX);
+		pose.lLegX = mx(w, pose.lLegX, lLegX);
+
+		// Posture détendue mais menaçante des bras (équilibre pendant le stomp)
+		float rArmX = kf(t, 0f, -0.15f, SM, 0.14f, -0.55f, SM, S, 0.25f, IN, 0.78f, 0.05f, SM, 1f, -0.10f, SM);
+		float lArmX = kf(t, 0f, -0.15f, SM, 0.14f, -0.42f, SM, S, 0.22f, IN, 0.78f, 0.05f, SM, 1f, -0.10f, SM);
+		pose.rArmX = mx(w, pose.rArmX, rArmX);
+		pose.lArmX = mx(w, pose.lArmX, lArmX);
+		pose.rArmZ = mx(w, pose.rArmZ, kf(t, 0f, 0.18f, SM, 0.14f, 0.42f, SM, S, 0.34f, SM, 1f, 0.16f, SM));
+		pose.lArmZ = mx(w, pose.lArmZ, kf(t, 0f, -0.18f, SM, 0.14f, -0.42f, SM, S, -0.34f, SM, 1f, -0.16f, SM));
+
+		float lowSh = kf(t, 0f, -0.06f, SM, 0.14f, -0.30f, SM, S, -0.45f, SM, 1f, -0.08f, SM);
+		float lowEl = kf(t, 0f, -0.32f, SM, 0.14f, -0.78f, SM, S, -0.95f, SM, 1f, -0.34f, SM);
+		mixLower(pose.rLower, w, lowSh, 0.0f, 0.26f, lowEl, 0.0f);
+		mixLower(pose.lLower, w, lowSh, 0.0f, -0.26f, lowEl, 0.0f);
 	}
 
 	// M1-4 (finisseur) : les bras partent en hauteur, puis se croisent d'un coup en X devant le corps.

@@ -1,5 +1,6 @@
 package com.jjkcraft.combat;
 
+import com.jjkcraft.ability.SpiderCutManager;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.character.PlayerCharacterManager;
 import com.jjkcraft.entity.ModEntityTypes;
@@ -57,7 +58,7 @@ public final class SukunaSlashProjectileManager {
 		ServerLevel level = player.level();
 		long now = level.getGameTime();
 		if (HitstunManager.isStunned(player.getUUID(), now)) return;
-		if (CuttingDashManager.isBusy(player)) return;
+		if (CuttingDashManager.isBusy(player) || SpiderCutManager.isBusy(player)) return;
 
 		State state = STATES.computeIfAbsent(player.getUUID(), ignored -> new State());
 		if (state.active || now < state.cooldownUntil) return;

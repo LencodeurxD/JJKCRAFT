@@ -58,6 +58,10 @@ public enum CombatSpell {
 	SUKUNA_CUTTING_DASH(
 		5, "spell.jjkcraft.cutting_dash", "2", false, SukunaParameters.CUTTING_DASH_COOLDOWN, SukunaParameters.CUTTING_DASH_COOLDOWN, 0xFFEF4444, JjkCharacter.SUKUNA
 	),
+	// SLASH (Sukuna) — 3e attaque sur la touche [3] (slot 6 interne) : Spider Cut
+	SUKUNA_SPIDER_CUT(
+		6, "spell.jjkcraft.spider_cut", "3", false, SukunaParameters.SPIDER_CUT_COOLDOWN, SukunaParameters.SPIDER_CUT_COOLDOWN, 0xFFDC2626, JjkCharacter.SUKUNA
+	),
 
 	// EAGLE — 5 sorts (Z, X, C, V, F)
 	EAGLE_Z(
@@ -114,7 +118,7 @@ public enum CombatSpell {
 	/** Vrai si ce sort est une ancienne attaque de Sukuna actuellement desactivee. */
 	public boolean isLegacyDisabled() {
 		return !LEGACY_SUKUNA_ATTACKS_ENABLED && owner == JjkCharacter.SUKUNA
-			&& this != SUKUNA_SLASH_PROJECTILE && this != SUKUNA_CUTTING_DASH;
+			&& this != SUKUNA_SLASH_PROJECTILE && this != SUKUNA_CUTTING_DASH && this != SUKUNA_SPIDER_CUT;
 	}
 
 	public int slotIndex() {

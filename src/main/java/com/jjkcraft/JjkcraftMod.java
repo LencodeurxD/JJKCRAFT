@@ -29,8 +29,10 @@ import com.jjkcraft.network.SukunaM1SyncPayload;
 import com.jjkcraft.network.SukunaSlashPayload;
 import com.jjkcraft.network.SukunaSlashProjectilePayload;
 import com.jjkcraft.combat.SukunaSlashProjectileManager;
+import com.jjkcraft.ability.SpiderCutManager;
 import com.jjkcraft.combat.CuttingDashManager;
 import com.jjkcraft.network.CuttingDashPayload;
+import com.jjkcraft.network.SpiderCutPayload;
 import com.jjkcraft.network.CuttingDashCutPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
@@ -172,6 +174,10 @@ public class JjkcraftMod implements ModInitializer {
 			CuttingDashPayload.TYPE,
 			CuttingDashPayload.CODEC
 		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			SpiderCutPayload.TYPE,
+			SpiderCutPayload.CODEC
+		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			CuttingDashCutPayload.TYPE,
 			CuttingDashCutPayload.CODEC
@@ -209,6 +215,7 @@ public class JjkcraftMod implements ModInitializer {
 			EagleActionPayload.CODEC
 		);
 
+		SpiderCutManager.register();
 		M1Manager.register();
 		ServerPlayNetworking.registerGlobalReceiver(
 			M1Payload.TYPE,
@@ -293,6 +300,12 @@ public class JjkcraftMod implements ModInitializer {
 			CuttingDashPayload.TYPE,
 			(payload, context) -> context.server().execute(() ->
 				CuttingDashManager.handle(context.player())
+			)
+		);
+		ServerPlayNetworking.registerGlobalReceiver(
+			SpiderCutPayload.TYPE,
+			(payload, context) -> context.server().execute(() ->
+				SpiderCutManager.handle(context.player())
 			)
 		);
 
@@ -565,7 +578,8 @@ public class JjkcraftMod implements ModInitializer {
 		}
 		CombatSpell spell = CombatSpell.byCharacterAndSlot(character, slot);
 		if (spell == null || spell.isLegacyDisabled() || spell == CombatSpell.SUKUNA_SLASH_PROJECTILE
-			|| spell == CombatSpell.SUKUNA_CUTTING_DASH) {
+			|| spell == CombatSpell.SUKUNA_CUTTING_DASH
+			|| spell == CombatSpell.SUKUNA_SPIDER_CUT) {
 			return; // Slash Projectile et Cutting Dash passent par leur propre paquet
 		}
 		ServerLevel level = player.level();

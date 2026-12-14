@@ -1,5 +1,6 @@
 package com.jjkcraft.combat;
 
+import com.jjkcraft.ability.SpiderCutManager;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.character.PlayerCharacterManager;
 import com.jjkcraft.entity.BlueOrbEntity;
@@ -209,6 +210,7 @@ public final class M1Manager {
 		SukunaM1Manager.clear(playerId);
 		SukunaSlashProjectileManager.clear(playerId);
 		CuttingDashManager.clear(playerId);
+		SpiderCutManager.clear(playerId);
 	}
 
 	public static void clearAll() {
@@ -216,5 +218,6 @@ public final class M1Manager {
 		SukunaM1Manager.clearAll();
 		SukunaSlashProjectileManager.clearAll();
 		CuttingDashManager.clearAll();
+		SpiderCutManager.clearAll();
 	}
 }

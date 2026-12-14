@@ -50,6 +50,10 @@ public final class ModEntityTypes {
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("cutting_dash_fx")
 	);
+	public static final ResourceKey<EntityType<?>> SPIDER_CUT_FX_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("spider_cut_fx")
+	);
 
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
@@ -192,6 +196,16 @@ public final class ModEntityTypes {
 			.clientTrackingRange(32)
 			.updateInterval(1)
 			.build(CUTTING_DASH_FX_KEY)
+	);
+	public static final EntityType<SpiderCutFxEntity> SPIDER_CUT_FX = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		SPIDER_CUT_FX_KEY,
+		EntityType.Builder.<SpiderCutFxEntity>of(SpiderCutFxEntity::new, MobCategory.MISC)
+			.sized(1.0f, 1.0f)
+			.fireImmune()
+			.clientTrackingRange(32)
+			.updateInterval(1)
+			.build(SPIDER_CUT_FX_KEY)
 	);
 
 	private ModEntityTypes() {

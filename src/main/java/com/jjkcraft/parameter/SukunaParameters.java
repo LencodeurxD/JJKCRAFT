@@ -12,6 +12,7 @@ public final class SukunaParameters {
 	public static final int DOMAIN_COOLDOWN = 900;
 	public static final int SLASH_PROJECTILE_COOLDOWN = 60;
 	public static final int CUTTING_DASH_COOLDOWN = 120;
+	public static final int SPIDER_CUT_COOLDOWN = 140;
 	public static final int HEALTH_REGEN_INTERVAL_TICKS = 100;
 
 	// M1 a quatre coups : valeurs par index de coup.
@@ -66,6 +67,13 @@ public final class SukunaParameters {
 	public static final double CUTTING_DASH_SLASH_KNOCKBACK = 0.25;
 	public static final double CUTTING_DASH_SLASH_KNOCKBACK_UP = 0.28;
 	public static final int CUTTING_DASH_SLASH_STUN_TICKS = 10;
+	// Spider Cut (touche [3]).
+	public static final int SPIDER_CUT_TOTAL_TICKS = 32;
+	public static final int SPIDER_CUT_BUSY_TICKS = 10;
+	public static final double SPIDER_CUT_HALF_SIZE = 3.0;
+	public static final float SPIDER_CUT_DAMAGE = 4.0f;
+	public static final int SPIDER_CUT_STUN_TICKS = 10;
+
 	// Malevolent Shrine (domaine).
 	public static final int DOMAIN_RADIUS = 200;
 	public static final int DOMAIN_CAST_TICKS = 42;
