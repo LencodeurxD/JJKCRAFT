@@ -1,6 +1,8 @@
 package com.jjkcraft.client.combat;
 
+import com.jjkcraft.combat.CuttingDashTiming;
 import com.jjkcraft.combat.SukunaM1Timing;
+import com.jjkcraft.combat.SukunaSlashProjectileTiming;
 import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.network.SukunaHoldPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -22,6 +24,8 @@ public final class ClientSukunaAnimState {
 	public static final int DRAG_ANIM_TICKS = 8;
 
 	public static final int M1_COMBO_LENGTH = SukunaM1Timing.COMBO_LENGTH;
+	/** Variantes d'animation : les 4 coups du combo + le coup de pied inverse du Slash Projectile. */
+	public static final int M1_ANIM_VARIANTS = SukunaM1Timing.COMBO_LENGTH + 2;
 	private static final int[] M1_DURATIONS = SukunaM1Timing.DURATIONS;
 	private static final int[] M1_CHAIN_FROM = SukunaM1Timing.CHAIN_FROM;
 	private static final long M1_COMBO_WINDOW_TICKS = SukunaM1Timing.COMBO_RESET_TICKS;
@@ -52,6 +56,12 @@ public final class ClientSukunaAnimState {
 	private static int localM1NextIndex = 0;
 	private static int localM1Duration = M1_DURATIONS[0];
 	private static long localM1BufferUntil = -1L;
+	private static boolean localKickMirrored = false;
+	private static long localKickBusyUntil = -1L;
+	private static long localKickCooldownUntil = -1L;
+	private static boolean localDashAnim = false;
+	private static long localDashBusyUntil = -1L;
+	private static long localDashCooldownUntil = -1L;
 
 	private ClientSukunaAnimState() {}
 
@@ -103,7 +113,7 @@ public final class ClientSukunaAnimState {
 	 * il sera execute automatiquement des que l'enchainement est possible.
 	 */
 	public static void queueLocalM1() {
-		if (localHolding || localSlashMode >= 0) {
+		if (localHolding || localSlashMode >= 0 || isAnyActionBusy()) {
 			return;
 		}
 		localM1BufferUntil = clockTick + SukunaM1Timing.INPUT_BUFFER_TICKS;
@@ -121,7 +131,7 @@ public final class ClientSukunaAnimState {
 			localM1BufferUntil = -1L;
 			return false;
 		}
-		if (localHolding || localSlashMode >= 0) {
+		if (localHolding || localSlashMode >= 0 || isAnyActionBusy()) {
 			localM1BufferUntil = -1L;
 			return false;
 		}
@@ -137,7 +147,7 @@ public final class ClientSukunaAnimState {
 	 * Le coup suivant peut partir avant la fin du precedent (fenetre d'annulation), pour un enchainement fluide.
 	 */
 	public static boolean triggerLocalM1() {
-		if (localHolding || localSlashMode >= 0) {
+		if (localHolding || localSlashMode >= 0 || isAnyActionBusy()) {
 			return false;
 		}
 		long sinceLast = clockTick - localM1StartTick;
@@ -145,6 +155,8 @@ public final class ClientSukunaAnimState {
 			return false;
 		}
 		int idx = (sinceLast > M1_COMBO_WINDOW_TICKS) ? 0 : localM1NextIndex;
+		localKickMirrored = false;
+		localDashAnim = false;
 		localM1Index = idx;
 		localM1NextIndex = (idx + 1) % M1_COMBO_LENGTH;
 		localM1StartTick = clockTick;
@@ -161,13 +173,70 @@ public final class ClientSukunaAnimState {
 	}
 
 	public static int getLocalM1ComboIndex() {
-		return localM1Index;
+		if (localDashAnim) {
+			return CuttingDashTiming.ANIM_DASH;
+		}
+		return localKickMirrored ? SukunaSlashProjectileTiming.ANIM_KICK_MIRRORED : localM1Index;
+	}
+
+	/** Vrai pendant la sequence du Slash Projectile : le M1 est bloque. */
+	public static boolean isKickSequenceBusy() {
+		return clockTick < localKickBusyUntil;
+	}
+
+	public static boolean canStartKickSequence() {
+		return clockTick >= localKickCooldownUntil && !isAnyActionBusy() && !localHolding && localSlashMode < 0;
+	}
+
+	/** Vrai pendant le Cutting Dash (touche [2]) : le M1 est bloque. */
+	public static boolean isDashBusy() {
+		return clockTick < localDashBusyUntil;
+	}
+
+	/** Une sequence d'attaque (coups de pied du Slash Projectile ou Cutting Dash) est en cours. */
+	public static boolean isAnyActionBusy() {
+		return isKickSequenceBusy() || isDashBusy();
+	}
+
+	public static boolean canStartDash() {
+		return clockTick >= localDashCooldownUntil && !isAnyActionBusy() && !localHolding && localSlashMode < 0;
+	}
+
+	/** Debut du Cutting Dash : animation (canal M1, index ANIM_DASH) lancee tout de suite pour le joueur local. */
+	public static void beginLocalDash() {
+		localDashBusyUntil = clockTick + CuttingDashTiming.TOTAL_TICKS;
+		localDashCooldownUntil = clockTick + CuttingDashTiming.COOLDOWN_TICKS;
+		localM1BufferUntil = -1L;
+		localKickMirrored = false;
+		localDashAnim = true;
+		localM1StartTick = clockTick;
+		localM1Index = SukunaSlashProjectileTiming.ANIM_KICK; // index "sur" pour les tableaux du combo
+		localM1NextIndex = 0;
+		localM1Duration = CuttingDashTiming.TOTAL_TICKS;
+	}
+
+	/** Debut du Slash Projectile : 1er coup de pied tout de suite (le 2e arrive par synchronisation serveur). */
+	public static void beginLocalKickSequence() {
+		localKickBusyUntil = clockTick + SukunaSlashProjectileTiming.TOTAL_TICKS;
+		localKickCooldownUntil = clockTick + SukunaSlashProjectileTiming.COOLDOWN_TICKS;
+		localM1BufferUntil = -1L;
+		startLocalKick(false);
+	}
+
+	/** Lance le coup de pied tournant du M1-2 (ou son inverse) pour le joueur local. */
+	public static void startLocalKick(boolean mirrored) {
+		localDashAnim = false;
+		localKickMirrored = mirrored;
+		localM1StartTick = clockTick;
+		localM1Index = SukunaSlashProjectileTiming.ANIM_KICK;
+		localM1NextIndex = 0;
+		localM1Duration = SukunaSlashProjectileTiming.KICK_TICKS;
 	}
 
 	public static void onRemoteM1(int entityId, int comboIndex, int duration) {
 		RemoteM1Anim anim = new RemoteM1Anim();
 		anim.startTick = clockTick;
-		anim.comboIndex = Mth.clamp(comboIndex, 0, M1_COMBO_LENGTH - 1);
+		anim.comboIndex = Mth.clamp(comboIndex, 0, M1_ANIM_VARIANTS - 1);
 		anim.duration = Math.max(1, duration);
 		REMOTE_M1.put(entityId, anim);
 	}
@@ -278,6 +347,12 @@ public final class ClientSukunaAnimState {
 		localM1NextIndex = 0;
 		localM1Duration = M1_DURATIONS[0];
 		localM1BufferUntil = -1L;
+		localKickMirrored = false;
+		localKickBusyUntil = -1L;
+		localKickCooldownUntil = -1L;
+		localDashAnim = false;
+		localDashBusyUntil = -1L;
+		localDashCooldownUntil = -1L;
 		REMOTE_ANIMS.clear();
 		REMOTE_M1.clear();
 	}

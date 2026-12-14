@@ -35,6 +35,11 @@ public final class CombatHit {
 			return false;
 		}
 
+		// Super armure (Cutting Dash de Sukuna) : les degats passent, mais ni recul ni stun.
+		if (CuttingDashManager.hasSuperArmor(target)) {
+			return true;
+		}
+
 		Vec3 flat = new Vec3(horizDir.x, 0.0, horizDir.z);
 		if (flat.lengthSqr() > 1.0e-6) {
 			flat = flat.normalize();

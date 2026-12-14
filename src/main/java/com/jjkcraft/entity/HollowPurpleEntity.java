@@ -1,5 +1,6 @@
 package com.jjkcraft.entity;
 
+import com.jjkcraft.parameter.GojoParameters;
 import com.jjkcraft.combat.HitstunManager;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.sound.ModSounds;
@@ -60,7 +61,7 @@ public class HollowPurpleEntity extends Entity implements SpellOrb {
 	// Configuration Attaque 7 — Hollow Purple lancement direct (touche 7)
 	public static final double DIRECT_SPEED_PER_TICK = 4.2; // traversée extrêmement rapide
 	public static final double DIRECT_IMPACT_RADIUS = 8.0;  // rayon d'impact 8 blocs
-	public static final float DIRECT_DAMAGE = 28.0f;        // lourds dégâts uniques par cible
+	public static final float DIRECT_DAMAGE = GojoParameters.HOLLOW_PURPLE_DAMAGE;        // lourds dégâts uniques par cible
 	public static final int DIRECT_VICTIM_STUN_TICKS = 20;  // paralysie 1.0 seconde
 
 	private static final EntityDataAccessor<Integer> DATA_PHASE =

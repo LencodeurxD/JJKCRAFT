@@ -5,6 +5,7 @@ import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.SukunaDomainSlashEntity;
 import com.jjkcraft.network.DomainBlockCutPayload;
 import com.jjkcraft.network.DomainStatePayload;
+import com.jjkcraft.parameter.SukunaParameters;
 import com.jjkcraft.sound.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -34,14 +35,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class MalevolentShrineManager {
-	public static final int DOMAIN_RADIUS = 200;
-	public static final int CAST_TICKS = 42;
-	public static final int OUTRO_TICKS = 42;
-	public static final int TOTAL_TICKS = 799;
+	public static final int DOMAIN_RADIUS = SukunaParameters.DOMAIN_RADIUS;
+	public static final int CAST_TICKS = SukunaParameters.DOMAIN_CAST_TICKS;
+	public static final int OUTRO_TICKS = SukunaParameters.DOMAIN_OUTRO_TICKS;
+	public static final int TOTAL_TICKS = SukunaParameters.DOMAIN_TOTAL_TICKS;
 
-	public static final int PHASE_SUKUNA_HAND_SIGN = 10;
-	public static final int PHASE_SUKUNA_IMPACT = 13;
-	public static final int PHASE_SUKUNA_COLLAPSING = 14;
+	public static final int PHASE_SUKUNA_HAND_SIGN = SukunaParameters.DOMAIN_HAND_SIGN_PHASE;
+	public static final int PHASE_SUKUNA_IMPACT = SukunaParameters.DOMAIN_IMPACT_PHASE;
+	public static final int PHASE_SUKUNA_COLLAPSING = SukunaParameters.DOMAIN_COLLAPSING_PHASE;
 
 	// Horloge temps réel alignée sur SukunaDomain.ogg (39.93s) même en cas de variation TPS
 	private static final long PRE_SPAWN_NS = 1_650_000_000L;
@@ -700,7 +701,7 @@ public final class MalevolentShrineManager {
 			if (target.getY() < center.getY() - DOMAIN_RADIUS) {
 				continue;
 			}
-			float dmg = Math.max(1.5f, target.getMaxHealth() * 0.10f);
+			float dmg = Math.max(SukunaParameters.DOMAIN_DAMAGE_MIN, target.getMaxHealth() * SukunaParameters.DOMAIN_DAMAGE_MAX_HEALTH_FRACTION);
 			SukunaSlashManager.applySlashDamage(level, owner, target, dmg);
 		}
 	}

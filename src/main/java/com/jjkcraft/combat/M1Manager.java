@@ -5,6 +5,7 @@ import com.jjkcraft.character.PlayerCharacterManager;
 import com.jjkcraft.entity.BlueOrbEntity;
 import com.jjkcraft.entity.RedOrbEntity;
 import com.jjkcraft.network.GojoM1SyncPayload;
+import com.jjkcraft.parameter.GojoParameters;
 import com.jjkcraft.spell.DomainExpansionManager;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -34,22 +35,22 @@ import java.util.concurrent.ConcurrentHashMap;
  * Valeurs provisoires, à régler en jeu.
  */
 public final class M1Manager {
-	private static final int COMBO_LENGTH = 3;
+	private static final int COMBO_LENGTH = GojoParameters.M1_COMBO_LENGTH;
 	/** Après le démarrage d'un coup, on a ce délai pour lancer le suivant sans retomber au coup 1. */
-	private static final int COMBO_WINDOW_TICKS = 22;
-	private static final double REACH = 3.4;
-	private static final double MIN_DOT = 0.45;
-	private static final int MAX_TARGETS = 3;
-	private static final double LUNGE = 0.30;
+	private static final int COMBO_WINDOW_TICKS = GojoParameters.M1_COMBO_WINDOW_TICKS;
+	private static final double REACH = GojoParameters.M1_REACH;
+	private static final double MIN_DOT = GojoParameters.M1_MIN_DOT;
+	private static final int MAX_TARGETS = GojoParameters.M1_MAX_TARGETS;
+	private static final double LUNGE = GojoParameters.M1_LUNGE;
 
-	private static final float DAMAGE = 1.6f;
-	private static final float FINISHER_DAMAGE = 3.8f;
-	private static final double KB = 0.22;
-	private static final double KB_UP = 0.05;
-	private static final int STUN = 8;
-	private static final double FINISHER_KB = 0.95;
-	private static final double FINISHER_KB_UP = 0.42;
-	private static final int FINISHER_STUN = 14;
+	private static final float DAMAGE = GojoParameters.M1_DAMAGE;
+	private static final float FINISHER_DAMAGE = GojoParameters.M1_FINISHER_DAMAGE;
+	private static final double KB = GojoParameters.M1_KNOCKBACK;
+	private static final double KB_UP = GojoParameters.M1_KNOCKBACK_UP;
+	private static final int STUN = GojoParameters.M1_STUN_TICKS;
+	private static final double FINISHER_KB = GojoParameters.M1_FINISHER_KNOCKBACK;
+	private static final double FINISHER_KB_UP = GojoParameters.M1_FINISHER_KNOCKBACK_UP;
+	private static final int FINISHER_STUN = GojoParameters.M1_FINISHER_STUN_TICKS;
 
 	private static final class State {
 		int nextIndex = 0;
@@ -65,6 +66,8 @@ public final class M1Manager {
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(M1Manager::tick);
 		ServerTickEvents.END_SERVER_TICK.register(SukunaM1Manager::tick);
+		ServerTickEvents.END_SERVER_TICK.register(SukunaSlashProjectileManager::tick);
+		ServerTickEvents.END_SERVER_TICK.register(CuttingDashManager::tick);
 	}
 
 	/** Clic gauche reçu du client. */
@@ -204,10 +207,14 @@ public final class M1Manager {
 	public static void clear(UUID playerId) {
 		STATES.remove(playerId);
 		SukunaM1Manager.clear(playerId);
+		SukunaSlashProjectileManager.clear(playerId);
+		CuttingDashManager.clear(playerId);
 	}
 
 	public static void clearAll() {
 		STATES.clear();
 		SukunaM1Manager.clearAll();
+		SukunaSlashProjectileManager.clearAll();
+		CuttingDashManager.clearAll();
 	}
 }

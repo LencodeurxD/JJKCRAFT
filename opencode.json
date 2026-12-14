@@ -1,4 +1,4 @@
-{
+﻿{
   "$schema": "https://opencode.ai/config.json",
   "provider": {
     "ollama": {
@@ -9,9 +9,20 @@
       },
       "models": {
         "mc-coder": {
-          "name": "Minecraft Coder (64k)"
+          "name": "Minecraft Coder (64k)",
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
         }
       }
+    }
+  },
+  "mcp": {
+    "memory": {
+      "type": "local",
+      "enabled": true,
+      "command": ["npx", "-y", "@modelcontextprotocol/server-memory"]
     }
   }
 }

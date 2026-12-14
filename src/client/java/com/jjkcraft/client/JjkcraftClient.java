@@ -66,6 +66,12 @@ import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.network.SukunaM1ImpactPayload;
 import com.jjkcraft.network.SukunaM1SyncPayload;
+import com.jjkcraft.network.SukunaSlashProjectilePayload;
+import com.jjkcraft.network.CuttingDashPayload;
+import com.jjkcraft.network.CuttingDashCutPayload;
+import com.jjkcraft.client.combat.CuttingDashFlashHud;
+import com.jjkcraft.client.render.CuttingDashFxEntityRenderer;
+import com.jjkcraft.combat.SukunaSlashProjectileTiming;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.EagleMovementHelper;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -124,6 +130,8 @@ public class JjkcraftClient implements ClientModInitializer {
 	private static final int[] gojoHotbarClicks = new int[GOJO_SKILL_COUNT];
 
 	private static boolean slashDragHolding = false;
+	private static int sukunaProjectileClicks = 0; // clics sur [1] (Slash Projectile)
+	private static int sukunaDashClicks = 0; // clics sur [2] (Cutting Dash)
 	private static boolean sukunaPrevAttackDown = false;
 	private static int holdHeartbeatTicks = 0;
 	private static Object lastLocalPlayer = null;
@@ -155,6 +163,8 @@ public class JjkcraftClient implements ClientModInitializer {
 			gojoHotbarClicks[i] = 0;
 		}
 		sukunaPrevAttackDown = false;
+		sukunaProjectileClicks = 0;
+		sukunaDashClicks = 0;
 		holdHeartbeatTicks = 0;
 		ClientActionState.clearBuffer();
 	}
@@ -181,6 +191,7 @@ public class JjkcraftClient implements ClientModInitializer {
 		EntityRenderers.register(ModEntityTypes.SUKUNA_DOMAIN_SLASH, SukunaDomainSlashEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.EAGLE_FEATHER, EagleFeatherEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.EAGLE_VFX, EagleVfxEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.CUTTING_DASH_FX, CuttingDashFxEntityRenderer::new);
 
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {
@@ -281,8 +292,21 @@ public class JjkcraftClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(
 			SukunaM1SyncPayload.TYPE,
+			(payload, context) -> context.client().execute(() -> {
+				Minecraft mc = context.client();
+				if (mc.player != null && payload.entityId() == mc.player.getId()) {
+					// Le 2e coup de pied (inverse) du Slash Projectile, envoye par le serveur au lanceur
+					ClientSukunaAnimState.startLocalKick(payload.comboIndex() == SukunaSlashProjectileTiming.ANIM_KICK_MIRRORED);
+				} else {
+					ClientSukunaAnimState.onRemoteM1(payload.entityId(), payload.comboIndex(), payload.duration());
+				}
+			})
+		);
+
+		ClientPlayNetworking.registerGlobalReceiver(
+			CuttingDashCutPayload.TYPE,
 			(payload, context) -> context.client().execute(() ->
-				ClientSukunaAnimState.onRemoteM1(payload.entityId(), payload.comboIndex(), payload.duration())
+				CuttingDashFlashHud.trigger(payload.x(), payload.y(), payload.z(), payload.halfLength())
 			)
 		);
 
@@ -485,7 +509,8 @@ public class JjkcraftClient implements ClientModInitializer {
 					boolean down = key.isDown();
 					CombatSpell spell = CombatSpell.byCharacterAndSlot(activeChar, slot);
 
-					if (spell == null) {
+					if (spell == null || spell.isLegacyDisabled() || spell == CombatSpell.SUKUNA_SLASH_PROJECTILE
+						|| spell == CombatSpell.SUKUNA_CUTTING_DASH) {
 						keyArmed[slot] = false;
 						keyHoldTicks[slot] = 0;
 						keyHoldTriggered[slot] = false;
@@ -531,6 +556,14 @@ public class JjkcraftClient implements ClientModInitializer {
 			}
 
 			if (activeChar == JjkCharacter.SUKUNA) {
+				if (sukunaProjectileClicks > 0) {
+					sukunaProjectileClicks = 0;
+					trySlashProjectile(client);
+				}
+				if (sukunaDashClicks > 0) {
+					sukunaDashClicks = 0;
+					tryCuttingDash(client);
+				}
 				boolean attackDown = client.options.keyAttack.isDown();
 				if (attackDown && !sukunaPrevAttackDown) {
 					// Le clic est garde en memoire quelques ticks : un clic un peu en avance part tout seul.
@@ -542,6 +575,8 @@ public class JjkcraftClient implements ClientModInitializer {
 				sukunaPrevAttackDown = attackDown;
 			} else {
 				sukunaPrevAttackDown = false;
+				sukunaProjectileClicks = 0;
+				sukunaDashClicks = 0;
 			}
 			SukunaDragState.tick(client, slashDragHolding);
 		});
@@ -591,6 +626,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			SixEyesState.reset();
 			ClientCharacterState.reset();
 			ClientSukunaAnimState.reset();
+			CuttingDashFlashHud.reset();
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -601,6 +637,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			AbilityState.tick();
 			ClientGojoActionState.tick(client);
 			ClientSukunaAnimState.tick();
+			CuttingDashFlashHud.tick();
 			DomainClientState.tick();
 			CharacterThemeClient.tick(client);
 			GojoIntroState.tick(client);
@@ -681,6 +718,42 @@ public class JjkcraftClient implements ClientModInitializer {
 		castSpell(client, spell, true);
 	}
 
+	/** Touche [1] de Sukuna : Slash Projectile (deux coups de pied tournants, deux slashs). */
+	private static void trySlashProjectile(Minecraft client) {
+		if (client.player == null || ClientHitstunState.isStunned()) {
+			return;
+		}
+		if (!ClientSukunaAnimState.canStartKickSequence()) {
+			return;
+		}
+		int slot = CombatSpell.SUKUNA_SLASH_PROJECTILE.slotIndex();
+		if (!AbilityState.activateSlot(slot, true)) {
+			notifyCooldown(client, slot);
+			return;
+		}
+		ClientSukunaAnimState.beginLocalKickSequence();
+		ClientPlayNetworking.send(new SukunaSlashProjectilePayload());
+		client.player.sendOverlayMessage(Component.translatable("spell.jjkcraft.slash_projectile"));
+	}
+
+	/** Touche [2] de Sukuna : Cutting Dash (dash de 10 blocs, griffures qui tranchent la realite). */
+	private static void tryCuttingDash(Minecraft client) {
+		if (client.player == null || ClientHitstunState.isStunned()) {
+			return;
+		}
+		if (!ClientSukunaAnimState.canStartDash()) {
+			return;
+		}
+		int slot = CombatSpell.SUKUNA_CUTTING_DASH.slotIndex();
+		if (!AbilityState.activateSlot(slot, true)) {
+			notifyCooldown(client, slot);
+			return;
+		}
+		ClientSukunaAnimState.beginLocalDash();
+		ClientPlayNetworking.send(new CuttingDashPayload());
+		client.player.sendOverlayMessage(Component.translatable("spell.jjkcraft.cutting_dash"));
+	}
+
 	private static void onHoldStart(Minecraft client, CombatSpell spell) {
 		if (spell == CombatSpell.SUKUNA_DISMANTLE) {
 			slashDragHolding = true;
@@ -712,6 +785,8 @@ public class JjkcraftClient implements ClientModInitializer {
 			for (int i = 0; i < GOJO_SKILL_COUNT; i++) {
 				gojoHotbarClicks[i] = 0;
 			}
+			sukunaProjectileClicks = 0;
+			sukunaDashClicks = 0;
 			return;
 		}
 		while (client.options.keyInventory.consumeClick()) {
@@ -724,6 +799,10 @@ public class JjkcraftClient implements ClientModInitializer {
 			&& client.gui.screen() == null
 			&& client.isWindowActive()
 			&& !DomainClientState.isLocalParalyzed();
+		boolean canCaptureSukuna = ClientCharacterState.get() == JjkCharacter.SUKUNA
+			&& client.gui.screen() == null
+			&& client.isWindowActive()
+			&& !DomainClientState.isLocalParalyzed();
 		for (int i = 0; i < client.options.keyHotbarSlots.length; i++) {
 			int clicks = 0;
 			while (client.options.keyHotbarSlots[i].consumeClick()) {
@@ -731,6 +810,12 @@ public class JjkcraftClient implements ClientModInitializer {
 			}
 			if (canCaptureGojo && i < GOJO_SKILL_COUNT && clicks > 0) {
 				gojoHotbarClicks[i] += clicks;
+			}
+			if (canCaptureSukuna && i == 0 && clicks > 0) {
+				sukunaProjectileClicks += clicks;
+			}
+			if (canCaptureSukuna && i == 1 && clicks > 0) {
+				sukunaDashClicks += clicks;
 			}
 		}
 		Inventory inventory = client.player.getInventory();
@@ -773,6 +858,10 @@ public class JjkcraftClient implements ClientModInitializer {
 	}
 
 	private static void castSpell(Minecraft client, CombatSpell spell, boolean shortTapRed) {
+		if (spell.isLegacyDisabled() || spell == CombatSpell.SUKUNA_SLASH_PROJECTILE
+			|| spell == CombatSpell.SUKUNA_CUTTING_DASH) {
+			return;
+		}
 		int slot = spell.slotIndex();
 		if (spell == CombatSpell.EAGLE_Z && EagleClientState.getFeather() < EagleMovementHelper.FEATHER_SHOT_COST) {
 			client.player.sendOverlayMessage(Component.translatable("hud.jjkcraft.eagle_no_feather"));

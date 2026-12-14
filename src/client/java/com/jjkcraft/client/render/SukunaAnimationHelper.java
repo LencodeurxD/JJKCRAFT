@@ -616,9 +616,9 @@ public final class SukunaAnimationHelper {
 	// =========================================================================
 
 	/** Moment du contact dans chaque coup (0 a 1) : la pose se fige brievement ici. */
-	private static final float[] M1_STRIKE = { 0.38f, 0.40f, 0.44f, 0.44f };
+	private static final float[] M1_STRIKE = { 0.38f, 0.40f, 0.44f, 0.44f, 0.40f, 0.38f };
 	/** Duree du gel au contact (en fraction du coup). */
-	private static final float[] M1_HOLD = { 0.10f, 0.10f, 0.10f, 0.14f };
+	private static final float[] M1_HOLD = { 0.10f, 0.10f, 0.10f, 0.14f, 0.10f, 0.26f };
 
 	// Types de courbes entre deux images cles
 	private static final float SM = 0.0f;   // doux
@@ -672,14 +672,14 @@ public final class SukunaAnimationHelper {
 		int comboIndex,
 		PoseSnapshot pose
 	) {
-		int idx = Mth.clamp(comboIndex, 0, 3);
+		int idx = Mth.clamp(comboIndex, 0, 5); // 4 = coup de pied inverse du Slash Projectile, 5 = Cutting Dash
 		float strike = M1_STRIKE[idx];
 		float hold = M1_HOLD[idx];
 		float t = impactClock(p, strike, hold);
 		float pitchRad = Mth.clamp(state.xRot * Mth.DEG_TO_RAD * 0.65f, -0.60f, 0.60f);
 		// Plein effet des la premiere image (le fondu de depart est fait par le croisement de poses),
 		// retour progressif a la marche/idle seulement a la toute fin si on n'enchaine pas.
-		float fadeStart = idx == 3 ? 0.72f : 0.80f;
+		float fadeStart = idx == 3 ? 0.72f : (idx == 5 ? 0.86f : 0.80f);
 		float w = 1.0f - smoothStep((p - fadeStart) / (1.0f - fadeStart));
 		// Le coup suit un peu la hauteur de la visee (haut / bas)
 		float aim = smoothBellWindow(t, 0.12f, strike, 0.55f, 0.90f) * pitchRad;
@@ -688,7 +688,9 @@ public final class SukunaAnimationHelper {
 
 		switch (idx) {
 			case 0 -> m1Hit0(pose, w, t, strike, aim, shiver);
-			case 1 -> m1Hit1(pose, w, t, strike, shiver);
+			case 1 -> m1Hit1(pose, w, t, strike, shiver, false);
+			case 4 -> m1Hit1(pose, w, t, strike, shiver, true);
+			case 5 -> cuttingDash(pose, w, t, strike, shiver);
 			case 2 -> m1Hit2(pose, w, t, strike, shiver);
 			default -> m1Hit3(pose, w, t, strike, aim, shiver);
 		}
@@ -728,34 +730,86 @@ public final class SukunaAnimationHelper {
 	}
 
 	// M1-2 : coup de pied tournant. Contre-rotation, puis le corps accelere dans la rotation et le pied gauche part.
-	private static void m1Hit1(PoseSnapshot pose, float w, float t, float S, float shiver) {
-		float yaw = kf(t, 0f, 0.0f, SM, 0.14f, -0.55f, SM, S, 5.0f, SM, 0.70f, FULL_TURN, OUT, 1f, FULL_TURN, SM);
+	private static void m1Hit1(PoseSnapshot pose, float w, float t, float S, float shiver, boolean mirror) {
+		// mirror = vrai : le meme coup de pied, inverse (rotation dans l'autre sens, autre jambe, bras echanges)
+		float side = mirror ? -1.0f : 1.0f;
+		float yaw = side * kf(t, 0f, 0.0f, SM, 0.14f, -0.55f, SM, S, 5.0f, SM, 0.70f, FULL_TURN, OUT, 1f, FULL_TURN, SM);
 		float bodyX = kf(t, 0f, 0.0f, SM, 0.14f, 0.14f, SM, S, -0.10f, SM, 0.80f, 0.0f, OUT, 1f, 0.0f, SM);
-		float bodyZ = kf(t, 0f, 0.0f, SM, 0.14f, 0.05f, SM, S, -0.30f, SM, 0.80f, -0.05f, OUT, 1f, 0.0f, SM) + shiver;
+		float bodyZ = side * (kf(t, 0f, 0.0f, SM, 0.14f, 0.05f, SM, S, -0.30f, SM, 0.80f, -0.05f, OUT, 1f, 0.0f, SM) + shiver);
 		float dip = kf(t, 0f, 0.2f, SM, 0.14f, 1.6f, SM, 0.28f, 0.1f, SM, S, -0.3f, SM, 0.75f, 0.4f, OUT, 1f, 0.2f, SM);
 
 		blendM1Common(pose, w, bodyX, 0.0f, bodyZ);
 		pose.wholeYaw = wrapRadians(yaw);
 		pose.dip = mx(w, pose.dip, dip);
 
-		pose.lLegX = mx(w, pose.lLegX, kf(t, 0f, -0.10f, SM, 0.14f, 0.35f, SM, 0.28f, -0.80f, SM, S, -1.50f, IN, 0.66f, -1.0f, OUT, 0.86f, -0.15f, SM, 1f, -0.10f, SM));
-		pose.lLegZ = mx(w, pose.lLegZ, kf(t, 0f, -0.04f, SM, 0.14f, -0.10f, SM, S, -0.40f, SM, 0.80f, -0.10f, OUT, 1f, -0.04f, SM));
-		pose.rLegX = mx(w, pose.rLegX, kf(t, 0f, 0.10f, SM, 0.14f, 0.50f, SM, S, 0.10f, SM, 0.80f, 0.20f, OUT, 1f, 0.10f, SM));
+		// Jambe qui frappe / jambe d'appui
+		float kickX = kf(t, 0f, -0.10f, SM, 0.14f, 0.35f, SM, 0.28f, -0.80f, SM, S, -1.50f, IN, 0.66f, -1.0f, OUT, 0.86f, -0.15f, SM, 1f, -0.10f, SM);
+		float kickZ = kf(t, 0f, -0.04f, SM, 0.14f, -0.10f, SM, S, -0.40f, SM, 0.80f, -0.10f, OUT, 1f, -0.04f, SM);
+		float baseX = kf(t, 0f, 0.10f, SM, 0.14f, 0.50f, SM, S, 0.10f, SM, 0.80f, 0.20f, OUT, 1f, 0.10f, SM);
 
 		// Les bras s'ecartent pour l'equilibre pendant la rotation
-		pose.rArmX = mx(w, pose.rArmX, kf(t, 0f, -0.5f, SM, 0.14f, -0.9f, SM, S, -1.15f, SM, 0.80f, -0.4f, OUT, 1f, -0.2f, SM));
-		pose.rArmZ = mx(w, pose.rArmZ, kf(t, 0f, 0.30f, SM, 0.14f, 0.60f, SM, S, 1.25f, SM, 0.80f, 0.30f, OUT, 1f, 0.15f, SM));
-		pose.lArmX = mx(w, pose.lArmX, kf(t, 0f, -0.5f, SM, 0.14f, -0.9f, SM, S, -0.90f, SM, 0.80f, -0.3f, OUT, 1f, -0.2f, SM));
-		pose.lArmZ = mx(w, pose.lArmZ, kf(t, 0f, -0.30f, SM, 0.14f, -0.60f, SM, S, -1.25f, SM, 0.80f, -0.3f, OUT, 1f, -0.15f, SM));
+		float rArmX = kf(t, 0f, -0.5f, SM, 0.14f, -0.9f, SM, S, -1.15f, SM, 0.80f, -0.4f, OUT, 1f, -0.2f, SM);
+		float rArmZ = kf(t, 0f, 0.30f, SM, 0.14f, 0.60f, SM, S, 1.25f, SM, 0.80f, 0.30f, OUT, 1f, 0.15f, SM);
+		float lArmX = kf(t, 0f, -0.5f, SM, 0.14f, -0.9f, SM, S, -0.90f, SM, 0.80f, -0.3f, OUT, 1f, -0.2f, SM);
+		float lArmZ = kf(t, 0f, -0.30f, SM, 0.14f, -0.60f, SM, S, -1.25f, SM, 0.80f, -0.3f, OUT, 1f, -0.15f, SM);
 
+		float rShX = kf(t, 0f, -0.06f, SM, 0.14f, -0.30f, SM, S, -0.60f, SM, 1f, -0.08f, SM);
+		float rShZ = kf(t, 0f, 0.22f, SM, S, 0.70f, SM, 1f, 0.22f, SM);
+		float rElX = kf(t, 0f, -0.32f, SM, S, -0.90f, SM, 1f, -0.34f, SM);
+		float lShX = kf(t, 0f, 0.05f, SM, 0.14f, -0.30f, SM, S, -0.60f, SM, 1f, 0.0f, SM);
+		float lShZ = kf(t, 0f, -0.20f, SM, S, -0.70f, SM, 1f, -0.20f, SM);
+		float lElX = kf(t, 0f, -0.24f, SM, S, -0.90f, SM, 1f, -0.24f, SM);
+
+		if (!mirror) {
+			pose.lLegX = mx(w, pose.lLegX, kickX);
+			pose.lLegZ = mx(w, pose.lLegZ, kickZ);
+			pose.rLegX = mx(w, pose.rLegX, baseX);
+			pose.rArmX = mx(w, pose.rArmX, rArmX);
+			pose.rArmZ = mx(w, pose.rArmZ, rArmZ);
+			pose.lArmX = mx(w, pose.lArmX, lArmX);
+			pose.lArmZ = mx(w, pose.lArmZ, lArmZ);
+			mixLower(pose.rLower, w, rShX, 0.0f, rShZ, rElX, 0.0f);
+			mixLower(pose.lLower, w, lShX, 0.0f, lShZ, lElX, 0.0f);
+		} else {
+			pose.rLegX = mx(w, pose.rLegX, kickX);
+			pose.rLegZ = mx(w, pose.rLegZ, -kickZ);
+			pose.lLegX = mx(w, pose.lLegX, baseX);
+			pose.rArmX = mx(w, pose.rArmX, lArmX);
+			pose.rArmZ = mx(w, pose.rArmZ, -lArmZ);
+			pose.lArmX = mx(w, pose.lArmX, rArmX);
+			pose.lArmZ = mx(w, pose.lArmZ, -rArmZ);
+			mixLower(pose.rLower, w, lShX, 0.0f, -lShZ, lElX, 0.0f);
+			mixLower(pose.lLower, w, rShX, 0.0f, -rShZ, rElX, 0.0f);
+		}
+	}
+
+	// Cutting Dash : course penchee vers l'avant, les deux mains (bras superieurs) tracent des griffures de chaque cote
+	// (elles balayent de l'avant vers l'arriere en restant ecartees), puis la pose se fige pendant l'attente de la coupure.
+	private static void cuttingDash(PoseSnapshot pose, float w, float t, float S, float shiver) {
+		float bodyX = kf(t, 0f, 0.05f, SM, 0.10f, 0.50f, SM, S, 0.58f, SM, 0.85f, 0.30f, OUT, 1f, 0.0f, SM);
+		float bodyY = kf(t, 0f, 0.0f, SM, 0.10f, -0.18f, SM, S, 0.20f, SM, 1f, 0.0f, SM);
+		float dip = kf(t, 0f, 0.2f, SM, 0.10f, 1.3f, SM, S, 1.1f, SM, 0.85f, 0.4f, OUT, 1f, 0.1f, SM);
+
+		blendM1Common(pose, w, bodyX, bodyY, shiver);
+		pose.dip = mx(w, pose.dip, dip);
+
+		// Bras superieurs : bras ecartes, balayage de l'avant (leve) vers l'arriere (griffure), la main gauche un peu en retard
+		pose.rArmX = mx(w, pose.rArmX, kf(t, 0f, -1.35f, SM, 0.10f, -1.55f, SM, S, 0.55f, IN, 0.85f, -0.35f, OUT, 1f, -0.2f, SM));
+		pose.rArmZ = mx(w, pose.rArmZ, kf(t, 0f, 0.55f, SM, 0.10f, 1.05f, SM, S, 1.45f, SM, 0.85f, 0.45f, OUT, 1f, 0.15f, SM));
+		pose.lArmX = mx(w, pose.lArmX, kf(t, 0f, -1.10f, SM, 0.16f, -1.55f, SM, S, 0.45f, IN, 0.85f, -0.30f, OUT, 1f, -0.2f, SM));
+		pose.lArmZ = mx(w, pose.lArmZ, kf(t, 0f, -0.55f, SM, 0.10f, -1.05f, SM, S, -1.45f, SM, 0.85f, -0.45f, OUT, 1f, -0.15f, SM));
+
+		// Foulee : jambes ecartees d'avant en arriere
+		pose.rLegX = mx(w, pose.rLegX, kf(t, 0f, 0.10f, SM, 0.10f, -0.95f, SM, S, 0.80f, SM, 0.85f, 0.20f, OUT, 1f, 0.10f, SM));
+		pose.lLegX = mx(w, pose.lLegX, kf(t, 0f, -0.10f, SM, 0.10f, 0.85f, SM, S, -0.95f, SM, 0.85f, -0.20f, OUT, 1f, -0.10f, SM));
+
+		// Bras du bas : repliees en arriere pour l'elan
 		mixLower(pose.rLower, w,
-			kf(t, 0f, -0.06f, SM, 0.14f, -0.30f, SM, S, -0.60f, SM, 1f, -0.08f, SM), 0.0f,
-			kf(t, 0f, 0.22f, SM, S, 0.70f, SM, 1f, 0.22f, SM),
-			kf(t, 0f, -0.32f, SM, S, -0.90f, SM, 1f, -0.34f, SM), 0.0f);
+			kf(t, 0f, 0.0f, SM, 0.10f, 0.55f, SM, S, 0.70f, SM, 1f, 0.0f, SM), 0.0f, kf(t, 0f, 0.2f, SM, S, 0.75f, SM, 1f, 0.22f, SM),
+			kf(t, 0f, -0.30f, SM, S, -0.55f, SM, 1f, -0.34f, SM), 0.0f);
 		mixLower(pose.lLower, w,
-			kf(t, 0f, 0.05f, SM, 0.14f, -0.30f, SM, S, -0.60f, SM, 1f, 0.0f, SM), 0.0f,
-			kf(t, 0f, -0.20f, SM, S, -0.70f, SM, 1f, -0.20f, SM),
-			kf(t, 0f, -0.24f, SM, S, -0.90f, SM, 1f, -0.24f, SM), 0.0f);
+			kf(t, 0f, 0.0f, SM, 0.10f, 0.55f, SM, S, 0.70f, SM, 1f, 0.0f, SM), 0.0f, kf(t, 0f, -0.2f, SM, S, -0.75f, SM, 1f, -0.20f, SM),
+			kf(t, 0f, -0.30f, SM, S, -0.55f, SM, 1f, -0.34f, SM), 0.0f);
 	}
 
 	// M1-3 : salto avant, puis les deux pieds partent ensemble au moment ou le corps se redresse.

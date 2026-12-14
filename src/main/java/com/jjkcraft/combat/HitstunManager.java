@@ -36,6 +36,9 @@ public final class HitstunManager {
 		if (ticks <= 0 || target == null || target.isRemoved()) {
 			return;
 		}
+		if (CuttingDashManager.hasSuperArmor(target)) {
+			return;
+		}
 		STUNNED_UNTIL.merge(target.getUUID(), nowTick + ticks, Math::max);
 		if (target instanceof ServerPlayer player) {
 			LimitlessHoldManager.stopForPlayer(player);

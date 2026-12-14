@@ -4,12 +4,15 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "EntityInvulnerabilityAccessor",
-    "PlayerEagleSpeedMixin"
+    "PlayerEagleSpeedMixin",
+    "PlayerCombatRegenMixin",
+    "ServerPlayerCombatFoodMixin"
   ],
   "client": [
     "AvatarRenderStateFieldsMixin",
     "CameraShoulderMixin",
     "ClientLevelVoidDomainMixin",
+    "CombatFoodHudMixin",
     "ClientPlayerEagleSpeedMixin",
     "EntityParalysisLookMixin",
     "EntityRendererIntroCullingMixin",

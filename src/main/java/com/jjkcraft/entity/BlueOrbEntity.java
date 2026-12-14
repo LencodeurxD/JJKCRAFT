@@ -1,5 +1,6 @@
 package com.jjkcraft.entity;
 
+import com.jjkcraft.parameter.GojoParameters;
 import com.jjkcraft.sound.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -51,7 +52,7 @@ public class BlueOrbEntity extends Entity implements SpellOrb {
 	public static final double SINGULARITY_TRAVEL_DISTANCE = 8.0;
 	public static final int SINGULARITY_DURATION_TICKS = 20; // 1.0 seconde => 0.4 bloc/tick
 	public static final double SINGULARITY_SPEED_PER_TICK = SINGULARITY_TRAVEL_DISTANCE / SINGULARITY_DURATION_TICKS;
-	public static final float SINGULARITY_DAMAGE = 6.5f; // dégâts appliqués UNE SEULE FOIS par entité
+	public static final float SINGULARITY_DAMAGE = GojoParameters.SINGULARITY_DAMAGE; // dégâts appliqués UNE SEULE FOIS par entité
 	public static final int SINGULARITY_IMPLODE_TICKS = 4;
 
 	public static final int GIANT_OPEN_TICKS = 10;
@@ -59,7 +60,7 @@ public class BlueOrbEntity extends Entity implements SpellOrb {
 	public static final int GIANT_CLOSE_TICKS = 10;
 	public static final double GIANT_CURSOR_DISTANCE = 4.6;
 	public static final double GIANT_SUCTION_RADIUS = 8.5;
-	public static final float GIANT_DAMAGE_PER_HIT = 2.5f;
+	public static final float GIANT_DAMAGE_PER_HIT = GojoParameters.ORB_GIANT_DAMAGE_PER_HIT;
 	private static final int GIANT_VISUAL_BLOCKS_PER_TICK = 30;
 	private static final int GIANT_TOTAL_BLOCKS_PER_TICK = 210;
 	private static final int GIANT_MAX_FALLING_BLOCKS = 55;

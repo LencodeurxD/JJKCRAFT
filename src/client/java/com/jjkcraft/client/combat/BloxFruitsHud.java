@@ -42,7 +42,9 @@ public final class BloxFruitsHud {
 			return;
 		}
 
-		List<CombatSpell> spells = CombatSpell.forCharacter(character);
+		List<CombatSpell> spells = CombatSpell.forCharacter(character).stream()
+			.filter(spell -> !spell.isLegacyDisabled())
+			.toList();
 		if (spells.isEmpty()) {
 			return;
 		}
@@ -138,6 +140,8 @@ public final class BloxFruitsHud {
 			boolean activeHighlight = ((spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN)
 				&& DomainClientState.isLocalDomainActive())
 				|| (character == JjkCharacter.GOJO && ClientGojoActionState.isSkillActive(localId, slot + 1))
+				|| (spell == CombatSpell.SUKUNA_SLASH_PROJECTILE && ClientSukunaAnimState.isKickSequenceBusy())
+				|| (spell == CombatSpell.SUKUNA_CUTTING_DASH && ClientSukunaAnimState.isDashBusy())
 				|| (spell == CombatSpell.EAGLE_FLIGHT && EagleClientState.isFlying())
 				|| (spell == CombatSpell.EAGLE_X && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_VORTEX_X)
 				|| (spell == CombatSpell.EAGLE_C && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_CLAW_C)
@@ -182,7 +186,10 @@ public final class BloxFruitsHud {
 			);
 
 			float keyScale = spells.size() > 5 ? 0.92f : 0.98f;
-			String keyText = "[" + JjkcraftClient.getMoveKeyLabel(slot, spell.defaultKeyLabel()) + "]";
+			String keyLabel = (spell == CombatSpell.SUKUNA_SLASH_PROJECTILE || spell == CombatSpell.SUKUNA_CUTTING_DASH)
+				? spell.defaultKeyLabel()
+				: JjkcraftClient.getMoveKeyLabel(slot, spell.defaultKeyLabel());
+			String keyText = "[" + keyLabel + "]";
 			int keyW = Math.round(mc.font.width(keyText) * keyScale);
 			int keyVisualH = Math.round(FONT_CAP_HEIGHT * keyScale);
 			drawScaledText(

@@ -21,6 +21,8 @@ import java.util.Locale;
 public class GashedBlockEntity extends Entity {
 	public static final int LIFETIME_TICKS = 400; // 20.0 secondes (20 TPS)
 	public static final int MAX_GASHES = 8;
+	/** Entaille qui se referme (Slash Projectile) : s'ouvre, puis se referme en ~0,8 s. Le bloc n'est jamais touche. */
+	public static final int CLOSING_LIFETIME_TICKS = 16;
 
 	public record GashMark(float nx, float ny, float nz, float d, int faceAxis, int faceSign) {}
 
@@ -28,6 +30,8 @@ public class GashedBlockEntity extends Entity {
 		SynchedEntityData.defineId(GashedBlockEntity.class, EntityDataSerializers.STRING);
 	private static final EntityDataAccessor<Integer> DATA_AGE_TICKS =
 		SynchedEntityData.defineId(GashedBlockEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Boolean> DATA_CLOSING =
+		SynchedEntityData.defineId(GashedBlockEntity.class, EntityDataSerializers.BOOLEAN);
 
 	private BlockPos blockPos = BlockPos.ZERO;
 	private final List<GashMark> serverGashes = new ArrayList<>();
@@ -41,6 +45,15 @@ public class GashedBlockEntity extends Entity {
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		builder.define(DATA_GASHES, "");
 		builder.define(DATA_AGE_TICKS, 0);
+		builder.define(DATA_CLOSING, false);
+	}
+
+	public void setClosing(boolean closing) {
+		this.entityData.set(DATA_CLOSING, closing);
+	}
+
+	public boolean isClosing() {
+		return this.entityData.get(DATA_CLOSING);
 	}
 
 	public void configure(BlockPos pos, Vec3 normal, float rawD, int faceAxis, int faceSign) {
@@ -112,7 +125,7 @@ public class GashedBlockEntity extends Entity {
 				return;
 			}
 			int age = this.entityData.get(DATA_AGE_TICKS);
-			if (age >= LIFETIME_TICKS) {
+			if (age >= (isClosing() ? CLOSING_LIFETIME_TICKS : LIFETIME_TICKS)) {
 				this.discard();
 				return;
 			}

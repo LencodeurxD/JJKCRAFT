@@ -10,6 +10,7 @@ import com.jjkcraft.entity.SpellOrb;
 import com.jjkcraft.network.ActionRejectPayload;
 import com.jjkcraft.network.GojoSkillAnimPayload;
 import com.jjkcraft.network.ImpactFramePayload;
+import com.jjkcraft.parameter.GojoParameters;
 import com.jjkcraft.sound.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -60,48 +61,48 @@ public final class GojoSkillManager {
 	public static final int SKILL_UNLIMITED_VOID = 8;
 
 	// Skill 1 — Red: Repulse (touche 1)
-	public static final double REPULSE_DETECT_RADIUS = 4.0;
-	public static final double REPULSE_TARGET_DISTANCE = 6.0;
-	public static final float REPULSE_DAMAGE = 6.5f;
-	public static final int REPULSE_VICTIM_STUN_TICKS = 10; // 0.5s
-	public static final int REPULSE_CASTER_LOCK_TICKS = 4;  // 0.2s
-	private static final int REPULSE_EXPLODE_TICK = 9;
-	private static final int REPULSE_TOTAL_TICKS = 18;
+	public static final double REPULSE_DETECT_RADIUS = GojoParameters.REPULSE_DETECT_RADIUS;
+	public static final double REPULSE_TARGET_DISTANCE = GojoParameters.REPULSE_TARGET_DISTANCE;
+	public static final float REPULSE_DAMAGE = GojoParameters.REPULSE_DAMAGE;
+	public static final int REPULSE_VICTIM_STUN_TICKS = GojoParameters.REPULSE_VICTIM_STUN_TICKS;
+	public static final int REPULSE_CASTER_LOCK_TICKS = GojoParameters.REPULSE_CASTER_LOCK_TICKS;
+	private static final int REPULSE_EXPLODE_TICK = GojoParameters.REPULSE_EXPLODE_TICK;
+	private static final int REPULSE_TOTAL_TICKS = GojoParameters.REPULSE_TOTAL_TICKS;
 
 	// Skill 2 — Blue: Grasp (touche 2)
-	public static final double GRASP_MAX_RANGE = 10.0;
-	public static final double GRASP_MIN_AIM_DOT = 0.68;
-	public static final float GRASP_SLAM_DAMAGE = 9.0f;
-	public static final int GRASP_HITSTOP_TICKS = 6; // 0.3s
-	private static final int GRASP_PULL_START_TICK = 4;
-	private static final int GRASP_CATCH_TICK = 11;
-	private static final int GRASP_SLAM_TICK = 14;
-	private static final int GRASP_IMPACT_TICK = 16;
-	private static final int GRASP_TOTAL_TICKS = 25;
+	public static final double GRASP_MAX_RANGE = GojoParameters.GRASP_MAX_RANGE;
+	public static final double GRASP_MIN_AIM_DOT = GojoParameters.GRASP_MIN_AIM_DOT;
+	public static final float GRASP_SLAM_DAMAGE = GojoParameters.GRASP_SLAM_DAMAGE;
+	public static final int GRASP_HITSTOP_TICKS = GojoParameters.GRASP_HITSTOP_TICKS;
+	private static final int GRASP_PULL_START_TICK = GojoParameters.GRASP_PULL_START_TICK;
+	private static final int GRASP_CATCH_TICK = GojoParameters.GRASP_CATCH_TICK;
+	private static final int GRASP_SLAM_TICK = GojoParameters.GRASP_SLAM_TICK;
+	private static final int GRASP_IMPACT_TICK = GojoParameters.GRASP_IMPACT_TICK;
+	private static final int GRASP_TOTAL_TICKS = GojoParameters.GRASP_TOTAL_TICKS;
 
 	// Skill 3 — Infinity: Flash (touche 3)
-	public static final double FLASH_MAX_DISTANCE = 5.0;
-	private static final int FLASH_PULL_START_TICK = 2;
-	private static final int FLASH_PULL_END_TICK = 7;
-	private static final int FLASH_TOTAL_TICKS = 10; // ~0.5s total
-	private static final double[] FLASH_PULL_CURVE = { 0.22, 0.48, 0.72, 0.90, 0.98, 1.00 };
+	public static final double FLASH_MAX_DISTANCE = GojoParameters.FLASH_MAX_DISTANCE;
+	private static final int FLASH_PULL_START_TICK = GojoParameters.FLASH_PULL_START_TICK;
+	private static final int FLASH_PULL_END_TICK = GojoParameters.FLASH_PULL_END_TICK;
+	private static final int FLASH_TOTAL_TICKS = GojoParameters.FLASH_TOTAL_TICKS;
+	private static final double[] FLASH_PULL_CURVE = GojoParameters.FLASH_PULL_CURVE;
 
 	// Skill 4 — Red: Detonation (touche 4)
-	private static final int DETONATION_LAUNCH_TICK = 6;
-	private static final int DETONATION_TOTAL_TICKS = 12;
+	private static final int DETONATION_LAUNCH_TICK = GojoParameters.DETONATION_LAUNCH_TICK;
+	private static final int DETONATION_TOTAL_TICKS = GojoParameters.DETONATION_TOTAL_TICKS;
 
 	// Skill 5 — Blue: Singularity (touche 5)
-	private static final int SINGULARITY_LAUNCH_TICK = 8;
-	private static final int SINGULARITY_TOTAL_TICKS = 12;
+	private static final int SINGULARITY_LAUNCH_TICK = GojoParameters.SINGULARITY_LAUNCH_TICK;
+	private static final int SINGULARITY_TOTAL_TICKS = GojoParameters.SINGULARITY_TOTAL_TICKS;
 
 	// Skill 6 — Crimson Orbit (touche 6)
-	private static final int ORBIT_RELEASE_TICK = 8;
-	private static final int ORBIT_TOTAL_TICKS = 12;
+	private static final int ORBIT_RELEASE_TICK = GojoParameters.ORBIT_RELEASE_TICK;
+	private static final int ORBIT_TOTAL_TICKS = GojoParameters.ORBIT_TOTAL_TICKS;
 
 	// Skill 7 — Hollow Purple (touche 7)
 	private static final int PURPLE_LAUNCH_TICK = 47;
-	public static final int PURPLE_RECOIL_TICKS = 40; // 2.0s immobilisation contrecoup
-	private static final int PURPLE_TOTAL_TICKS = 52 + PURPLE_RECOIL_TICKS; // 92 ticks (inclut pause de 1s après création)
+	public static final int PURPLE_RECOIL_TICKS = GojoParameters.PURPLE_RECOIL_TICKS;
+	private static final int PURPLE_TOTAL_TICKS = GojoParameters.PURPLE_TOTAL_TICKS;
 
 	private static final DustParticleOptions RED_CORE_DUST = new DustParticleOptions(0xFF8A9E, 1.8f);
 	private static final DustParticleOptions RED_RING_DUST = new DustParticleOptions(0xEF4444, 1.55f);

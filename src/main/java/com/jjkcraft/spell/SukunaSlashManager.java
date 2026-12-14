@@ -5,6 +5,7 @@ import com.jjkcraft.entity.SeveredCorpseEntity;
 import com.jjkcraft.entity.SukunaSlashEntity;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.SukunaAnimPayload;
+import com.jjkcraft.parameter.SukunaParameters;
 import com.jjkcraft.sound.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -34,8 +35,8 @@ import java.util.Optional;
  *   sur sa trajectoire.
  */
 public final class SukunaSlashManager {
-	private static final double CLEAVE_RANGE = 22.0;
-	private static final float CLEAVE_HEALTH_FRACTION = 0.40f;
+	private static final double CLEAVE_RANGE = SukunaParameters.CLEAVE_RANGE;
+	private static final float CLEAVE_HEALTH_FRACTION = SukunaParameters.CLEAVE_MAX_HEALTH_FRACTION;
 
 	private SukunaSlashManager() {}
 

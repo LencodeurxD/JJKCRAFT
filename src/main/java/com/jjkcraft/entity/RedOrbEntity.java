@@ -1,5 +1,6 @@
 package com.jjkcraft.entity;
 
+import com.jjkcraft.parameter.GojoParameters;
 import com.jjkcraft.combat.HitstunManager;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.sound.ModSounds;
@@ -59,7 +60,7 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	public static final double DETONATION_SPEED = 2.15;
 	public static final double DETONATION_MAX_RANGE = 42.0;
 	public static final double DETONATION_EXPLOSION_RADIUS = 4.5;
-	public static final float DETONATION_DAMAGE = 9.5f;
+	public static final float DETONATION_DAMAGE = GojoParameters.DETONATION_DAMAGE;
 	public static final double DETONATION_KNOCKBACK = 1.65;
 	public static final int DETONATION_STUN_TICKS = 8; // 0.4s
 
@@ -67,7 +68,7 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	public static final int CRIMSON_ORBIT_RISE_TICKS = 6;
 	public static final int CRIMSON_ORBIT_DURATION_TICKS = 60; // 3.0s
 	public static final double CRIMSON_ORBIT_RADIUS = 10.0;
-	public static final float CRIMSON_ORBIT_DAMAGE = 2.0f; // total réparti sur la durée du champ
+	public static final float CRIMSON_ORBIT_DAMAGE = GojoParameters.CRIMSON_ORBIT_TOTAL_DAMAGE; // total réparti sur la durée du champ
 	public static final float CRIMSON_ORBIT_DAMAGE_PER_TICK = CRIMSON_ORBIT_DAMAGE / (float) CRIMSON_ORBIT_DURATION_TICKS;
 	public static final double CRIMSON_ORBIT_HEIGHT = 6.5;
 
@@ -80,7 +81,7 @@ public class RedOrbEntity extends Entity implements SpellOrb {
 	public static final int GIANT_CLOSE_TICKS = 10;
 	public static final double GIANT_RISE_HEIGHT = 10.0;
 	public static final double GIANT_REPULSION_RADIUS = 20.0;
-	public static final float GIANT_DAMAGE_PER_HIT = 2.5f;
+	public static final float GIANT_DAMAGE_PER_HIT = GojoParameters.ORB_GIANT_DAMAGE_PER_HIT;
 	private static final int GIANT_INITIAL_CLEAR_BLOCKS = 140;
 	private static final int GIANT_TOTAL_CLEAR_PER_TICK = 110;
 	private static final int GIANT_VISUAL_BLOCKS_PER_TICK = 18;

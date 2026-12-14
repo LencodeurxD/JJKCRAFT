@@ -1,6 +1,7 @@
 package com.jjkcraft.entity;
 
 import com.jjkcraft.network.ImpactFramePayload;
+import com.jjkcraft.parameter.SukunaParameters;
 import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.SukunaSlashManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -42,19 +43,19 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	public static final int MODE_CLEAVE = 3;
 	public static final int MODE_M1_X = 4;
 
-	public static final double SPEED_BLOCKS_PER_TICK = 10.0;       // 200 blocs / seconde (20 TPS)
-	public static final int PROJECTILE_LIFE_TICKS = 20;            // 1.0 seconde = 200 blocs
-	public static final double FULL_CUT_DISTANCE = 100.0;          // Dismantle : coupe sur 100 blocs
-	public static final int MAX_BLOCKS_BEFORE_STOP = 5;            // Dismantle : max 5 blocs puis arrêt
-	public static final int CROSS_LIFE_TICKS = 10;               // 0.5 seconde visible en X
-	public static final int CLEAVE_LIFE_TICKS = 10;              // 0.50 seconde visible pour Cleave
-	public static final float SLASH_DAMAGE = 5.0f;
+	public static final double SPEED_BLOCKS_PER_TICK = SukunaParameters.SLASH_PROJECTILE_SPEED;
+	public static final int PROJECTILE_LIFE_TICKS = SukunaParameters.SLASH_PROJECTILE_LIFE_TICKS;
+	public static final double FULL_CUT_DISTANCE = SukunaParameters.DISMANTLE_CUT_DISTANCE;
+	public static final int MAX_BLOCKS_BEFORE_STOP = SukunaParameters.DISMANTLE_MAX_BLOCKS;
+	public static final int CROSS_LIFE_TICKS = SukunaParameters.CROSS_LIFE_TICKS;
+	public static final int CLEAVE_LIFE_TICKS = SukunaParameters.CLEAVE_LIFE_TICKS;
+	public static final float SLASH_DAMAGE = SukunaParameters.SLASH_DAMAGE;
 
 	// World Cutting Slash : 200 m de portée, énorme lame verticale (~14 blocs de haut), coupe tout y compris Bedrock
-	public static final int WORLD_SLASH_LIFE_TICKS = 20;           // 20 ticks * 10 blocs = 200.0 blocs
-	public static final double WORLD_SLASH_HALF_SPAN = 7.0;        // 14 blocs de hauteur verticale
-	public static final int WORLD_SLASH_MAX_SLICED_ENTITIES = 48;  // Plafond d'entités débris pour garder 60 FPS
-	public static final float WORLD_SLASH_MIN_DAMAGE = 35.0f;
+	public static final int WORLD_SLASH_LIFE_TICKS = SukunaParameters.WORLD_SLASH_LIFE_TICKS;
+	public static final double WORLD_SLASH_HALF_SPAN = SukunaParameters.WORLD_SLASH_HALF_SPAN;
+	public static final int WORLD_SLASH_MAX_SLICED_ENTITIES = SukunaParameters.WORLD_SLASH_MAX_SLICED_ENTITIES;
+	public static final float WORLD_SLASH_MIN_DAMAGE = SukunaParameters.WORLD_SLASH_MIN_DAMAGE;
 
 	private static final int[] BLADE_SAMPLE_ORDER = {4, 3, 5, 2, 6, 1, 7, 0, 8};
 
@@ -76,6 +77,9 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 		SynchedEntityData.defineId(SukunaSlashEntity.class, EntityDataSerializers.INT);
 	private static final EntityDataAccessor<Float> DATA_SCALE =
 		SynchedEntityData.defineId(SukunaSlashEntity.class, EntityDataSerializers.FLOAT);
+	/** Projectile "qui se referme" (Slash Projectile) : coupure purement visuelle, aucun bloc n'est detruit. */
+	private static final EntityDataAccessor<Boolean> DATA_CLOSING =
+		SynchedEntityData.defineId(SukunaSlashEntity.class, EntityDataSerializers.BOOLEAN);
 
 	@Nullable
 	private UUID ownerUuid;
@@ -88,6 +92,14 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	private final Set<BlockPos> touchedBlockPositions = new HashSet<>();
 	private final Set<UUID> cutSlicedBlocks = new HashSet<>();
 
+	public void setClosing(boolean closing) {
+		this.entityData.set(DATA_CLOSING, closing);
+	}
+
+	public boolean isClosing() {
+		return this.entityData.get(DATA_CLOSING);
+	}
+
 	public SukunaSlashEntity(EntityType<? extends SukunaSlashEntity> type, Level level) {
 		super(type, level);
 		this.noPhysics = true;
@@ -96,6 +108,7 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	@Override
 	protected void defineSynchedData(SynchedEntityData.Builder builder) {
 		builder.define(DATA_MODE, MODE_CROSS_X);
+		builder.define(DATA_CLOSING, false);
 		builder.define(DATA_ROLL_ANGLE, 0.0f);
 		builder.define(DATA_BASE_YAW, 0.0f);
 		builder.define(DATA_BASE_PITCH, 0.0f);
@@ -183,12 +196,12 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 					if (activeAge == 0) {
 						Vec3 closeBack = start.subtract(this.forwardDir.scale(0.9));
 						damageIntersectingMobs(serverLevel, closeBack, false);
-						if (cutBlocksAlongBlade(serverLevel, closeBack)) {
+						if (isClosing() ? closingGashAlongBlade(serverLevel, closeBack) : cutBlocksAlongBlade(serverLevel, closeBack)) {
 							this.discard();
 							return;
 						}
 						damageIntersectingMobs(serverLevel, start, false);
-						if (cutBlocksAlongBlade(serverLevel, start)) {
+						if (isClosing() ? closingGashAlongBlade(serverLevel, start) : cutBlocksAlongBlade(serverLevel, start)) {
 							this.discard();
 							return;
 						}
@@ -204,6 +217,13 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 						double distAtProbe = this.distanceTraveled + subDist * (i + 0.5);
 						damageIntersectingMobs(serverLevel, probe, false);
 
+						if (isClosing()) {
+							if (closingGashAlongBlade(serverLevel, probe)) {
+								this.discard();
+								return;
+							}
+							continue;
+						}
 						if (distAtProbe <= FULL_CUT_DISTANCE) {
 							if (cutBlocksAlongBlade(serverLevel, probe)) {
 								this.discard();
@@ -420,6 +440,74 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 		return false;
 	}
 
+	/**
+	 * Slash Projectile : entaille visuellement les blocs sur le passage de la lame, sans en detruire aucun.
+	 * Les entailles se referment toutes seules. Retourne true si le centre de la lame est dans un bloc solide
+	 * (le projectile s'arrete alors contre le mur : rien n'est traverse).
+	 */
+	private boolean closingGashAlongBlade(ServerLevel level, Vec3 center) {
+		Vec3 fwd = this.forwardDir;
+		Vec3 worldUp = Math.abs(fwd.y) > 0.96 ? new Vec3(0.0, 0.0, 1.0) : new Vec3(0.0, 1.0, 0.0);
+		Vec3 camRight = fwd.cross(worldUp).normalize();
+		Vec3 camUp = camRight.cross(fwd).normalize();
+		float roll = getRollAngle();
+		Vec3 bladeDir = camRight.scale(Mth.cos(roll)).subtract(camUp.scale(Mth.sin(roll))).normalize();
+		Vec3 bladeNormal = camRight.scale(Mth.sin(roll)).add(camUp.scale(Mth.cos(roll))).normalize();
+
+		int samples = 9;
+		double halfSpan = 1.35;
+		for (int idx = 0; idx < samples; idx++) {
+			int s = BLADE_SAMPLE_ORDER[idx];
+			double u = (-1.0 + 2.0 * (s / (double) (samples - 1))) * halfSpan;
+			Vec3 sample = center.add(bladeDir.scale(u));
+			BlockPos bp = BlockPos.containing(sample);
+			if (!level.hasChunk(bp.getX() >> 4, bp.getZ() >> 4) || bp.getY() < level.getMinY() || bp.getY() >= level.getMaxY()) {
+				continue;
+			}
+			if (!touchedBlockPositions.add(bp)) {
+				continue;
+			}
+			BlockState state = level.getBlockState(bp);
+			if (!isCuttableBlock(level, bp, state) || shouldVanishWithoutSlice(level, bp, state)) {
+				continue;
+			}
+			applyClosingGash(level, bp, sample, center, fwd, bladeNormal);
+		}
+
+		BlockPos centerPos = BlockPos.containing(center);
+		if (!level.hasChunk(centerPos.getX() >> 4, centerPos.getZ() >> 4)) {
+			return true;
+		}
+		return !level.getBlockState(centerPos).getCollisionShape(level, centerPos).isEmpty();
+	}
+
+	private static void applyClosingGash(
+		ServerLevel level,
+		BlockPos bp,
+		Vec3 sample,
+		Vec3 center,
+		Vec3 fwd,
+		Vec3 bladeNormal
+	) {
+		Vec3 blockCenter = Vec3.atCenterOf(bp);
+		float planeD = (float) center.subtract(blockCenter).dot(bladeNormal);
+		int[] hitFace = computeHitFace(sample, fwd, bp);
+
+		AABB cellBox = new AABB(bp.getX(), bp.getY(), bp.getZ(), bp.getX() + 1.0, bp.getY() + 1.0, bp.getZ() + 1.0).deflate(0.05);
+		List<GashedBlockEntity> existing = level.getEntitiesOfClass(GashedBlockEntity.class, cellBox);
+		if (!existing.isEmpty()) {
+			existing.get(0).addGashPlane(bladeNormal, planeD, hitFace[0], hitFace[1]);
+			existing.get(0).setClosing(true);
+		} else {
+			GashedBlockEntity gashed = new GashedBlockEntity(ModEntityTypes.GASHED_BLOCK, level);
+			gashed.setPos(bp.getX() + 0.5, bp.getY(), bp.getZ() + 0.5);
+			gashed.configure(bp, bladeNormal, planeD, hitFace[0], hitFace[1]);
+			gashed.setClosing(true);
+			level.addFreshEntity(gashed);
+		}
+		level.sendParticles(SLASH_WHITE_DUST, sample.x, sample.y, sample.z, 3, 0.14, 0.14, 0.14, 0.03);
+	}
+
 	private boolean gashBlocksAlongBlade(ServerLevel level, Vec3 center) {
 		Vec3 fwd = this.forwardDir;
 		Vec3 worldUp = Math.abs(fwd.y) > 0.96 ? new Vec3(0.0, 0.0, 1.0) : new Vec3(0.0, 1.0, 0.0);
@@ -617,7 +705,7 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 					&& alongFwd <= halfDepth + targetRadius) {
 				hitEntities.add(target.getUUID());
 				if (worldCut) {
-					float dmg = Math.max(WORLD_SLASH_MIN_DAMAGE, target.getMaxHealth() * 0.65f);
+					float dmg = Math.max(WORLD_SLASH_MIN_DAMAGE, target.getMaxHealth() * SukunaParameters.WORLD_SLASH_MAX_HEALTH_FRACTION);
 					SukunaSlashManager.applyWorldCuttingDamage(level, owner, target, dmg);
 				} else {
 					SukunaSlashManager.applySlashDamage(level, owner, target, SLASH_DAMAGE);

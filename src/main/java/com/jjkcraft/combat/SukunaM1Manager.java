@@ -6,6 +6,7 @@ import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.SukunaSlashEntity;
 import com.jjkcraft.network.SukunaM1ImpactPayload;
 import com.jjkcraft.network.SukunaM1SyncPayload;
+import com.jjkcraft.parameter.SukunaParameters;
 import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.DomainExpansionManager;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
@@ -44,14 +45,14 @@ public final class SukunaM1Manager {
 	private static final int[] HIT_FRAMES = SukunaM1Timing.HIT_FRAMES;
 	private static final int[] CHAIN_FROM = SukunaM1Timing.CHAIN_FROM;
 
-	private static final double REACH = 3.3;
-	private static final float[] DAMAGE = { 2.2f, 2.6f, 3.0f, 5.4f };
+	private static final double REACH = SukunaParameters.M1_REACH;
+	private static final float[] DAMAGE = SukunaParameters.M1_DAMAGE;
 
 	/** Vitesse de base de l'elan par coup (sans cible en vue, on fait juste un petit pas). */
-	private static final double[] LUNGE_SPEED = { 0.50, 0.40, 0.34, 0.60 };
+	private static final double[] LUNGE_SPEED = SukunaParameters.M1_LUNGE_SPEED;
 	/** Hop vertical au demarrage (coup de pied tournant et salto). */
-	private static final double[] HOP = { 0.0, 0.22, 0.34, 0.0 };
-	private static final float[] SHAKE = { 0.20f, 0.26f, 0.34f, 0.70f };
+	private static final double[] HOP = SukunaParameters.M1_HOP;
+	private static final float[] SHAKE = SukunaParameters.M1_CAMERA_SHAKE;
 
 	private static final class State {
 		int nextIndex;
@@ -74,6 +75,7 @@ public final class SukunaM1Manager {
 		ServerLevel level = player.level();
 		long now = level.getGameTime();
 		if (HitstunManager.isStunned(player.getUUID(), now)) return;
+		if (SukunaSlashProjectileManager.isBusy(player) || CuttingDashManager.isBusy(player)) return;
 
 		State state = STATES.computeIfAbsent(player.getUUID(), ignored -> new State());
 		long sinceLast = now - state.lastStartTick;
@@ -102,6 +104,10 @@ public final class SukunaM1Manager {
 			if (state.pendingHitTick < 0L) continue;
 			ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
 			if (player == null || !player.isAlive()) {
+				state.pendingHitTick = -1L;
+				continue;
+			}
+			if (SukunaSlashProjectileManager.isBusy(player) || CuttingDashManager.isBusy(player)) {
 				state.pendingHitTick = -1L;
 				continue;
 			}
@@ -211,10 +217,8 @@ public final class SukunaM1Manager {
 			if (obstruction.getType() == HitResult.Type.BLOCK
 				&& obstruction.getLocation().distanceToSqr(eye) < delta.lengthSqr() - 0.20) continue;
 
-			double horizontalKb = index == 3 ? 0.62 : 0.24;
-			double upwardKb = index == 3 ? 0.30 : (index == 1 || index == 2 ? 0.12 : 0.03);
-			int stun = index == 3 ? 11 : (index == 2 ? 7 : 5);
-			if (CombatHit.hit(level, player, target, DAMAGE[index], direction, horizontalKb, upwardKb, stun)) {
+			if (CombatHit.hit(level, player, target, DAMAGE[index], direction,
+				SukunaParameters.M1_KNOCKBACK[index], SukunaParameters.M1_KNOCKBACK_UP[index], SukunaParameters.M1_STUN_TICKS[index])) {
 				impactEffects(level, player, target, direction, index);
 			}
 			return;

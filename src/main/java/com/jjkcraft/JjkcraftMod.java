@@ -11,6 +11,7 @@ import com.jjkcraft.combat.ActionManager;
 import com.jjkcraft.combat.AttackBlocker;
 import com.jjkcraft.combat.GuardManager;
 import com.jjkcraft.combat.HitstunManager;
+import com.jjkcraft.combat.CombatVitalityManager;
 import com.jjkcraft.combat.M1Manager;
 import com.jjkcraft.network.HitstunPayload;
 import com.jjkcraft.network.GuardPayload;
@@ -26,6 +27,11 @@ import com.jjkcraft.network.SukunaHoldPayload;
 import com.jjkcraft.network.SukunaM1ImpactPayload;
 import com.jjkcraft.network.SukunaM1SyncPayload;
 import com.jjkcraft.network.SukunaSlashPayload;
+import com.jjkcraft.network.SukunaSlashProjectilePayload;
+import com.jjkcraft.combat.SukunaSlashProjectileManager;
+import com.jjkcraft.combat.CuttingDashManager;
+import com.jjkcraft.network.CuttingDashPayload;
+import com.jjkcraft.network.CuttingDashCutPayload;
 import com.jjkcraft.network.ChannelCombatSlotPayload;
 import com.jjkcraft.network.ChannelHollowPurplePayload;
 import com.jjkcraft.network.DomainBlockCutPayload;
@@ -158,6 +164,18 @@ public class JjkcraftMod implements ModInitializer {
 			SukunaHoldPayload.TYPE,
 			SukunaHoldPayload.CODEC
 		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			SukunaSlashProjectilePayload.TYPE,
+			SukunaSlashProjectilePayload.CODEC
+		);
+		PayloadTypeRegistry.serverboundPlay().register(
+			CuttingDashPayload.TYPE,
+			CuttingDashPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			CuttingDashCutPayload.TYPE,
+			CuttingDashCutPayload.CODEC
+		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			SukunaAnimPayload.TYPE,
 			SukunaAnimPayload.CODEC
@@ -243,6 +261,9 @@ public class JjkcraftMod implements ModInitializer {
 			SukunaHoldPayload.TYPE,
 			(payload, context) -> context.server().execute(() -> {
 				ServerPlayer player = context.player();
+				if (!CombatSpell.LEGACY_SUKUNA_ATTACKS_ENABLED) {
+					return; // anciennes attaques de Sukuna desactivees
+				}
 				if (player.isSpectator() || PlayerCharacterManager.getCharacter(player) != JjkCharacter.SUKUNA) {
 					return;
 				}
@@ -254,6 +275,9 @@ public class JjkcraftMod implements ModInitializer {
 			SukunaSlashPayload.TYPE,
 			(payload, context) -> context.server().execute(() -> {
 				ServerPlayer player = context.player();
+				if (!CombatSpell.LEGACY_SUKUNA_ATTACKS_ENABLED) {
+					return; // anciennes attaques de Sukuna desactivees
+				}
 				if (player.isSpectator() || PlayerCharacterManager.getCharacter(player) != JjkCharacter.SUKUNA) {
 					return;
 				}
@@ -263,6 +287,20 @@ public class JjkcraftMod implements ModInitializer {
 					SukunaSlashManager.castDraggedProjectile(player, payload.ndcX(), payload.ndcY(), payload.rollAngle());
 				}
 			})
+		);
+
+		ServerPlayNetworking.registerGlobalReceiver(
+			CuttingDashPayload.TYPE,
+			(payload, context) -> context.server().execute(() ->
+				CuttingDashManager.handle(context.player())
+			)
+		);
+
+		ServerPlayNetworking.registerGlobalReceiver(
+			SukunaSlashProjectilePayload.TYPE,
+			(payload, context) -> context.server().execute(() ->
+				SukunaSlashProjectileManager.handle(context.player())
+			)
 		);
 
 		ServerPlayNetworking.registerGlobalReceiver(
@@ -280,6 +318,7 @@ public class JjkcraftMod implements ModInitializer {
 		});
 
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			CombatVitalityManager.tick(server);
 			DomainExpansionManager.endTick(server);
 			MalevolentShrineManager.tick(server);
 			HitstunManager.tick(server);
@@ -319,6 +358,7 @@ public class JjkcraftMod implements ModInitializer {
 			OrbSafety.discardOwnedBy(playerId);
 			PlayerCharacterManager.broadcastDisconnected(player);
 			PlayerCharacterManager.forget(playerId);
+			CombatVitalityManager.clear(playerId);
 			PLAYER_COOLDOWN_UNTIL.remove(playerId);
 			PLAYER_CURVE_SIGN.remove(playerId);
 			DASH_FALL_IMMUNE_UNTIL.remove(playerId);
@@ -351,6 +391,7 @@ public class JjkcraftMod implements ModInitializer {
 			ChannelWatchdog.clearAll();
 			OrbSafety.forgetAll();
 			PlayerCharacterManager.clearAll();
+			CombatVitalityManager.clearAll();
 			PLAYER_COOLDOWN_UNTIL.clear();
 			PLAYER_CURVE_SIGN.clear();
 			DASH_FALL_IMMUNE_UNTIL.clear();
@@ -523,8 +564,9 @@ public class JjkcraftMod implements ModInitializer {
 			return;
 		}
 		CombatSpell spell = CombatSpell.byCharacterAndSlot(character, slot);
-		if (spell == null) {
-			return;
+		if (spell == null || spell.isLegacyDisabled() || spell == CombatSpell.SUKUNA_SLASH_PROJECTILE
+			|| spell == CombatSpell.SUKUNA_CUTTING_DASH) {
+			return; // Slash Projectile et Cutting Dash passent par leur propre paquet
 		}
 		ServerLevel level = player.level();
 		long nowTick = level.getGameTime();

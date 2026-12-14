@@ -36,6 +36,7 @@ public class GashedBlockEntityRenderer extends EntityRenderer<GashedBlockEntity,
 		super.extractRenderState(entity, state, partialTick);
 		state.gashesEncoded = entity.getGashesEncoded();
 		state.ageTicks = entity.getAgeTicks() + partialTick;
+		state.closing = entity.isClosing();
 		Level level = entity.level();
 		BlockPos basePos = BlockPos.containing(entity.getX(), entity.getY() + 0.5, entity.getZ());
 		for (int axis = 0; axis < 3; axis++) {
@@ -48,6 +49,10 @@ public class GashedBlockEntityRenderer extends EntityRenderer<GashedBlockEntity,
 				state.faceLightCoords[axis * 2 + signIdx] = (skyL << 20) | (blockL << 4);
 			}
 		}
+	}
+
+	private static float smooth(float t) {
+		return t * t * (3.0f - 2.0f * t);
 	}
 
 	private static Direction toDirection(int axis, int sign) {
@@ -80,6 +85,18 @@ public class GashedBlockEntityRenderer extends EntityRenderer<GashedBlockEntity,
 		float fade = state.ageTicks > 370.0f
 			? Mth.clamp(1.0f - (state.ageTicks - 370.0f) / 30.0f, 0.0f, 1.0f)
 			: 1.0f;
+		float widthScale = 1.0f;
+		if (state.closing) {
+			// Entaille qui s'ouvre vite (0 -> 2,5 ticks), reste ouverte un instant, puis se referme (tick 5 -> 15).
+			float open = smooth(Mth.clamp(state.ageTicks / 2.5f, 0.0f, 1.0f));
+			float close = 1.0f - smooth(Mth.clamp((state.ageTicks - 5.0f) / 10.0f, 0.0f, 1.0f));
+			widthScale = 2.6f * open * close;
+			fade = Mth.clamp(close * 4.0f, 0.0f, 1.0f);
+			if (widthScale < 0.03f) {
+				return;
+			}
+		}
+		final float lineWidthScale = widthScale;
 		int coreAlpha = Math.round(235.0f * fade);
 		int rimAlpha = Math.round(130.0f * fade);
 		if (coreAlpha <= 4) {
@@ -106,7 +123,7 @@ public class GashedBlockEntityRenderer extends EntityRenderer<GashedBlockEntity,
 					Vec3 faceNormal = axis == 0
 						? new Vec3(sign, 0.0, 0.0)
 						: (axis == 1 ? new Vec3(0.0, sign, 0.0) : new Vec3(0.0, 0.0, sign));
-					emitFaceSegment(pose, consumer, axis, sign * 0.5, faceNormal, n, gash.d(), coreAlpha, rimAlpha, lightCoords);
+					emitFaceSegment(pose, consumer, axis, sign * 0.5, faceNormal, n, gash.d(), coreAlpha, rimAlpha, lightCoords, lineWidthScale);
 				}
 			}
 		);
@@ -124,7 +141,8 @@ public class GashedBlockEntityRenderer extends EntityRenderer<GashedBlockEntity,
 		double d,
 		int coreAlpha,
 		int rimAlpha,
-		int lightCoords
+		int lightCoords,
+		float widthScale
 	) {
 		double nAx = axis == 0 ? n.x : (axis == 1 ? n.y : n.z);
 		double nu = axis == 0 ? n.y : (axis == 1 ? n.x : n.x);
@@ -193,11 +211,11 @@ public class GashedBlockEntityRenderer extends EntityRenderer<GashedBlockEntity,
 
 		Vec3 aRim = a.add(faceNormal.scale(0.0035));
 		Vec3 bRim = b.add(faceNormal.scale(0.0035));
-		emitStripQuad(pose, consumer, aRim, bRim, perp, faceNormal, 0.048f, 225, 232, 240, rimAlpha, lightCoords);
+		emitStripQuad(pose, consumer, aRim, bRim, perp, faceNormal, 0.048f * widthScale, 225, 232, 240, rimAlpha, lightCoords);
 
 		Vec3 aCore = a.add(faceNormal.scale(0.0055));
 		Vec3 bCore = b.add(faceNormal.scale(0.0055));
-		emitStripQuad(pose, consumer, aCore, bCore, perp, faceNormal, 0.026f, 14, 16, 22, coreAlpha, lightCoords);
+		emitStripQuad(pose, consumer, aCore, bCore, perp, faceNormal, 0.026f * widthScale, 14, 16, 22, coreAlpha, lightCoords);
 	}
 
 	private static void emitStripQuad(

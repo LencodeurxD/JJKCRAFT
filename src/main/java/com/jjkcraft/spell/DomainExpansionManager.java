@@ -1,5 +1,6 @@
 package com.jjkcraft.spell;
 
+import com.jjkcraft.parameter.GojoParameters;
 import com.jjkcraft.combat.HitstunManager;
 import com.jjkcraft.entity.DomainExpansionEntity;
 import com.jjkcraft.entity.ModEntityTypes;
@@ -45,19 +46,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * - COLLAPSE : restauration propre du terrain et des entités
  */
 public final class DomainExpansionManager {
-    public static final int DOMAIN_RADIUS = 15;
-    public static final int HAND_SIGN_END = 16;
-    public static final int WARP_TRANSITION_END = 36;
-    public static final int ACTIVE_END = 136; // 100 ticks = 5.0 secondes actives
+    public static final int DOMAIN_RADIUS = GojoParameters.DOMAIN_RADIUS;
+    public static final int HAND_SIGN_END = GojoParameters.DOMAIN_HAND_SIGN_END_TICK;
+    public static final int WARP_TRANSITION_END = GojoParameters.DOMAIN_WARP_END_TICK;
+    public static final int ACTIVE_END = GojoParameters.DOMAIN_ACTIVE_END_TICK;
     public static final int FORMATION_TICKS = HAND_SIGN_END - 2;
 
     private static final int SILENT_SET_BLOCK_FLAGS = 2 | 16 | 32;
 
-    private static final double INFINITE_WALK_TRIGGER_RADIUS = 10.5;
+    private static final double INFINITE_WALK_TRIGGER_RADIUS = GojoParameters.DOMAIN_INFINITE_WALK_TRIGGER_RADIUS;
     private static final double INFINITE_WALK_TARGET_RADIUS = 0.0;
-    private static final double VISIBLE_RADIUS = 13.5;
-    private static final double PARK_HEIGHT = 40.0;
-    private static final int BLINK_TICKS = 3;
+    private static final double VISIBLE_RADIUS = GojoParameters.DOMAIN_VISIBLE_RADIUS;
+    private static final double PARK_HEIGHT = GojoParameters.DOMAIN_PARK_HEIGHT;
+    private static final int BLINK_TICKS = GojoParameters.DOMAIN_BLINK_TICKS;
     private static final Set<Relative> INFINITE_WRAP_RELATIVES = EnumSet.of(
         Relative.X,
         Relative.Y,
@@ -77,7 +78,7 @@ public final class DomainExpansionManager {
     private static final Map<UUID, StasisTarget> STASIS_TRACKED = new HashMap<>();
 
     // Disparition = naissance a l'envers : apres la fin, la bulle d'encre reste ~2 s pour se retirer
-    public static final int INK_RECEDE_TICKS = 42;
+    public static final int INK_RECEDE_TICKS = GojoParameters.DOMAIN_VISUAL_RECEDING_TICKS;
     private static final Map<UUID, RecedingVisual> RECEDING_VISUALS = new ConcurrentHashMap<>();
 
     private static final class RecedingVisual {

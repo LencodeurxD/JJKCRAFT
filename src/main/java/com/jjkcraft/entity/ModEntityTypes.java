@@ -46,6 +46,11 @@ public final class ModEntityTypes {
 		JjkcraftMod.id("eagle_vfx")
 	);
 
+	public static final ResourceKey<EntityType<?>> CUTTING_DASH_FX_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("cutting_dash_fx")
+	);
+
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
 		BLUE_ORB_KEY,
@@ -176,6 +181,17 @@ public final class ModEntityTypes {
 			.clientTrackingRange(32)
 			.updateInterval(1)
 			.build(EAGLE_VFX_KEY)
+	);
+
+	public static final EntityType<CuttingDashFxEntity> CUTTING_DASH_FX = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		CUTTING_DASH_FX_KEY,
+		EntityType.Builder.<CuttingDashFxEntity>of(CuttingDashFxEntity::new, MobCategory.MISC)
+			.sized(1.0f, 1.0f)
+			.fireImmune()
+			.clientTrackingRange(32)
+			.updateInterval(1)
+			.build(CUTTING_DASH_FX_KEY)
 	);
 
 	private ModEntityTypes() {

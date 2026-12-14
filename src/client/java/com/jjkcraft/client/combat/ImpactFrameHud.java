@@ -31,6 +31,7 @@ public final class ImpactFrameHud {
 
 	public static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		renderInner(graphics, deltaTracker);
+		CuttingDashFlashHud.render(graphics, deltaTracker);
 		// Souvenirs / blanc du Vide Illimite : dessines en dernier pour couvrir le reste
 		DomainMemoryHud.render(graphics, deltaTracker);
 	}
