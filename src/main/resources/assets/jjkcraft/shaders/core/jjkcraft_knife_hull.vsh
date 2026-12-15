@@ -4,11 +4,11 @@
 #include <minecraft:dynamictransforms.glsl>
 #include <minecraft:projection.glsl>
 
-// Contour blanc : une copie legerement plus grosse du corps, repoussee loin de la camera
-// (le long du regard, en blocs). A l'ecran elle reste au meme endroit, mais elle passe DERRIERE
-// le joueur : on ne voit donc que le bord qui depasse autour de la silhouette.
-// Ne depend pas du sens de la profondeur (normal ou inverse) utilise par le jeu.
-const float HULL_PUSH_BLOCKS = 0.14;
+// Contour blanc : copie a peine plus grande du corps (0.35 px), repoussee de 0.32 blocs
+// le long du regard. A 0.32 blocs (~5.1 px), meme le contour de la tete (profondeur 8 px)
+// passe entierement derriere le torse et les epaules (profondeur 4 px) :
+// seul le liseré blanc exterieur autour de la silhouette reste visible.
+const float HULL_PUSH_BLOCKS = 0.32;
 
 layout(location = 0) in vec3 Position;
 layout(location = 1) in vec2 UV0;
