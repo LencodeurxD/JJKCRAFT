@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Lance et arrete la musique de fond de chaque joueur Gojo ou Sukuna proche.
+ * Lance et arrete la musique de fond de chaque joueur Gojo, Sukuna ou Black Knife proche.
  * C'est le serveur qui decide qui est quel personnage (il l'annonce a tous les joueurs) ;
  * chaque client joue alors la musique a la position du joueur concerne.
  */
@@ -33,6 +33,7 @@ public final class CharacterThemeClient {
 		return switch (character) {
 			case GOJO -> ModSounds.GOJO_THEME;
 			case SUKUNA -> ModSounds.SUKUNA_THEME;
+			case BLACK_KNIFE -> ModSounds.BLACK_KNIFE_THEME;
 			default -> null;
 		};
 	}
@@ -63,10 +64,11 @@ public final class CharacterThemeClient {
 			}
 		}
 
-		// 2) Lance la musique des joueurs Gojo / Sukuna proches (joueur local + autres joueurs annonces par le serveur)
+		// 2) Lance la musique des joueurs Gojo / Sukuna / Black Knife proches (joueur local + autres joueurs annonces par le serveur)
 		Set<Integer> candidates = new LinkedHashSet<>();
 		candidates.addAll(ClientCharacterState.getOtherEntityIds(JjkCharacter.GOJO));
 		candidates.addAll(ClientCharacterState.getOtherEntityIds(JjkCharacter.SUKUNA));
+		candidates.addAll(ClientCharacterState.getOtherEntityIds(JjkCharacter.BLACK_KNIFE));
 		candidates.add(mc.player.getId());
 		for (Integer id : candidates) {
 			if (ACTIVE.containsKey(id)) {

@@ -6,6 +6,7 @@ import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.combat.GuardClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
+import com.jjkcraft.client.render.BlackKnifeAnimationHelper;
 import com.jjkcraft.client.render.GojoAnimationHelper;
 import com.jjkcraft.client.render.SukunaAnimationHelper;
 import com.jjkcraft.network.SukunaAnimPayload;
@@ -190,6 +191,10 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 
 		float blend = duck.jjkcraft$getChannelBlend();
 		if (blend <= 0.02f) {
+			if (duck.jjkcraft$isBlackKnife()) {
+				BlackKnifeAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
+				return;
+			}
 			boolean gojoSkillActive = duck.jjkcraft$getGojoSkillId() > 0;
 			if (duck.jjkcraft$isGojo() && (gojoSkillActive || (!avatarState.isCrouching && avatarState.swimAmount <= 0.01f))) {
 				GojoAnimationHelper.apply(avatarState, duck, this.head, this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);

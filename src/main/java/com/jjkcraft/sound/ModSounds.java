@@ -34,6 +34,7 @@ public final class ModSounds {
 	public static final SoundEvent SUKUNA_DOMAIN = register("sukuna_domain");
 	public static final SoundEvent GOJO_THEME = register("gojo_theme");
 	public static final SoundEvent SUKUNA_THEME = register("sukuna_theme");
+	public static final SoundEvent BLACK_KNIFE_THEME = register("black_knife_theme");
 
 	// Sons Eagle (synthétisés, 100 % originaux)
 	public static final SoundEvent EAGLE_FEATHER_SHOT = register("eagle_feather_shot");

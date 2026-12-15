@@ -1,5 +1,6 @@
 package com.jjkcraft.client.render;
 
+import com.jjkcraft.JjkcraftMod;
 import com.jjkcraft.parameter.BlackKnifeParameters;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -12,6 +13,8 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
@@ -28,6 +31,7 @@ import java.util.Map;
  * Look du Roaring Knight (Deltarune) avec de vrais shaders (voir BlackKnifePipelines) :
  * - le corps est redessine en noir pur avec visiere blanche fine style Roaring Knight ;
  * - un contour blanc tres fin (0.35 px) repousse derriere tout le modele forme la bordure exterieure ;
+ * - epee cosmetique tenue dans la main gauche (gaucher) ;
  * - une trainee d'echos figes apparait en continu derriere le joueur (~10/s, duree 1s, recul 2 blocs).
  */
 public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
@@ -41,6 +45,26 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 	/** UV garantis dans la zone interne (isInnerLayer == true) pour les rubans de silhouette des echos. */
 	private static final float ECHO_INNER_UV = 8.5f / SKIN_SIZE;
 	private static final int MAX_ECHOES_PER_ENTITY = 140;
+
+	/** Epee cosmetique Roaring Knight tenue dans la main gauche (gaucher). */
+	private static final Identifier SWORD_TEX = JjkcraftMod.id("textures/entity/black_knife_sword.png");
+	private static final float SWORD_TEX_W = 8.0f;
+	private static final float SWORD_TEX_H = 63.0f;
+	private static final float SWORD_PX_MODEL = 1.32f / SWORD_TEX_H;
+	private static final float SWORD_PX_SKIN = SWORD_PX_MODEL * 16.0f;
+	private static final float SWORD_GRIP_Y = 7.5f;
+	private static final float SWORD_PITCH_RAD = 0.12f;
+	private static final int FULL_BRIGHT = 0x00F000F0;
+	private static final int[][] SWORD_SEGMENTS = {
+		{0, 0, 8, 4},
+		{2, 4, 6, 12},
+		{1, 12, 7, 27},
+		{0, 27, 8, 57},
+		{1, 57, 7, 59},
+		{2, 59, 6, 61},
+		{3, 61, 5, 62},
+		{4, 62, 5, 63},
+	};
 
 	private static final class LimbPose {
 		final float x, y, z;
@@ -66,24 +90,23 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 	private static final class EchoSnapshot {
 		final double worldX, worldY, worldZ;
 		final float bodyYawDeg;
-		final float backX, backZ;
+		final float driftX, driftZ;
 		final boolean slim;
 		final float spawnClockSec;
 		final LimbPose head, body, rightArm, leftArm, rightLeg, leftLeg;
 
 		EchoSnapshot(
 			double worldX, double worldY, double worldZ,
-			float bodyYawDeg, boolean slim, float spawnClockSec,
+			float bodyYawDeg, float driftX, float driftZ,
+			boolean slim, float spawnClockSec,
 			PlayerModel model
 		) {
 			this.worldX = worldX;
 			this.worldY = worldY;
 			this.worldZ = worldZ;
 			this.bodyYawDeg = bodyYawDeg;
-			float yawRad = bodyYawDeg * Mth.DEG_TO_RAD;
-			// En repere Minecraft, l'avant est (-sin, cos), donc derriere le joueur = (+sin, -cos)
-			this.backX = Mth.sin(yawRad);
-			this.backZ = -Mth.cos(yawRad);
+			this.driftX = driftX;
+			this.driftZ = driftZ;
 			this.slim = slim;
 			this.spawnClockSec = spawnClockSec;
 			this.head = new LimbPose(model.head);
@@ -93,6 +116,24 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 			this.rightLeg = new LimbPose(model.rightLeg);
 			this.leftLeg = new LimbPose(model.leftLeg);
 		}
+	}
+
+	/**
+	 * Suit le deplacement horizontal du joueur pour projeter les echos a l'oppose du mouvement :
+	 * - deplacement a gauche -> echos a droite ; recul -> echos devant ; etc.
+	 * - si le joueur s'arrete, la derniere direction de derive est conservee.
+	 */
+	private static final class MotionTracker {
+		double lastX;
+		double lastZ;
+		double accumDx;
+		double accumDz;
+		float accumDt;
+		float lastClockSec;
+		float driftX;
+		float driftZ;
+		boolean hasPosition;
+		boolean hasMoved;
 	}
 
 	private static final class EchoRenderEntry {
@@ -113,6 +154,19 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 
 	private static final Map<Integer, List<EchoSnapshot>> ECHOES_BY_ENTITY = new HashMap<>();
 	private static final Map<Integer, Float> LAST_SPAWN_CLOCK = new HashMap<>();
+	private static final Map<Integer, MotionTracker> MOTION_TRACKERS = new HashMap<>();
+
+	public static void forget(int entityId) {
+		ECHOES_BY_ENTITY.remove(entityId);
+		LAST_SPAWN_CLOCK.remove(entityId);
+		MOTION_TRACKERS.remove(entityId);
+	}
+
+	public static void clearAll() {
+		ECHOES_BY_ENTITY.clear();
+		LAST_SPAWN_CLOCK.clear();
+		MOTION_TRACKERS.clear();
+	}
 	private static long lastWallNs = 0L;
 	private static float simClockSec = 0.0f;
 
@@ -126,8 +180,7 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 		lastWallNs = now;
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null) {
-			ECHOES_BY_ENTITY.clear();
-			LAST_SPAWN_CLOCK.clear();
+			clearAll();
 			return simClockSec;
 		}
 		if (!mc.isPaused()) {
@@ -163,7 +216,9 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 		Integer entityId = state.getData(BlackKnifeRender.ENTITY_ID_KEY);
 		Float bodyYaw = state.getData(BlackKnifeRender.BODY_YAW_KEY);
 		if (entityId != null && bodyYaw != null) {
-			recordEchoIfDue(entityId, state.x, state.y, state.z, bodyYaw, slim, model);
+			float now = advanceClock();
+			MotionTracker tracker = updateMotionTracker(entityId, state.x, state.z, bodyYaw, now);
+			recordEchoIfDue(entityId, state.x, state.y, state.z, bodyYaw, tracker.driftX, tracker.driftZ, slim, model, now);
 		}
 
 		RenderType body = BlackKnifePipelines.bodyType(skin);
@@ -205,13 +260,164 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 		box(poseStack, collector, body, model.leftArm, 2, -1, -2, -2, armW, 12, 4, 48, 48, 0.25f + OUTER_INFLATE);
 		box(poseStack, collector, body, model.rightLeg, 2, -2, 0, -2, 4, 12, 4, 0, 32, 0.25f + OUTER_INFLATE);
 		box(poseStack, collector, body, model.leftLeg, 2, -2, 0, -2, 4, 12, 4, 0, 48, 0.25f + OUTER_INFLATE);
+
+		// 4. Epee cosmetique dans la main gauche (gaucher)
+		float handX = (slim ? 0.5f : 1.0f) / 16.0f;
+		poseStack.pushPose();
+		model.leftArm.translateAndRotate(poseStack);
+		poseStack.translate(handX, 8.5f / 16.0f, 0.0f);
+		poseStack.mulPose(new Matrix4f().rotateX(SWORD_PITCH_RAD));
+		collector.order(2).submitCustomGeometry(
+			poseStack,
+			RenderTypes.entityTranslucent(SWORD_TEX),
+			(pose, c) -> emitBlackKnifeSword(pose, c)
+		);
+		poseStack.popPose();
+	}
+
+	private static void emitBlackKnifeSword(PoseStack.Pose pose, VertexConsumer c) {
+		float x0 = -1.0f * SWORD_PX_MODEL;
+		float x1 = 1.0f * SWORD_PX_MODEL;
+		float uw = 0.5f / SWORD_TEX_W;
+		float vw = 0.5f / SWORD_TEX_H;
+
+		for (int[] seg : SWORD_SEGMENTS) {
+			float y0 = (seg[0] - 4.0f) * SWORD_PX_MODEL;
+			float y1 = (seg[2] - 4.0f) * SWORD_PX_MODEL;
+			float z0 = (SWORD_GRIP_Y - seg[3]) * SWORD_PX_MODEL;
+			float z1 = (SWORD_GRIP_Y - seg[1]) * SWORD_PX_MODEL;
+			float u0 = (seg[0] + 0.01f) / SWORD_TEX_W;
+			float u1 = (seg[2] - 0.01f) / SWORD_TEX_W;
+			float v0 = (seg[1] + 0.01f) / SWORD_TEX_H;
+			float v1 = (seg[3] - 0.01f) / SWORD_TEX_H;
+
+			// Face large cote gauche (+X)
+			swordQuad(pose, c, 1.0f, 0.0f, 0.0f,
+				x1, y0, z1, u0, v0,
+				x1, y0, z0, u0, v1,
+				x1, y1, z0, u1, v1,
+				x1, y1, z1, u1, v0);
+			// Face large cote droit (-X)
+			swordQuad(pose, c, -1.0f, 0.0f, 0.0f,
+				x0, y0, z0, u0, v1,
+				x0, y0, z1, u0, v0,
+				x0, y1, z1, u1, v0,
+				x0, y1, z0, u1, v1);
+			// Tranche superieure (-Y)
+			swordQuad(pose, c, 0.0f, -1.0f, 0.0f,
+				x0, y0, z0, uw, vw,
+				x1, y0, z0, uw, vw,
+				x1, y0, z1, uw, vw,
+				x0, y0, z1, uw, vw);
+			// Tranche inferieure (+Y)
+			swordQuad(pose, c, 0.0f, 1.0f, 0.0f,
+				x0, y1, z1, uw, vw,
+				x1, y1, z1, uw, vw,
+				x1, y1, z0, uw, vw,
+				x0, y1, z0, uw, vw);
+			// Pommeau (+Z)
+			swordQuad(pose, c, 0.0f, 0.0f, 1.0f,
+				x0, y0, z1, uw, vw,
+				x1, y0, z1, uw, vw,
+				x1, y1, z1, uw, vw,
+				x0, y1, z1, uw, vw);
+			// Pointe (-Z)
+			swordQuad(pose, c, 0.0f, 0.0f, -1.0f,
+				x1, y0, z0, uw, vw,
+				x0, y0, z0, uw, vw,
+				x0, y1, z0, uw, vw,
+				x1, y1, z0, uw, vw);
+		}
+	}
+
+	private static void swordQuad(
+		PoseStack.Pose pose, VertexConsumer c,
+		float nx, float ny, float nz,
+		float ax, float ay, float az, float au, float av,
+		float bx, float by, float bz, float bu, float bv,
+		float cx, float cy, float cz, float cu, float cv,
+		float dx, float dy, float dz, float du, float dv
+	) {
+		swordVertex(pose, c, ax, ay, az, au, av, nx, ny, nz);
+		swordVertex(pose, c, bx, by, bz, bu, bv, nx, ny, nz);
+		swordVertex(pose, c, cx, cy, cz, cu, cv, nx, ny, nz);
+		swordVertex(pose, c, dx, dy, dz, du, dv, nx, ny, nz);
+	}
+
+	private static void swordVertex(
+		PoseStack.Pose pose, VertexConsumer c,
+		float x, float y, float z, float u, float v,
+		float nx, float ny, float nz
+	) {
+		c.addVertex(pose, x, y, z)
+			.setColor(255, 255, 255, 255)
+			.setUv(u, v)
+			.setOverlay(OverlayTexture.NO_OVERLAY)
+			.setLight(FULL_BRIGHT)
+			.setNormal(pose, nx, ny, nz);
+	}
+
+	private static MotionTracker updateMotionTracker(
+		int entityId, double worldX, double worldZ, float bodyYawDeg, float now
+	) {
+		MotionTracker t = MOTION_TRACKERS.computeIfAbsent(entityId, k -> new MotionTracker());
+		float yawRad = bodyYawDeg * Mth.DEG_TO_RAD;
+		if (!t.hasPosition) {
+			t.lastX = worldX;
+			t.lastZ = worldZ;
+			t.lastClockSec = now;
+			t.driftX = Mth.sin(yawRad);
+			t.driftZ = -Mth.cos(yawRad);
+			t.hasPosition = true;
+			return t;
+		}
+		float dt = Math.max(0.0f, now - t.lastClockSec);
+		t.lastClockSec = now;
+		double dx = worldX - t.lastX;
+		double dz = worldZ - t.lastZ;
+		t.lastX = worldX;
+		t.lastZ = worldZ;
+		// Ignore un saut de teleportation (/tp)
+		if (dx * dx + dz * dz > 16.0) {
+			t.accumDx = 0.0;
+			t.accumDz = 0.0;
+			t.accumDt = 0.0f;
+			return t;
+		}
+		t.accumDx += dx;
+		t.accumDz += dz;
+		t.accumDt += dt;
+		double distSq = t.accumDx * t.accumDx + t.accumDz * t.accumDz;
+		if (distSq >= 0.0004) { // >= 0.02 bloc de deplacement horizontal
+			double dist = Math.sqrt(distSq);
+			float speed = t.accumDt > 1.0e-4f ? (float) (dist / t.accumDt) : 1.0f;
+			if (speed >= 0.35f) {
+				// Direction opposee au mouvement horizontal : gauche -> droite, recul -> devant
+				t.driftX = (float) (-t.accumDx / dist);
+				t.driftZ = (float) (-t.accumDz / dist);
+				t.hasMoved = true;
+			}
+			t.accumDx = 0.0;
+			t.accumDz = 0.0;
+			t.accumDt = 0.0f;
+		} else if (t.accumDt >= 0.08f) {
+			// A l'arret : on conserve t.driftX / t.driftZ de la derniere direction de deplacement
+			t.accumDx = 0.0;
+			t.accumDz = 0.0;
+			t.accumDt = 0.0f;
+			if (!t.hasMoved) {
+				t.driftX = Mth.sin(yawRad);
+				t.driftZ = -Mth.cos(yawRad);
+			}
+		}
+		return t;
 	}
 
 	private static void recordEchoIfDue(
 		int entityId, double worldX, double worldY, double worldZ,
-		float bodyYawDeg, boolean slim, PlayerModel model
+		float bodyYawDeg, float driftX, float driftZ,
+		boolean slim, PlayerModel model, float now
 	) {
-		float now = advanceClock();
 		if (!BlackKnifeParameters.ECHO_ENABLED || BlackKnifeParameters.ECHO_SPAWN_PER_SECOND <= 0.0f) {
 			ECHOES_BY_ENTITY.remove(entityId);
 			LAST_SPAWN_CLOCK.remove(entityId);
@@ -227,7 +433,7 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 		if (list.size() >= MAX_ECHOES_PER_ENTITY) {
 			list.remove(0);
 		}
-		list.add(new EchoSnapshot(worldX, worldY, worldZ, bodyYawDeg, slim, now, model));
+		list.add(new EchoSnapshot(worldX, worldY, worldZ, bodyYawDeg, driftX, driftZ, slim, now, model));
 	}
 
 	/** Dessine en espace monde tous les echos figes derriere le joueur (appele au TAIL de LivingEntityRenderer.submit). */
@@ -286,9 +492,9 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 				continue;
 			}
 
-			float relX = (float) (echo.worldX + echo.backX * dist - state.x);
+			float relX = (float) (echo.worldX + echo.driftX * dist - state.x);
 			float relY = (float) (echo.worldY - state.y);
-			float relZ = (float) (echo.worldZ + echo.backZ * dist - state.z);
+			float relZ = (float) (echo.worldZ + echo.driftZ * dist - state.z);
 			camFromEntity.transformPosition(relX, relY + 0.9f, relZ, camPos);
 			float camDistSq = camPos.lengthSquared();
 
@@ -327,6 +533,10 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 			for (EchoRenderEntry entry : entries) {
 				float rArmX = entry.slim ? -2.0f : -3.0f;
 				float armW = entry.slim ? 3.0f : 4.0f;
+				float handX = (entry.slim ? 0.5f : 1.0f) / 16.0f;
+				Matrix4f swordMat = new Matrix4f(entry.limbMats[3])
+					.translate(handX, 8.5f / 16.0f, 0.0f)
+					.rotateX(SWORD_PITCH_RAD);
 				if (entry.outlineAlpha > 2) {
 					emitEchoSilhouette(pose, c, camFromPlayer, camFromPlayerInv, entry.limbMats[0], -4, -8, -4, 8, 8, 8, INNER_INFLATE, outlinePx, entry.outlineAlpha);
 					emitEchoSilhouette(pose, c, camFromPlayer, camFromPlayerInv, entry.limbMats[1], -4, 0, -2, 8, 12, 4, INNER_INFLATE, outlinePx, entry.outlineAlpha);
@@ -334,6 +544,15 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 					emitEchoSilhouette(pose, c, camFromPlayer, camFromPlayerInv, entry.limbMats[3], -1, -2, -2, armW, 12, 4, INNER_INFLATE, outlinePx, entry.outlineAlpha);
 					emitEchoSilhouette(pose, c, camFromPlayer, camFromPlayerInv, entry.limbMats[4], -2, 0, -2, 4, 12, 4, INNER_INFLATE, outlinePx, entry.outlineAlpha);
 					emitEchoSilhouette(pose, c, camFromPlayer, camFromPlayerInv, entry.limbMats[5], -2, 0, -2, 4, 12, 4, INNER_INFLATE, outlinePx, entry.outlineAlpha);
+					for (int[] seg : SWORD_SEGMENTS) {
+						float sx = -1.0f * SWORD_PX_SKIN;
+						float sw = 2.0f * SWORD_PX_SKIN;
+						float sy = (seg[0] - 4.0f) * SWORD_PX_SKIN;
+						float sh = (seg[2] - seg[0]) * SWORD_PX_SKIN;
+						float sz = (SWORD_GRIP_Y - seg[3]) * SWORD_PX_SKIN;
+						float sd = (seg[3] - seg[1]) * SWORD_PX_SKIN;
+						emitEchoSilhouette(pose, c, camFromPlayer, camFromPlayerInv, swordMat, sx, sy, sz, sw, sh, sd, 0.0f, outlinePx * 0.55f, entry.outlineAlpha);
+					}
 				}
 				if (entry.bodyAlpha > 2) {
 					emitEchoBox(pose, c, camFromPlayer, entry.limbMats[0], -4, -8, -4, 8, 8, 8, INNER_INFLATE, entry.bodyAlpha);
@@ -342,6 +561,15 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 					emitEchoBox(pose, c, camFromPlayer, entry.limbMats[3], -1, -2, -2, armW, 12, 4, INNER_INFLATE, entry.bodyAlpha);
 					emitEchoBox(pose, c, camFromPlayer, entry.limbMats[4], -2, 0, -2, 4, 12, 4, INNER_INFLATE, entry.bodyAlpha);
 					emitEchoBox(pose, c, camFromPlayer, entry.limbMats[5], -2, 0, -2, 4, 12, 4, INNER_INFLATE, entry.bodyAlpha);
+					for (int[] seg : SWORD_SEGMENTS) {
+						float sx = -1.0f * SWORD_PX_SKIN;
+						float sw = 2.0f * SWORD_PX_SKIN;
+						float sy = (seg[0] - 4.0f) * SWORD_PX_SKIN;
+						float sh = (seg[2] - seg[0]) * SWORD_PX_SKIN;
+						float sz = (SWORD_GRIP_Y - seg[3]) * SWORD_PX_SKIN;
+						float sd = (seg[3] - seg[1]) * SWORD_PX_SKIN;
+						emitEchoBox(pose, c, camFromPlayer, swordMat, sx, sy, sz, sw, sh, sd, 0.0f, entry.bodyAlpha);
+					}
 				}
 			}
 		});

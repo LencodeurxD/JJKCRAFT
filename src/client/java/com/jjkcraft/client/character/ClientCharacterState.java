@@ -10,6 +10,7 @@ import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.combat.SukunaIntroState;
+import com.jjkcraft.client.render.BlackKnifeRenderLayer;
 import com.jjkcraft.client.render.EagleWingKinematics;
 import com.jjkcraft.client.render.GojoAnimationHelper;
 import com.jjkcraft.client.render.SukunaAnimationHelper;
@@ -66,6 +67,7 @@ public final class ClientCharacterState {
 			GojoAnimationHelper.forget(entityId);
 			SukunaIntroState.forget(entityId);
 			SukunaAnimationHelper.forget(entityId);
+			BlackKnifeRenderLayer.forget(entityId);
 			EagleClientState.setRemoteFlying(entityId, false);
 		} else {
 			JjkCharacter prev = ENTITY_CHARACTERS.put(entityId, resolved);
@@ -83,6 +85,9 @@ public final class ClientCharacterState {
 			}
 			if (prev == JjkCharacter.SUKUNA && resolved != JjkCharacter.SUKUNA) {
 				SukunaAnimationHelper.forget(entityId);
+			}
+			if (prev == JjkCharacter.BLACK_KNIFE && resolved != JjkCharacter.BLACK_KNIFE) {
+				BlackKnifeRenderLayer.forget(entityId);
 			}
 		}
 	}
@@ -162,6 +167,7 @@ public final class ClientCharacterState {
 		EagleWingKinematics.clearAll();
 		GojoAnimationHelper.clearAll();
 		SukunaAnimationHelper.clearAll();
+		BlackKnifeRenderLayer.clearAll();
 		EagleClientState.reset();
 		AbilityState.reset();
 		DomainClientState.reset();

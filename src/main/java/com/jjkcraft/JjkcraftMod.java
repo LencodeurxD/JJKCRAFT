@@ -45,6 +45,7 @@ import com.jjkcraft.network.HoldHeartbeatPayload;
 import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
+import com.jjkcraft.spell.BlackKnifeManager;
 import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.DomainExpansionManager;
@@ -225,6 +226,7 @@ public class JjkcraftMod implements ModInitializer {
 		);
 
 		EagleFlightManager.registerFallDamageProtection();
+		BlackKnifeManager.registerFallDamageProtection();
 		AttackBlocker.register();
 		CuttingDashManager.registerDamageImmunity();
 		GuardManager.register();
@@ -346,6 +348,7 @@ public class JjkcraftMod implements ModInitializer {
 			HollowPurpleManager.tick(server, PLAYER_COOLDOWN_UNTIL);
 			EagleAttackManager.tick(server);
 			EagleFlightManager.tick(server);
+			BlackKnifeManager.tick(server);
 			tickDashFallProtection(server);
 		});
 

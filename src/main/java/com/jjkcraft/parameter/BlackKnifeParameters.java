@@ -28,4 +28,12 @@ public final class BlackKnifeParameters {
 	public static final float ECHO_OUTLINE_ALPHA = ECHO_ALPHA;
 	/** Opacite initiale du coeur noir d'un echo (egale a ECHO_ALPHA). */
 	public static final float ECHO_BODY_ALPHA = ECHO_ALPHA;
+
+	// Flottement cosmetique du Roaring Knight (sans vol : gravite et saut bloc par bloc normaux).
+	/** Hauteur minimale au-dessus du sol a la position la plus basse, en blocs. */
+	public static final float FLOAT_MIN_HEIGHT_BLOCKS = 0.50f;
+	/** Oscillation verticale totale au-dessus du point bas, en blocs (0.50 -> 0.80). */
+	public static final float FLOAT_BOB_RANGE_BLOCKS = 0.30f;
+	/** Frequence du flottement vertical (cycles par seconde). */
+	public static final float FLOAT_BOB_FREQUENCY_HZ = 0.75f;
 }

@@ -45,6 +45,7 @@
   },
   "gojo_theme": { "sounds": [{ "name": "jjkcraft:gojo_theme", "stream": true }] },
   "sukuna_theme": { "sounds": [{ "name": "jjkcraft:sukuna_theme", "stream": true }] },
+  "black_knife_theme": { "sounds": [{ "name": "jjkcraft:black_knife_theme", "stream": true }] },
   "sukuna_swing_1": { "sounds": ["jjkcraft:sukuna_swing_1"] },
   "sukuna_swing_2": { "sounds": ["jjkcraft:sukuna_swing_2"] },
   "sukuna_swing_3": { "sounds": ["jjkcraft:sukuna_swing_3"] },

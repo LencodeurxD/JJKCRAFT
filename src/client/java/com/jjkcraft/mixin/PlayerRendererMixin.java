@@ -10,6 +10,7 @@ import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
+import com.jjkcraft.client.render.BlackKnifeAnimationHelper;
 import com.jjkcraft.client.render.HeldItemHider;
 import com.jjkcraft.spell.GojoSkillManager;
 import net.minecraft.client.Minecraft;
@@ -56,10 +57,22 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		if (isLocal && BattleCameraController.isActive(mc)) {
 			HeldItemHider.clearHeldItems(state);
 		}
-		boolean active74 = !entity.isInvisible() && ClientCharacterState.isCharacter74(entity.getId(), isLocal);
 		float bodyYawDeg = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
 		float ageTicks = entity.tickCount + partialTick;
 		float moveSpeed = (float) Math.hypot(entity.getDeltaMovement().x, entity.getDeltaMovement().z);
+		boolean activeBlackKnife = !entity.isInvisible()
+			&& !entity.isPassenger()
+			&& !entity.isSwimming()
+			&& !entity.isFallFlying()
+			&& !entity.isSleeping()
+			&& ClientCharacterState.isBlackKnife(entity.getId(), isLocal);
+		float blackKnifeLift = activeBlackKnife ? BlackKnifeAnimationHelper.computeHoverLift(ageTicks) : 0.0f;
+		if (blackKnifeLift > 0.0f) {
+			state.y += blackKnifeLift;
+		}
+		duck.jjkcraft$setBlackKnifeState(activeBlackKnife, entity.getId(), ageTicks, moveSpeed, blackKnifeLift);
+
+		boolean active74 = !entity.isInvisible() && ClientCharacterState.isCharacter74(entity.getId(), isLocal);
 		duck.jjkcraft$setCharacter74State(active74, entity.getId(), bodyYawDeg, ageTicks, moveSpeed);
 
 		boolean activeGojo = !entity.isInvisible() && !entity.isPassenger() && !entity.isSwimming() && !entity.isFallFlying()
