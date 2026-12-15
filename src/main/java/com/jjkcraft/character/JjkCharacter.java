@@ -10,7 +10,8 @@ public enum JjkCharacter {
 	GOJO("infinity", "power.jjkcraft.infinity", "INFINITY", true, true),
 	SUKUNA("slash", "power.jjkcraft.slash", "SLASH", false, true),
 	EAGLE("eagle", "power.jjkcraft.eagle", "EAGLE", false, true),
-	CHARACTER_74("74", "power.jjkcraft.74", "74", false, false);
+	CHARACTER_74("74", "power.jjkcraft.74", "74", false, false),
+	BLACK_KNIFE("black_knife", "power.jjkcraft.black_knife", "BLACK KNIFE", false, true);
 
 	private final String id;
 	private final String translationKey;
@@ -31,6 +32,14 @@ public enum JjkCharacter {
 	public String hudTitle() { return hudTitle; }
 	public boolean hasSixEyes() { return sixEyes; }
 	public boolean hasCombatPowers() { return combatPowers; }
+
+	/**
+	 * Mode "Battleground" : 3e personne forcee, faim desactivee (barre cachee), regeneration personnalisee,
+	 * hotbar/inventaire verrouilles. Commun a Gojo, Sukuna et Black Knife.
+	 */
+	public boolean usesBattleMode() {
+		return this == GOJO || this == SUKUNA || this == BLACK_KNIFE;
+	}
 
 	public boolean canUseSpell(@Nullable CombatSpell spell) {
 		return spell != null && spell.owner() == this;

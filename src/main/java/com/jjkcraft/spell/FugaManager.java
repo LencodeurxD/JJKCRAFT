@@ -14,7 +14,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,18 +21,17 @@ import java.util.UUID;
 
 /** Charge de 2 secondes puis tir et jaillissement de feu de Fuga. */
 public final class FugaManager {
-	private static final DustParticleOptions BOW_GOLD = new DustParticleOptions(0xFFFFBE55, 1.15f);
-	private static final DustParticleOptions BOW_CRIMSON = new DustParticleOptions(0xFFFF3D1E, 1.05f);
-	private record Pending(long startTick, long releaseTick, Vec3 aimDirection) {}
+	private static final DustParticleOptions BOW_GOLD = new DustParticleOptions(0xFFFFC14A, 1.15f);
+	private static final DustParticleOptions BOW_ORANGE = new DustParticleOptions(0xFFFF741B, 1.05f);
+	private record Pending(long startTick, long releaseTick) {}
 	private static final Map<UUID, Pending> PENDING = new HashMap<>();
 
 	private FugaManager() {}
 
-	public static void startFuga(ServerPlayer player, @Nullable Vec3 aimDirection) {
+	public static void startFuga(ServerPlayer player) {
 		long now = player.level().getGameTime();
 		if (PENDING.containsKey(player.getUUID())) return;
-		Vec3 aim = validAim(aimDirection) ? aimDirection.normalize() : player.getLookAngle().normalize();
-		PENDING.put(player.getUUID(), new Pending(now, now + SukunaParameters.FUGA_CHARGE_TICKS, aim));
+		PENDING.put(player.getUUID(), new Pending(now, now + SukunaParameters.FUGA_CHARGE_TICKS));
 		broadcast(player, SukunaAnimPayload.MODE_FUGA_CHARGE);
 		player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
 			SoundEvents.BLAZE_AMBIENT, SoundSource.PLAYERS, 0.75f, 0.65f);
@@ -52,7 +50,7 @@ public final class FugaManager {
 			iterator.remove();
 			if (player == null || player.isRemoved() || !(player.level() instanceof ServerLevel level)) continue;
 
-			Vec3 direction = entry.getValue().aimDirection();
+			Vec3 direction = player.getLookAngle().normalize();
 			Vec3 origin = player.getEyePosition().add(direction.scale(1.25)).subtract(0, 0.15, 0);
 			FugaArrowEntity arrow = new FugaArrowEntity(ModEntityTypes.FUGA_ARROW, level);
 			arrow.launch(player, origin, direction);
@@ -93,18 +91,13 @@ public final class FugaManager {
 			double arc = (t - 0.5) * Math.PI * 1.08;
 			double radius = 0.25 + gather * 0.42;
 			Vec3 pos = center.add(right.scale(Math.sin(arc) * radius)).add(up.scale(Math.cos(arc) * radius * 0.70));
-			level.sendParticles(i % 2 == 0 ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME,
+			level.sendParticles(ParticleTypes.FLAME,
 				pos.x, pos.y, pos.z, 1, 0.035, 0.035, 0.035, 0.015);
-			level.sendParticles(i % 2 == 0 ? BOW_GOLD : BOW_CRIMSON,
+			level.sendParticles(i % 2 == 0 ? BOW_GOLD : BOW_ORANGE,
 				pos.x, pos.y, pos.z, 1, 0.02, 0.02, 0.02, 0.005);
 		}
 		if (chargeAge > 24 && chargeAge % 6 == 0) {
 			level.sendParticles(ParticleTypes.LAVA, center.x, center.y, center.z, 1, 0.12, 0.12, 0.12, 0.01);
 		}
-	}
-
-	private static boolean validAim(@Nullable Vec3 aim) {
-		return aim != null && Double.isFinite(aim.x) && Double.isFinite(aim.y) && Double.isFinite(aim.z)
-			&& aim.lengthSqr() > 1.0e-6;
 	}
 }

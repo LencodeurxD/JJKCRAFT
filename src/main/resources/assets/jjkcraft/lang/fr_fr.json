@@ -67,5 +67,6 @@
   "commands.jjkcraft.domain.failed": "Impossible de déclencher le territoire (un autre est trop proche)",
   "commands.jjkcraft.domain.stopped": "%s territoire(s) de test arrêté(s)",
   "commands.jjkcraft.domain.started_sukuna": "Autel Écarlate déclenché sans lanceur : vous êtes une cible",
-  "power.jjkcraft.74": "74"
+  "power.jjkcraft.74": "74",
+  "power.jjkcraft.black_knife": "Black Knife"
 }

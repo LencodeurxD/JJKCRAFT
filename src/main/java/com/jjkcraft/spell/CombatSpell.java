@@ -51,9 +51,6 @@ public enum CombatSpell {
 	SUKUNA_WORLD_SLASH(
 		2, "spell.jjkcraft.slash_c", "C", false, SukunaParameters.WORLD_SLASH_COOLDOWN, SukunaParameters.WORLD_SLASH_COOLDOWN, 0xFFDC2626, JjkCharacter.SUKUNA
 	),
-	SUKUNA_DOMAIN(
-		3, "spell.jjkcraft.slash_v", "V", false, SukunaParameters.DOMAIN_COOLDOWN, SukunaParameters.DOMAIN_COOLDOWN, 0xFFDC2626, JjkCharacter.SUKUNA
-	),
 
 	// SLASH (Sukuna) — nouvelle attaque sur la touche [1] (slot 4 interne : pas de touche Z/X/C/V/F associee)
 	SUKUNA_SLASH_PROJECTILE(
@@ -67,6 +64,10 @@ public enum CombatSpell {
 	// SLASH (Sukuna) — 3e attaque sur la touche [3] (slot 6 interne) : Spider Cut
 	SUKUNA_SPIDER_CUT(
 		6, "spell.jjkcraft.spider_cut", "3", false, SukunaParameters.SPIDER_CUT_COOLDOWN, SukunaParameters.SPIDER_CUT_COOLDOWN, 0xFFDC2626, JjkCharacter.SUKUNA
+	),
+	// Dernière aptitude Sukuna, déclenchée par la touche [7].
+	SUKUNA_DOMAIN(
+		10, "spell.jjkcraft.slash_v", "7", false, SukunaParameters.DOMAIN_COOLDOWN, SukunaParameters.DOMAIN_COOLDOWN, 0xFFDC2626, JjkCharacter.SUKUNA
 	),
 
 	// EAGLE — 5 sorts (Z, X, C, V, F)
@@ -85,6 +86,8 @@ public enum CombatSpell {
 	EAGLE_FLIGHT(
 		4, "spell.jjkcraft.eagle_f", "F", false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
 	);
+
+	public static final int SLOT_COUNT = 11;
 
 	/**
 	 * Interrupteur des anciennes attaques de Sukuna (Z, X, C, V). A false : elles restent desactivees,
@@ -125,7 +128,8 @@ public enum CombatSpell {
 	public boolean isLegacyDisabled() {
 		return !LEGACY_SUKUNA_ATTACKS_ENABLED && owner == JjkCharacter.SUKUNA
 			&& this != SUKUNA_SLASH_PROJECTILE && this != SUKUNA_CUTTING_DASH
-			&& this != SUKUNA_SPIDER_CUT && this != SUKUNA_CLEAVE && this != SUKUNA_REALITY_SLASH && this != SUKUNA_FUGA;
+			&& this != SUKUNA_SPIDER_CUT && this != SUKUNA_CLEAVE && this != SUKUNA_REALITY_SLASH
+			&& this != SUKUNA_FUGA && this != SUKUNA_DOMAIN;
 	}
 
 	public int slotIndex() {

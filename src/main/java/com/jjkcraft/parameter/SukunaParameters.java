@@ -94,12 +94,12 @@ public final class SukunaParameters {
 
 	// Malevolent Shrine (domaine).
 	public static final int DOMAIN_RADIUS = 200;
-	public static final int DOMAIN_CAST_TICKS = 42;
-	public static final int DOMAIN_OUTRO_TICKS = 42;
-	public static final int DOMAIN_TOTAL_TICKS = 799;
+	public static final int DOMAIN_CAST_TICKS = 16;
+	public static final int DOMAIN_RISE_TICKS = 8;
+	public static final int DOMAIN_ACTIVE_TICKS = 200;
+	public static final int DOMAIN_OUTRO_TICKS = 12;
 	public static final int DOMAIN_HAND_SIGN_PHASE = 10;
 	public static final int DOMAIN_IMPACT_PHASE = 13;
 	public static final int DOMAIN_COLLAPSING_PHASE = 14;
-	public static final float DOMAIN_DAMAGE_MIN = 1.5f;
-	public static final float DOMAIN_DAMAGE_MAX_HEALTH_FRACTION = 0.10f;
+	public static final float DOMAIN_DAMAGE_MAX_HEALTH_FRACTION = 0.03f;
 }

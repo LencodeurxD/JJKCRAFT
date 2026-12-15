@@ -42,7 +42,7 @@ public final class SukunaSlashManager {
 	private static final Map<UUID, PendingRealitySlash> PENDING_REALITY_SLASHES = new HashMap<>();
 
 	private record PendingCleave(UUID targetId, long impactTick) {}
-	private record PendingRealitySlash(Vec3 forward, long releaseTick) {}
+	private record PendingRealitySlash(long releaseTick) {}
 
 	private SukunaSlashManager() {}
 
@@ -150,10 +150,9 @@ public final class SukunaSlashManager {
 				continue;
 			}
 			ServerPlayer caster = server.getPlayerList().getPlayer(entry.getKey());
-			PendingRealitySlash pending = entry.getValue();
 			realityIterator.remove();
 			if (caster != null && !caster.isRemoved()) {
-				releaseRealitySlash(caster, pending.forward());
+				releaseRealitySlash(caster, caster.getLookAngle().normalize());
 			}
 		}
 	}
@@ -222,21 +221,15 @@ public final class SukunaSlashManager {
 	 * (Bedrock incluse), toutes les entités, sur sa trajectoire.
 	 */
 	/** Prépare Reality Slash pendant une seconde, puis libère une lame sans détruire de blocs. */
-	public static void castRealitySlash(ServerPlayer player, @Nullable Vec3 aimDirection) {
+	public static void castRealitySlash(ServerPlayer player) {
 		ServerLevel level = player.level();
 		if (PENDING_REALITY_SLASHES.containsKey(player.getUUID())) {
 			return;
 		}
-		Vec3 forward = validAim(aimDirection) ? aimDirection.normalize() : player.getLookAngle().normalize();
 		PENDING_REALITY_SLASHES.put(player.getUUID(), new PendingRealitySlash(
-			forward, level.getGameTime() + SukunaParameters.REALITY_SLASH_CHARGE_TICKS
+			level.getGameTime() + SukunaParameters.REALITY_SLASH_CHARGE_TICKS
 		));
 		broadcastAnim(player, SukunaAnimPayload.MODE_REALITY_CHARGE, 0.0f, false);
-	}
-
-	private static boolean validAim(@Nullable Vec3 aim) {
-		return aim != null && Double.isFinite(aim.x) && Double.isFinite(aim.y) && Double.isFinite(aim.z)
-			&& aim.lengthSqr() > 1.0e-6;
 	}
 
 	public static void castWorldCuttingSlash(ServerPlayer player) {

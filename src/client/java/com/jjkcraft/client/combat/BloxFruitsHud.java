@@ -17,7 +17,7 @@ import net.minecraft.util.Mth;
 import java.util.List;
 
 /**
- * HUD des techniques de combat (Gojo 1-8, Sukuna Z-V, Eagle Z-F).
+ * HUD des techniques de combat (Gojo 1-8, Sukuna 1-7, Eagle Z-F).
  * Aucun système ni affichage de maîtrise.
  */
 public final class BloxFruitsHud {

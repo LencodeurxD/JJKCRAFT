@@ -3,6 +3,7 @@ package com.jjkcraft.spell;
 import com.jjkcraft.entity.MalevolentShrineEntity;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.entity.SukunaDomainSlashEntity;
+import com.jjkcraft.mixin.EntityInvulnerabilityAccessor;
 import com.jjkcraft.network.DomainBlockCutPayload;
 import com.jjkcraft.network.DomainStatePayload;
 import com.jjkcraft.parameter.SukunaParameters;
@@ -38,22 +39,24 @@ public final class MalevolentShrineManager {
 	public static final int DOMAIN_RADIUS = SukunaParameters.DOMAIN_RADIUS;
 	public static final int CAST_TICKS = SukunaParameters.DOMAIN_CAST_TICKS;
 	public static final int OUTRO_TICKS = SukunaParameters.DOMAIN_OUTRO_TICKS;
-	public static final int TOTAL_TICKS = SukunaParameters.DOMAIN_TOTAL_TICKS;
+	public static final int TOTAL_TICKS = CAST_TICKS + SukunaParameters.DOMAIN_RISE_TICKS
+		+ SukunaParameters.DOMAIN_ACTIVE_TICKS + OUTRO_TICKS;
 
 	public static final int PHASE_SUKUNA_HAND_SIGN = SukunaParameters.DOMAIN_HAND_SIGN_PHASE;
 	public static final int PHASE_SUKUNA_IMPACT = SukunaParameters.DOMAIN_IMPACT_PHASE;
 	public static final int PHASE_SUKUNA_COLLAPSING = SukunaParameters.DOMAIN_COLLAPSING_PHASE;
 
-	// Horloge temps réel alignée sur SukunaDomain.ogg (39.93s) même en cas de variation TPS
-	private static final long PRE_SPAWN_NS = 1_650_000_000L;
-	private static final long CAST_DURATION_NS = 2_100_000_000L;
+	// Horloge temps réel, indépendante du TPS, comme l'invocation du domaine de Gojo.
+	private static final long PRE_SPAWN_NS = 100_000_000L;
+	private static final long CAST_DURATION_NS = CAST_TICKS * 50_000_000L;
 	/** Durée du cast en secondes (lue côté client par DomainClientState). */
 	public static final double CAST_DURATION_SEC = CAST_DURATION_NS / 1_000_000_000.0;
-	private static final long RISE_DURATION_NS = 420_000_000L;
-	private static final long OUTRO_START_NS = 37_830_000_000L;
-	private static final long TOTAL_DURATION_NS = 39_930_000_000L;
+	private static final long RISE_DURATION_NS = SukunaParameters.DOMAIN_RISE_TICKS * 50_000_000L;
+	public static final long ACTIVE_DURATION_NS = SukunaParameters.DOMAIN_ACTIVE_TICKS * 50_000_000L;
+	private static final long ACTIVE_START_NS = CAST_DURATION_NS + RISE_DURATION_NS;
+	private static final long OUTRO_START_NS = ACTIVE_START_NS + ACTIVE_DURATION_NS;
+	private static final long TOTAL_DURATION_NS = OUTRO_START_NS + OUTRO_TICKS * 50_000_000L;
 	private static final long DAMAGE_INTERVAL_NS = 1_000_000_000L;
-	private static final double ACTIVE_SLICE_DURATION_NS = (double) (OUTRO_START_NS - CAST_DURATION_NS);
 
 	private static final int TILE_SIZE = 8;
 	private static final int PROGRESSIVE_TILES_PER_TICK = 160;
@@ -119,10 +122,11 @@ public final class MalevolentShrineManager {
 		UUID shrineEntityId;
 		boolean preSpawned = false;
 		boolean impactStarted = false;
+		boolean domainActiveStarted = false;
 		boolean collapsingStarted = false;
 		int progressiveCursor = 0;
 		int finalSweepCursor = 0;
-		long lastDamageNs = CAST_DURATION_NS - DAMAGE_INTERVAL_NS;
+		long lastDamageNs = ACTIVE_START_NS - DAMAGE_INTERVAL_NS;
 
 		ShrineInstance(UUID ownerId, ServerLevel level, Vec3 casterOrigin, float facingYaw, BlockPos shrineBasePos, long startNanos) {
 			this.ownerId = ownerId;
@@ -159,7 +163,7 @@ public final class MalevolentShrineManager {
 		instance.ownerless = true;
 		ACTIVE_DOMAINS.put(fakeOwner, instance);
 		broadcastState(instance, null, true, false, PHASE_SUKUNA_HAND_SIGN);
-		level.playSound(null, at.x, at.y, at.z, ModSounds.SUKUNA_DOMAIN, SoundSource.RECORDS, 4.0f, 1.0f);
+		level.playSound(null, at.x, at.y, at.z, ModSounds.DOMAIN_HAND_SIGN, SoundSource.PLAYERS, 1.0f, 1.0f);
 		return true;
 	}
 
@@ -195,11 +199,11 @@ public final class MalevolentShrineManager {
 		ACTIVE_DOMAINS.put(ownerId, instance);
 
 		long nowTick = level.getGameTime();
-		long[] cooldowns = cooldownMap.computeIfAbsent(ownerId, ignored -> new long[9]);
+		long[] cooldowns = cooldownMap.computeIfAbsent(ownerId, ignored -> new long[11]);
 		cooldowns[CombatSpell.SUKUNA_DOMAIN.slotIndex()] = nowTick + CombatSpell.SUKUNA_DOMAIN.cooldownTicks(true);
 
 		broadcastState(instance, player, true, false, PHASE_SUKUNA_HAND_SIGN);
-		level.playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.SUKUNA_DOMAIN, SoundSource.RECORDS, 4.0f, 1.0f);
+		level.playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.DOMAIN_HAND_SIGN, SoundSource.PLAYERS, 1.0f, 1.0f);
 		return true;
 	}
 
@@ -233,13 +237,10 @@ public final class MalevolentShrineManager {
 			}
 
 			if (elapsedNs >= OUTRO_START_NS) {
-				// Garantie absolue : s'il reste des tuiles du balayage final, les terminer à l'entrée de l'outro
-				if (instance.finalSweepCursor < SHUFFLED_TILES.length) {
-					sliceWholeZonePaced(instance, 1.0);
-				}
 				if (!instance.collapsingStarted) {
 					instance.collapsingStarted = true;
 					broadcastState(instance, owner, false, false, PHASE_SUKUNA_COLLAPSING);
+					instance.level.playSound(null, instance.shrineBasePos, ModSounds.DOMAIN_COLLAPSE, SoundSource.PLAYERS, 1.0f, 0.9f);
 				}
 				MalevolentShrineEntity shrine = findShrine(instance);
 				if (shrine != null) {
@@ -253,12 +254,11 @@ public final class MalevolentShrineManager {
 			if (elapsedNs >= CAST_DURATION_NS) {
 				if (!instance.impactStarted) {
 					instance.impactStarted = true;
+					instance.level.playSound(null, instance.shrineBasePos, ModSounds.DOMAIN_WARP, SoundSource.PLAYERS, 1.0f, 1.0f);
 					if (!instance.preSpawned) {
 						instance.preSpawned = true;
 						spawnShrineEntity(instance, owner);
 					}
-					carveShrineFootprint(instance);
-					broadcastState(instance, owner, false, true, PHASE_SUKUNA_IMPACT);
 				}
 
 				MalevolentShrineEntity shrine = findShrine(instance);
@@ -269,23 +269,28 @@ public final class MalevolentShrineManager {
 					shrine.setPhase(rise < 1.0f ? MalevolentShrineEntity.PHASE_EMERGING : MalevolentShrineEntity.PHASE_ACTIVE);
 				}
 
-				double progress = Mth.clamp((elapsedNs - CAST_DURATION_NS) / ACTIVE_SLICE_DURATION_NS, 0.0, 1.0);
-				spawnAirSlashes(instance);
-				sliceWholeZonePaced(instance, progress);
+				if (elapsedNs >= ACTIVE_START_NS && !instance.domainActiveStarted) {
+					instance.domainActiveStarted = true;
+					broadcastState(instance, owner, false, true, PHASE_SUKUNA_IMPACT);
+					instance.level.playSound(null, instance.shrineBasePos, ModSounds.DOMAIN_IMPACT, SoundSource.PLAYERS, 1.25f, 0.85f);
+				}
 
-				if (elapsedNs - instance.lastDamageNs >= DAMAGE_INTERVAL_NS) {
+				if (instance.domainActiveStarted) {
+					spawnAirSlashes(instance);
+				}
+
+				if (instance.domainActiveStarted && elapsedNs - instance.lastDamageNs >= DAMAGE_INTERVAL_NS) {
 					instance.lastDamageNs += DAMAGE_INTERVAL_NS;
 					if (elapsedNs - instance.lastDamageNs >= DAMAGE_INTERVAL_NS) {
 						instance.lastDamageNs = elapsedNs;
 					}
-					applyDomainDamage(instance, owner);
+					applyDomainDamage(instance);
 				}
 			}
 		}
 	}
 
 	private static void spawnShrineEntity(ShrineInstance instance, ServerPlayer owner) {
-		carveShrineFootprint(instance);
 		MalevolentShrineEntity shrine = new MalevolentShrineEntity(ModEntityTypes.MALEVOLENT_SHRINE, instance.level);
 		shrine.setPos(instance.shrineBasePos.getX() + 0.5, instance.shrineBasePos.getY(), instance.shrineBasePos.getZ() + 0.5);
 		if (owner != null) {
@@ -679,7 +684,7 @@ public final class MalevolentShrineManager {
 		return false;
 	}
 
-	private static void applyDomainDamage(ShrineInstance instance, ServerPlayer owner) {
+	private static void applyDomainDamage(ShrineInstance instance) {
 		ServerLevel level = instance.level;
 		BlockPos center = instance.shrineBasePos;
 		int minY = Math.max(level.getMinY(), center.getY() - DOMAIN_RADIUS);
@@ -701,8 +706,13 @@ public final class MalevolentShrineManager {
 			if (target.getY() < center.getY() - DOMAIN_RADIUS) {
 				continue;
 			}
-			float dmg = Math.max(SukunaParameters.DOMAIN_DAMAGE_MIN, target.getMaxHealth() * SukunaParameters.DOMAIN_DAMAGE_MAX_HEALTH_FRACTION);
-			SukunaSlashManager.applySlashDamage(level, owner, target, dmg);
+			float damage = target.getMaxHealth() * SukunaParameters.DOMAIN_DAMAGE_MAX_HEALTH_FRACTION;
+			float expectedHealth = Math.max(0.0f, target.getHealth() - damage);
+			((EntityInvulnerabilityAccessor) target).jjkcraft$setInvulnerableTime(0);
+			target.hurtServer(level, level.damageSources().magic(), damage);
+			if (target.getHealth() > expectedHealth) {
+				target.setHealth(expectedHealth);
+			}
 		}
 	}
 

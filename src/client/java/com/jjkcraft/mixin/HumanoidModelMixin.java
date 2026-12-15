@@ -86,6 +86,8 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 			}
 			if (duck.jjkcraft$isSukuna()) {
 				SukunaAnimationHelper.syncAuxiliaryPose(duck, domainBlend, false);
+				SukunaAnimationHelper.syncAbilityBodyMotion(-2, 0.0f, 0.0f, age, domainBlend,
+					this.body, this.rightLeg, this.leftLeg);
 			}
 			return;
 		}
@@ -135,6 +137,8 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 					this.leftArm.zRot = Mth.lerp(0.92f, this.leftArm.zRot, -0.38f * (1.0f - sweep));
 					this.body.yRot -= 0.20f * (1.0f - sweep);
 					SukunaAnimationHelper.syncRealitySlashPose(duck, sukunaMode, p);
+					SukunaAnimationHelper.syncAbilityBodyMotion(sukunaMode, p, sukunaHoldBlend,
+						duck.jjkcraft$getSukunaHoldTicks(), 0.0f, this.body, this.rightLeg, this.leftLeg);
 					return;
 				}
 				this.rightArm.xRot = Mth.lerp(0.92f, this.rightArm.xRot, Mth.lerp(sweep, -0.88f, -1.86f));
@@ -146,6 +150,8 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 				this.body.yRot -= Mth.lerp(sweep, 0.30f, -0.18f);
 			}
 			SukunaAnimationHelper.syncRealitySlashPose(duck, sukunaMode, p);
+			SukunaAnimationHelper.syncAbilityBodyMotion(sukunaMode, p, sukunaHoldBlend,
+				duck.jjkcraft$getSukunaHoldTicks(), 0.0f, this.body, this.rightLeg, this.leftLeg);
 			return;
 		}
 		if (sukunaMode == 3 && duck.jjkcraft$isSukuna()) {
@@ -168,12 +174,16 @@ public abstract class HumanoidModelMixin<T extends HumanoidRenderState> {
 			this.rightArm.xRot = Mth.lerp(0.9f, this.rightArm.xRot, overhead + pitchRad * 0.15f);
 			this.rightArm.yRot = Mth.lerp(0.9f, this.rightArm.yRot, -0.22f + snap * 0.14f);
 			this.rightArm.zRot = Mth.lerp(0.9f, this.rightArm.zRot, -0.08f);
+			SukunaAnimationHelper.syncAbilityBodyMotion(sukunaMode, duck.jjkcraft$getSukunaProgress(),
+				sukunaHoldBlend, duck.jjkcraft$getSukunaHoldTicks(), 0.0f, this.body, this.rightLeg, this.leftLeg);
 			return;
 		}
 		if (sukunaMode >= 0 || sukunaHoldBlend > 0.02f) {
 			applySukunaThirdPersonPose(avatarState, duck, sukunaMode, sukunaHoldBlend);
 			if (duck.jjkcraft$isSukuna()) {
 				SukunaAnimationHelper.syncActiveSkillArms(avatarState, duck, sukunaMode, duck.jjkcraft$getSukunaProgress(), sukunaHoldBlend, this.body);
+				SukunaAnimationHelper.syncAbilityBodyMotion(sukunaMode, duck.jjkcraft$getSukunaProgress(),
+					sukunaHoldBlend, duck.jjkcraft$getSukunaHoldTicks(), 0.0f, this.body, this.rightLeg, this.leftLeg);
 			}
 			return;
 		}

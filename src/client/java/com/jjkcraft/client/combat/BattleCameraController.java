@@ -44,7 +44,7 @@ public final class BattleCameraController {
 		}
 		LocalPlayer player = mc.player;
 		JjkCharacter active = ClientCharacterState.get();
-		return (active == JjkCharacter.GOJO || active == JjkCharacter.SUKUNA)
+		return active.usesBattleMode()
 			&& player.isAlive()
 			&& !player.isSpectator()
 			&& !DomainWorldTour.isActive()

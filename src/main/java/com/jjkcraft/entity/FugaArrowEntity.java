@@ -34,8 +34,8 @@ public class FugaArrowEntity extends Entity {
 		SynchedEntityData.defineId(FugaArrowEntity.class, EntityDataSerializers.BOOLEAN);
 	private static final EntityDataAccessor<Integer> DATA_AGE =
 		SynchedEntityData.defineId(FugaArrowEntity.class, EntityDataSerializers.INT);
-	private static final DustParticleOptions EMBER_DUST = new DustParticleOptions(0xFFFF6A18, 1.35f);
-	private static final DustParticleOptions CORE_DUST = new DustParticleOptions(0xFFFFD166, 1.05f);
+	private static final DustParticleOptions EMBER_DUST = new DustParticleOptions(0xFFFF741B, 1.35f);
+	private static final DustParticleOptions CORE_DUST = new DustParticleOptions(0xFFFFC14A, 1.05f);
 
 	@Nullable private UUID ownerUuid;
 	private Vec3 direction = new Vec3(0, 0, 1);
@@ -136,48 +136,75 @@ public class FugaArrowEntity extends Entity {
 		}
 		level.playSound(null, impact.x, impact.y, impact.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 2.2f, 0.68f);
 		level.playSound(null, impact.x, impact.y, impact.z, SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 1.2f, 0.55f);
-		level.sendParticles(ParticleTypes.EXPLOSION, impact.x, impact.y + 2.0, impact.z, 1, 0, 0, 0, 0);
+		level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, impact.x, impact.y + 1.5, impact.z, 1, 0, 0, 0, 0);
 	}
 
 	private void emitClientVfx(int age) {
 		Vec3 p = position();
 		if (!isExploding()) {
 			Vec3 dir = directionFromRotation();
-			for (int i = 0; i < 4; i++) {
-				double back = i * 0.24;
+			for (int i = 0; i < 5; i++) {
+				double back = i * 0.19;
 				double x = p.x - dir.x * back, y = p.y - dir.y * back, z = p.z - dir.z * back;
-				level().addParticle(ParticleTypes.FLAME, x, y, z, -dir.x * 0.025, -dir.y * 0.025, -dir.z * 0.025);
-				level().addParticle(i % 2 == 0 ? CORE_DUST : EMBER_DUST, x, y, z, -dir.x * 0.04, 0.015, -dir.z * 0.04);
+				level().addParticle(ParticleTypes.FLAME,
+					x, y, z, -dir.x * 0.025, -dir.y * 0.025, -dir.z * 0.025);
+				level().addParticle(i % 2 == 0 ? CORE_DUST : EMBER_DUST,
+					x, y, z, -dir.x * 0.04, 0.015, -dir.z * 0.04);
 			}
-			level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, 0, 0, 0);
+			level().addParticle(CORE_DUST, p.x, p.y, p.z, 0, 0, 0);
 			return;
 		}
 
-		float progress = age / (float) SukunaParameters.FUGA_PILLAR_LIFETIME_TICKS;
-		float spread = 0.45f + Math.min(1.0f, age / 5.0f) * 1.3f;
-		for (int i = 0; i < 26; i++) {
-			double angle = (i * 2.3999632297) + age * 0.22;
-			double radius = spread * (0.35 + (i % 5) * 0.15);
-			double y = p.y + ((i * 7 + age * 3) % 20) * (SukunaParameters.FUGA_PILLAR_HEIGHT / 20.0);
+		float expansion = Math.min(1.0f, age / 4.0f);
+		float spread = 0.35f + expansion * (float) SukunaParameters.FUGA_PILLAR_RADIUS;
+		float height = (float) SukunaParameters.FUGA_PILLAR_HEIGHT;
+
+		// Deux spirales opposées donnent une colonne continue, au lieu de flammes dispersées.
+		for (int i = 0; i < 28; i++) {
+			double t = i / 28.0;
+			double y = p.y + 0.25 + t * (height - 0.5);
+			double angle = t * Math.PI * 4.0 + age * 0.24 + (i % 2) * Math.PI;
+			double radius = spread * (0.32 + 0.68 * t);
 			double x = p.x + Math.cos(angle) * radius;
 			double z = p.z + Math.sin(angle) * radius;
-			level().addParticle(i % 3 == 0 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME, x, y, z,
-				Math.cos(angle) * 0.035, 0.08 + level().getRandom().nextDouble() * 0.12, Math.sin(angle) * 0.035);
-			if (i % 4 == 0) level().addParticle(EMBER_DUST, x, y, z, Math.cos(angle) * 0.08, 0.05, Math.sin(angle) * 0.08);
+			level().addParticle(ParticleTypes.FLAME,
+				x, y, z, Math.cos(angle) * 0.025, 0.10 + level().getRandom().nextDouble() * 0.08,
+				Math.sin(angle) * 0.025);
+			if (i % 3 == 0) level().addParticle(EMBER_DUST, x, y, z,
+				Math.cos(angle) * 0.045, 0.035, Math.sin(angle) * 0.045);
 		}
-		for (int i = 0; i < 12; i++) {
-			double angle = (i / 12.0) * Math.PI * 2 + age * 0.14;
-			double ring = 0.6 + progress * 3.4;
-			level().addParticle(i % 2 == 0 ? ParticleTypes.LAVA : ParticleTypes.CAMPFIRE_COSY_SMOKE,
-				p.x + Math.cos(angle) * ring, p.y + 0.15, p.z + Math.sin(angle) * ring,
-				Math.cos(angle) * 0.12, 0.16 + progress * 0.18, Math.sin(angle) * 0.12);
+
+		// L'anneau s'écarte du point d'impact pendant les premières secondes.
+		if (age < 10 && age % 2 == 0) {
+			double ring = 0.55 + expansion * (SukunaParameters.FUGA_PILLAR_RADIUS + 0.65);
+			for (int i = 0; i < 20; i++) {
+				double angle = i * Math.PI * 2.0 / 20.0 + age * 0.035;
+				double x = p.x + Math.cos(angle) * ring;
+				double z = p.z + Math.sin(angle) * ring;
+				level().addParticle(i % 4 == 0 ? ParticleTypes.LAVA : ParticleTypes.FLAME,
+					x, p.y + 0.12, z, Math.cos(angle) * 0.08, 0.055, Math.sin(angle) * 0.08);
+			}
 		}
-		if (age < 7) {
-			for (int i = 0; i < 18; i++) {
-				double angle = (i / 18.0) * Math.PI * 2;
-				level().addParticle(ParticleTypes.FLAME, p.x, p.y + 0.5, p.z,
-					Math.cos(angle) * (0.24 + age * 0.09), 0.08 + level().getRandom().nextDouble() * 0.18,
-					Math.sin(angle) * (0.24 + age * 0.09));
+
+		// Des braises montent au-dessus du pilier et s'éteignent avec lui.
+		if (age % 2 == 0) {
+			for (int i = 0; i < 6; i++) {
+				double angle = i * Math.PI / 3.0 + age * 0.31;
+				double radius = spread * (0.35 + level().getRandom().nextDouble() * 0.7);
+				level().addParticle(i % 2 == 0 ? EMBER_DUST : ParticleTypes.CAMPFIRE_COSY_SMOKE,
+					p.x + Math.cos(angle) * radius, p.y + height * (0.72 + level().getRandom().nextDouble() * 0.25),
+					p.z + Math.sin(angle) * radius, Math.cos(angle) * 0.035,
+					0.10 + level().getRandom().nextDouble() * 0.08, Math.sin(angle) * 0.035);
+			}
+		}
+
+		if (age < 3) {
+			for (int i = 0; i < 16; i++) {
+				double angle = i * Math.PI * 2.0 / 16.0;
+				level().addParticle(ParticleTypes.FLAME,
+					p.x, p.y + 0.35, p.z, Math.cos(angle) * (0.22 + age * 0.08),
+					0.08 + level().getRandom().nextDouble() * 0.15,
+					Math.sin(angle) * (0.22 + age * 0.08));
 			}
 		}
 	}

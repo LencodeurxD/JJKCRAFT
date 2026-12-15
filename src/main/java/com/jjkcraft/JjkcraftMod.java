@@ -237,7 +237,7 @@ public class JjkcraftMod implements ModInitializer {
 			CastCombatSlotPayload.TYPE,
 			(payload, context) -> context.server().execute(() -> {
 				int slot = payload.slotIndex();
-				if (slot < 0 || slot >= 10) {
+				if (slot < 0 || slot >= CombatSpell.SLOT_COUNT) {
 					return;
 				}
 				ServerPlayer player = context.player();
@@ -478,7 +478,7 @@ public class JjkcraftMod implements ModInitializer {
 					.then(
 						Commands.argument("power", StringArgumentType.word())
 							.suggests((context, builder) ->
-								SharedSuggestionProvider.suggest(List.of("infinity", "slash", "eagle", "74", "empty"), builder)
+								SharedSuggestionProvider.suggest(List.of("infinity", "slash", "eagle", "74", "black_knife", "empty"), builder)
 							)
 							.executes(context -> setJjkCharacter(
 								context.getSource(),
@@ -596,7 +596,7 @@ public class JjkcraftMod implements ModInitializer {
 		if (HitstunManager.isStunned(player.getUUID(), nowTick)) {
 			return;
 		}
-		long[] cooldowns = PLAYER_COOLDOWN_UNTIL.computeIfAbsent(player.getUUID(), ignored -> new long[10]);
+		long[] cooldowns = PLAYER_COOLDOWN_UNTIL.computeIfAbsent(player.getUUID(), ignored -> new long[11]);
 		boolean isDomainSpell = spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN;
 		boolean isEagleManeuver = spell == CombatSpell.EAGLE_X || spell == CombatSpell.EAGLE_C || spell == CombatSpell.EAGLE_V;
 		if (isEagleManeuver && EagleAttackManager.hasActiveAction(player)) {
@@ -638,8 +638,8 @@ public class JjkcraftMod implements ModInitializer {
 				}
 			}
 			case SUKUNA_CLEAVE -> SukunaSlashManager.castCleave(player);
-			case SUKUNA_REALITY_SLASH -> SukunaSlashManager.castRealitySlash(player, aimDirection);
-			case SUKUNA_FUGA -> FugaManager.startFuga(player, aimDirection);
+			case SUKUNA_REALITY_SLASH -> SukunaSlashManager.castRealitySlash(player);
+			case SUKUNA_FUGA -> FugaManager.startFuga(player);
 			case SUKUNA_WORLD_SLASH -> SukunaSlashManager.castWorldCuttingSlash(player);
 			case SUKUNA_DOMAIN -> {
 				if (MalevolentShrineManager.isOwnerInActiveDomain(player.getUUID()) || nowTick >= cooldowns[slot]) {

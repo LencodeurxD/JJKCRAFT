@@ -67,5 +67,6 @@
   "commands.jjkcraft.domain.failed": "Could not trigger the domain (another domain is too close)",
   "commands.jjkcraft.domain.stopped": "Stopped %s test domain(s)",
   "commands.jjkcraft.domain.started_sukuna": "Crimson Shrine triggered without a caster: you are a target",
-  "power.jjkcraft.74": "74"
+  "power.jjkcraft.74": "74",
+  "power.jjkcraft.black_knife": "Black Knife"
 }

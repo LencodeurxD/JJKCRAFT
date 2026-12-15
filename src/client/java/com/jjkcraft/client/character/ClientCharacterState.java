@@ -145,6 +145,14 @@ public final class ClientCharacterState {
 		return isLocalPlayer && current == JjkCharacter.EAGLE;
 	}
 
+	public static boolean isBlackKnife(int entityId, boolean isLocalPlayer) {
+		JjkCharacter known = ENTITY_CHARACTERS.get(entityId);
+		if (known != null) {
+			return known == JjkCharacter.BLACK_KNIFE;
+		}
+		return isLocalPlayer && current == JjkCharacter.BLACK_KNIFE;
+	}
+
 	public static void reset() {
 		current = JjkCharacter.EMPTY;
 		GojoIntroState.reset();

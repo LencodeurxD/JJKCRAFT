@@ -24,6 +24,8 @@ import com.jjkcraft.client.combat.ImpactFrameState;
 import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.combat.SukunaIntroState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
+import com.jjkcraft.client.render.BlackKnifePipelines;
+import com.jjkcraft.client.render.BlackKnifeRenderLayer;
 import com.jjkcraft.client.render.Character74GownRenderLayer;
 import com.jjkcraft.client.render.DomainExpansionEntityRenderer;
 import com.jjkcraft.client.render.DomainSlicedBlockClient;
@@ -140,6 +142,7 @@ public class JjkcraftClient implements ClientModInitializer {
 	private static int sukunaCleaveClicks = 0; // clics sur [4] (Cleave)
 	private static int sukunaRealitySlashClicks = 0; // clics sur [5] (Reality Slash)
 	private static int sukunaFugaClicks = 0; // clics sur [6] (Fuga)
+	private static int sukunaDomainClicks = 0; // clics sur [7] (Malevolent Shrine)
 	private static boolean sukunaPrevAttackDown = false;
 	private static int holdHeartbeatTicks = 0;
 	private static Object lastLocalPlayer = null;
@@ -177,6 +180,7 @@ public class JjkcraftClient implements ClientModInitializer {
 		sukunaCleaveClicks = 0;
 		sukunaRealitySlashClicks = 0;
 		sukunaFugaClicks = 0;
+		sukunaDomainClicks = 0;
 		holdHeartbeatTicks = 0;
 		ClientActionState.clearBuffer();
 	}
@@ -190,6 +194,7 @@ public class JjkcraftClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		JjkcraftDomainPipelines.init();
+		BlackKnifePipelines.init();
 
 		EntityRenderers.register(ModEntityTypes.BLUE_ORB, BlueOrbEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.RED_ORB, RedOrbEntityRenderer::new);
@@ -219,6 +224,7 @@ public class JjkcraftClient implements ClientModInitializer {
 					registrationHelper.register(new Character74GownRenderLayer(typedRenderer));
 					registrationHelper.register(new EagleWingsRenderLayer(typedRenderer));
 					registrationHelper.register(new SukunaHeianRenderLayer(typedRenderer));
+					registrationHelper.register(new BlackKnifeRenderLayer(typedRenderer));
 				}
 			}
 		);
@@ -603,6 +609,10 @@ public class JjkcraftClient implements ClientModInitializer {
 					sukunaFugaClicks = 0;
 					trySukunaFuga(client);
 				}
+				if (sukunaDomainClicks > 0) {
+					sukunaDomainClicks = 0;
+					castSpell(client, CombatSpell.SUKUNA_DOMAIN, true);
+				}
 				boolean attackDown = client.options.keyAttack.isDown();
 				if (attackDown && !sukunaPrevAttackDown) {
 					// Le clic est garde en memoire quelques ticks : un clic un peu en avance part tout seul.
@@ -620,6 +630,7 @@ public class JjkcraftClient implements ClientModInitializer {
 				sukunaCleaveClicks = 0;
 				sukunaRealitySlashClicks = 0;
 				sukunaFugaClicks = 0;
+				sukunaDomainClicks = 0;
 			}
 			SukunaDragState.tick(client, slashDragHolding);
 		});
@@ -844,7 +855,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			return;
 		}
 		ClientSukunaAnimState.triggerLocalSlash(SukunaAnimPayload.MODE_REALITY_CHARGE, 0.0f);
-		ClientPlayNetworking.send(new CastCombatSlotPayload(slot, true, cursorDirection(client)));
+		ClientPlayNetworking.send(new CastCombatSlotPayload(slot, true));
 		client.player.sendOverlayMessage(Component.translatable(spell.translationKey()));
 	}
 
@@ -861,7 +872,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			return;
 		}
 		ClientSukunaAnimState.triggerLocalSlash(SukunaAnimPayload.MODE_FUGA_CHARGE, 0.0f);
-		ClientPlayNetworking.send(new CastCombatSlotPayload(slot, true, cursorDirection(client)));
+		ClientPlayNetworking.send(new CastCombatSlotPayload(slot, true));
 		client.player.sendOverlayMessage(Component.translatable(spell.translationKey()));
 	}
 
@@ -910,6 +921,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			sukunaCleaveClicks = 0;
 			sukunaRealitySlashClicks = 0;
 			sukunaFugaClicks = 0;
+			sukunaDomainClicks = 0;
 			return;
 		}
 		while (client.options.keyInventory.consumeClick()) {
@@ -951,6 +963,9 @@ public class JjkcraftClient implements ClientModInitializer {
 			}
 			if (canCaptureSukuna && i == 5 && clicks > 0) {
 				sukunaFugaClicks += clicks;
+			}
+			if (canCaptureSukuna && i == 6 && clicks > 0) {
+				sukunaDomainClicks += clicks;
 			}
 		}
 		Inventory inventory = client.player.getInventory();
@@ -1010,7 +1025,8 @@ public class JjkcraftClient implements ClientModInitializer {
 			return;
 		}
 		boolean isDomainSpell = spell == CombatSpell.DOMAIN_EXPANSION || spell == CombatSpell.SUKUNA_DOMAIN;
-		if (isDomainSpell && DomainClientState.isLocalDomainActive()) {
+		if (isDomainSpell && (DomainClientState.isLocalDomainActive()
+			|| (spell == CombatSpell.SUKUNA_DOMAIN && DomainClientState.isLocalHandSignVisible()))) {
 			ClientPlayNetworking.send(new CastCombatSlotPayload(slot, shortTapRed));
 			return;
 		}
@@ -1018,6 +1034,9 @@ public class JjkcraftClient implements ClientModInitializer {
 		if (!casted) {
 			notifyCooldown(client, slot);
 		} else {
+			if (spell == CombatSpell.SUKUNA_DOMAIN) {
+				DomainClientState.startLocalSukunaDomainMusic();
+			}
 			ClientPlayNetworking.send(new CastCombatSlotPayload(slot, shortTapRed));
 			if (spell == CombatSpell.SUKUNA_CLEAVE) {
 				ClientSukunaAnimState.triggerLocalSlash(SukunaAnimPayload.MODE_CROSS_X, 0.0f);

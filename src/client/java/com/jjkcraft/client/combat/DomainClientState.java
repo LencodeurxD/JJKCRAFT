@@ -1,6 +1,7 @@
 package com.jjkcraft.client.combat;
 
 import com.jjkcraft.client.audio.DomainVoidSound;
+import com.jjkcraft.client.audio.SukunaDomainMusicSound;
 import com.jjkcraft.entity.DomainExpansionEntity;
 import com.jjkcraft.network.DomainStatePayload;
 import com.jjkcraft.sound.ModSounds;
@@ -54,6 +55,7 @@ public final class DomainClientState {
     private static boolean voidDomainCenterKnown = false;
 
     private static final List<DomainVoidSound> ACTIVE_VOID_SOUNDS = new ArrayList<>();
+    private static SukunaDomainMusicSound sukunaDomainMusic;
     private static final Set<Integer> HAND_SIGN_PLAYED_IDS = new HashSet<>();
     private static final Set<Integer> WARP_PLAYED_IDS = new HashSet<>();
     private static final Set<Integer> MEMORY_STARTED_IDS = new HashSet<>();
@@ -82,6 +84,11 @@ public final class DomainClientState {
         }
 
         if (isSukuna) {
+            if (payload.handSignActive()) {
+                startSukunaDomainMusic(mc);
+            } else if (payload.phase() == MalevolentShrineManager.PHASE_SUKUNA_COLLAPSING) {
+                stopSukunaDomainMusic();
+            }
             if (payload.domainActive()) {
                 anySukunaDomainActive = true;
                 sukunaDomainStartMs = System.currentTimeMillis();
@@ -330,6 +337,25 @@ public final class DomainClientState {
         }
     }
 
+    private static void startSukunaDomainMusic(Minecraft mc) {
+        if (sukunaDomainMusic != null && !sukunaDomainMusic.isStopped()) {
+            return;
+        }
+        sukunaDomainMusic = new SukunaDomainMusicSound();
+        mc.getSoundManager().play(sukunaDomainMusic);
+    }
+
+    public static void startLocalSukunaDomainMusic() {
+        startSukunaDomainMusic(Minecraft.getInstance());
+    }
+
+    private static void stopSukunaDomainMusic() {
+        if (sukunaDomainMusic == null) {
+            return;
+        }
+        sukunaDomainMusic.fadeOut();
+    }
+
     private static void stopVoidSoundsExceptPhase(Minecraft mc, int entityId, int phase) {
         if (ACTIVE_VOID_SOUNDS.isEmpty()) {
             return;
@@ -458,7 +484,7 @@ public final class DomainClientState {
             paralysisLockSet = false;
         }
         if (anySukunaDomainActive && sukunaDomainStartMs > 0L
-                && System.currentTimeMillis() - sukunaDomainStartMs > 38_500L) {
+                && System.currentTimeMillis() - sukunaDomainStartMs > MalevolentShrineManager.ACTIVE_DURATION_NS / 1_000_000L + 3_000L) {
             anySukunaDomainActive = false;
             sukunaDomainStartMs = 0L;
             if (localSukunaDomain) {
@@ -506,8 +532,7 @@ public final class DomainClientState {
         if (!anySukunaDomainActive || sukunaDomainStartMs <= 0L) {
             return -1.0;
         }
-        return MalevolentShrineManager.CAST_DURATION_SEC
-                + (System.currentTimeMillis() - sukunaDomainStartMs) / 1000.0;
+        return (System.currentTimeMillis() - sukunaDomainStartMs) / 1000.0;
     }
 
     public static boolean isLocalDomainActive() { return localDomainActive; }
@@ -532,6 +557,11 @@ public final class DomainClientState {
     public static boolean isEntityCaptured(int entityId) { return CAPTURED_ENTITY_IDS.contains(entityId); }
 
     public static void reset() {
+        if (sukunaDomainMusic != null) {
+            sukunaDomainMusic.requestStop();
+            Minecraft.getInstance().getSoundManager().stop(sukunaDomainMusic);
+            sukunaDomainMusic = null;
+        }
         localDomainActive = false;
         localHandSignActive = false;
         localSukunaDomain = false;

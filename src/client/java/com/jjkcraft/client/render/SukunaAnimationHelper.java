@@ -318,6 +318,131 @@ public final class SukunaAnimationHelper {
 		anim.lastAgeTicks = age;
 	}
 
+	/**
+	 * Ajoute aux poses de capacité le même rythme que les M1 : préparation, accélération,
+	 * gel visuel au contact et suivi du geste. Les bras gardent leurs poses dédiées à chaque sort.
+	 */
+	public static void syncAbilityBodyMotion(
+		int mode,
+		float progress,
+		float holdBlend,
+		float holdTicks,
+		float domainBlend,
+		ModelPart body,
+		ModelPart rightLeg,
+		ModelPart leftLeg
+	) {
+		boolean domainSign = mode == -2;
+		float p = Mth.clamp(progress, 0.0f, 1.0f);
+		float strike = switch (mode) {
+			case SukunaAnimPayload.MODE_CROSS_X -> 0.42f;
+			case SukunaAnimPayload.MODE_PROJECTILE -> 0.48f;
+			case SukunaAnimPayload.MODE_CLEAVE_SNAP -> 0.50f;
+			case SukunaAnimPayload.MODE_REALITY_RELEASE -> 0.34f;
+			case SukunaAnimPayload.MODE_FUGA_RELEASE -> 0.22f;
+			default -> 0.46f;
+		};
+		float hold = mode == SukunaAnimPayload.MODE_CLEAVE_SNAP ? 0.14f : 0.10f;
+		boolean charging = mode == SukunaAnimPayload.MODE_REALITY_CHARGE || mode == SukunaAnimPayload.MODE_FUGA_CHARGE;
+		boolean sustained = mode == SukunaAnimPayload.MODE_HOLD;
+		float t = charging || sustained || domainSign ? p : impactClock(p, strike, hold);
+		float weight;
+		if (domainSign) {
+			weight = Mth.clamp(domainBlend, 0.0f, 1.0f);
+		} else if (sustained) {
+			weight = Mth.clamp(holdBlend, 0.0f, 1.0f);
+		} else if (charging) {
+			weight = smoothStep(p / 0.12f);
+		} else {
+			weight = smoothStep(p / 0.08f) * (1.0f - smoothStep((p - 0.88f) / 0.12f));
+		}
+		if (weight <= 0.001f) return;
+
+		float anticipation = 1.0f - smoothStep(t / Math.max(0.01f, strike));
+		float follow = smoothStep((t - strike) / Math.max(0.01f, 1.0f - strike));
+		float hit = domainSign || charging || sustained ? 0.0f
+			: smoothBellWindow(p, strike - 0.07f, strike, strike + hold, strike + hold + 0.08f);
+		float breathe = Mth.sin(holdTicks * 0.11f);
+		float bodyX = 0.0f, bodyY = 0.0f, bodyZ = 0.0f;
+		float rightLegX = 0.0f, leftLegX = 0.0f, stance = 0.0f;
+
+		if (domainSign) {
+			// Le mudra du domaine reste planté : seuls le torse et la respiration bougent.
+			bodyX = 0.10f + breathe * 0.012f;
+			bodyZ = -0.035f;
+			stance = 0.0f;
+		} else if (charging) {
+			float charge = p * p * (3.0f - 2.0f * p);
+			bodyX = (mode == SukunaAnimPayload.MODE_FUGA_CHARGE ? 0.12f : 0.06f) + breathe * 0.018f;
+			bodyY = (mode == SukunaAnimPayload.MODE_FUGA_CHARGE ? -0.10f : 0.08f) * charge;
+			bodyZ = Mth.sin(p * (float) Math.PI * 2.0f) * 0.025f;
+			// Les charges restent ancrées; la puissance vient du torse et des bras.
+			stance = 0.045f + 0.015f * charge;
+			rightLegX = 0.025f * charge;
+			leftLegX = 0.025f * charge;
+		} else if (sustained) {
+			bodyX = 0.08f + breathe * 0.02f;
+			bodyY = 0.10f * Mth.sin(holdTicks * 0.045f);
+			bodyZ = -0.035f;
+			stance = 0.05f;
+			rightLegX = 0.015f;
+			leftLegX = 0.015f;
+		} else {
+			switch (mode) {
+				case SukunaAnimPayload.MODE_CROSS_X -> {
+					bodyX = kf(t, 0f, 0.04f, SM, 0.18f, 0.16f, SM, strike, 0.28f, IN, 0.70f, 0.02f, OUT, 1f, 0f, SM);
+					bodyY = kf(t, 0f, 0.12f, SM, 0.18f, 0.34f, SM, strike, -0.42f, IN, 0.70f, -0.12f, OUT, 1f, 0f, SM);
+					bodyZ = hit * 0.035f;
+					stance = 0.08f;
+					rightLegX = 0.10f * anticipation - 0.03f * follow;
+					leftLegX = -0.04f * anticipation + 0.07f * follow;
+				}
+				case SukunaAnimPayload.MODE_PROJECTILE -> {
+					bodyX = kf(t, 0f, 0.12f, SM, 0.20f, 0.30f, SM, strike, 0.40f, IN, 0.68f, -0.08f, OUT, 1f, 0f, SM);
+					bodyY = kf(t, 0f, -0.16f, SM, 0.20f, -0.28f, SM, strike, 0.16f, IN, 0.72f, 0.04f, OUT, 1f, 0f, SM);
+					stance = 0.08f;
+					rightLegX = 0.12f * anticipation - 0.04f * follow;
+					leftLegX = -0.03f * anticipation + 0.08f * follow;
+				}
+				case SukunaAnimPayload.MODE_CLEAVE_SNAP -> {
+					bodyX = kf(t, 0f, -0.04f, SM, 0.32f, -0.22f, SM, strike, 0.46f, IN, 0.76f, 0.05f, OUT, 1f, 0f, SM);
+					bodyY = kf(t, 0f, 0.02f, SM, 0.32f, 0.16f, SM, strike, -0.08f, IN, 0.76f, -0.02f, OUT, 1f, 0f, SM);
+					bodyZ = hit * 0.045f;
+					// Cleave est un coup vertical planté, sans pas ni jambes qui s'écartent.
+					stance = 0.055f;
+					rightLegX = 0.055f * anticipation + 0.025f * follow;
+					leftLegX = 0.035f * anticipation - 0.015f * follow;
+				}
+				case SukunaAnimPayload.MODE_REALITY_RELEASE -> {
+					bodyX = kf(t, 0f, 0.06f, SM, 0.12f, 0.18f, SM, strike, 0.52f, IN, 0.72f, -0.10f, OUT, 1f, 0f, SM);
+					bodyY = kf(t, 0f, 0.10f, SM, 0.12f, 0.26f, SM, strike, -0.36f, IN, 0.70f, -0.08f, OUT, 1f, 0f, SM);
+					bodyZ = hit * 0.05f;
+					stance = 0.06f;
+					rightLegX = 0.09f * anticipation - 0.035f * follow;
+					leftLegX = -0.025f * anticipation + 0.08f * follow;
+				}
+				case SukunaAnimPayload.MODE_FUGA_RELEASE -> {
+					bodyX = kf(t, 0f, 0.10f, SM, 0.10f, 0.32f, SM, strike, 0.58f, IN, 0.70f, -0.12f, OUT, 1f, 0f, SM);
+					bodyY = kf(t, 0f, 0f, SM, 0.10f, -0.10f, SM, strike, 0.12f, IN, 0.70f, 0.02f, OUT, 1f, 0f, SM);
+					bodyZ = hit * 0.06f;
+					// Fuga pousse depuis les appuis : petite flexion, sans grand pas avant.
+					stance = 0.06f;
+					rightLegX = 0.07f * anticipation - 0.02f * follow;
+					leftLegX = 0.01f * anticipation + 0.055f * follow;
+				}
+				default -> { }
+			}
+		}
+
+		body.xRot += bodyX * weight;
+		body.yRot += bodyY * weight;
+		body.zRot += bodyZ * weight;
+		rightLeg.xRot += rightLegX * weight;
+		leftLeg.xRot += leftLegX * weight;
+		rightLeg.zRot -= stance * weight;
+		leftLeg.zRot += stance * weight;
+	}
+
 	/** Pose les deux bras inferieurs en garde pour completer le blocage des deux bras superieurs. */
 	public static void syncGuardPose(AvatarRenderStateDuck duck) {
 		int entityId = duck.jjkcraft$getSukunaEntityId();

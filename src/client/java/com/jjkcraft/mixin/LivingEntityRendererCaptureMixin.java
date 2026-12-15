@@ -1,8 +1,10 @@
 package com.jjkcraft.mixin;
 
+import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
+import com.jjkcraft.client.render.BlackKnifeRender;
 import com.jjkcraft.client.render.ClientMobRigCache;
 import com.jjkcraft.client.render.GojoIntroBubbleRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -14,6 +16,7 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -40,6 +43,10 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 			&& entity != mc.player
 			&& !DomainClientState.isInsideVoidDomainBounds(entity.getX(), entity.getY(), entity.getZ());
 		state.setData(DomainClientState.OUTSIDE_VOID_DOMAIN_KEY, hide ? Boolean.TRUE : Boolean.FALSE);
+		boolean blackKnife = entity instanceof Player
+			&& !entity.isInvisible()
+			&& ClientCharacterState.isBlackKnife(entity.getId(), entity == mc.player);
+		state.setData(BlackKnifeRender.ACTIVE_KEY, blackKnife ? Boolean.TRUE : Boolean.FALSE);
 		boolean vortexHidden = EagleClientState.isEntityVortexHidden(entity.getId());
 		state.setData(EagleClientState.EAGLE_VORTEX_HIDE_KEY, vortexHidden ? Boolean.TRUE : Boolean.FALSE);
 	}
@@ -56,6 +63,12 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 				|| Boolean.TRUE.equals(state.getData(EagleClientState.EAGLE_VORTEX_HIDE_KEY))) {
 			ci.cancel();
 			return;
+		}
+		if (Boolean.TRUE.equals(state.getData(BlackKnifeRender.ACTIVE_KEY))) {
+			Identifier knifeSkin = this.getTextureLocation(state);
+			if (knifeSkin != null) {
+				state.setData(BlackKnifeRender.SKIN_KEY, knifeSkin);
+			}
 		}
 		if (state instanceof AvatarRenderStateDuck duck && duck.jjkcraft$isSukuna()) {
 			Identifier playerSkin = this.getTextureLocation(state);
