@@ -1,5 +1,6 @@
 package com.jjkcraft.mixin;
 
+import com.jjkcraft.client.combat.BlackKnifeIntroState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.GojoIntroState;
 import net.minecraft.client.Minecraft;
@@ -18,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class EntityParalysisLookMixin {
 	@Inject(method = "turn", at = @At("HEAD"), cancellable = true, require = 0)
 	private void jjkcraft$noLookWhenParalyzed(double yRot, double xRot, CallbackInfo ci) {
-		if ((DomainClientState.isLocalParalyzed() || GojoIntroState.isInputLocked())
+		if ((DomainClientState.isLocalParalyzed() || GojoIntroState.isInputLocked() || BlackKnifeIntroState.isInputLocked())
 				&& (Object) this == Minecraft.getInstance().player) {
 			ci.cancel();
 		}

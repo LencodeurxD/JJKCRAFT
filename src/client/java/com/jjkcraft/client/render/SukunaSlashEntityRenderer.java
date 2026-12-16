@@ -26,6 +26,7 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 	private static final Identifier SLASH_GLOW_TEXTURE = JjkcraftMod.id("textures/entity/sukuna_slash_glow.png");
 	private static final Identifier LINE_TEXTURE = JjkcraftMod.id("textures/entity/sukuna_line.png");
 	private static final Identifier LINE_GLOW_TEXTURE = JjkcraftMod.id("textures/entity/sukuna_line_glow.png");
+	private static final Identifier BLACK_KNIFE_LINE_TEXTURE = JjkcraftMod.id("textures/entity/black_knife_line.png");
 	private static final int FULL_BRIGHT_LIGHT = 0x00F000F0;
 
 	public SukunaSlashEntityRenderer(EntityRendererProvider.Context context) {
@@ -73,7 +74,8 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 		boolean isWorldCut = state.slashMode == SukunaSlashEntity.MODE_WORLD_CUTTING
 			|| state.slashMode == SukunaSlashEntity.MODE_REALITY_SLASH;
 		boolean isCleave = state.slashMode == SukunaSlashEntity.MODE_CLEAVE;
-		boolean isM1X = state.slashMode == SukunaSlashEntity.MODE_M1_X;
+		boolean isBlackKnifeM1 = state.slashMode == SukunaSlashEntity.MODE_BLACK_KNIFE_M1;
+		boolean isM1X = state.slashMode == SukunaSlashEntity.MODE_M1_X || isBlackKnifeM1;
 		float maxTicks = isWorldCut
 			? SukunaSlashEntity.WORLD_SLASH_LIFE_TICKS
 			: (isProj
@@ -208,6 +210,29 @@ public class SukunaSlashEntityRenderer extends EntityRenderer<SukunaSlashEntity,
 				)
 			);
 			poseStack.popPose();
+		}
+
+		if (isBlackKnifeM1) {
+			collector.order(1).submitCustomGeometry(
+				poseStack,
+				RenderTypes.entityTranslucentEmissive(LINE_GLOW_TEXTURE),
+				(pose, consumer) -> emitStraightLine(
+					pose, consumer, halfW * 1.06f, halfH * 2.4f,
+					sweepTail, sweepHead, segs, 255, 255, 255, Math.round(alpha * 0.78f)
+				)
+			);
+
+			collector.order(2).submitCustomGeometry(
+				poseStack,
+				RenderTypes.entityTranslucentEmissive(BLACK_KNIFE_LINE_TEXTURE),
+				(pose, consumer) -> emitStraightLine(
+					pose, consumer, halfW, halfH,
+					sweepTail, sweepHead, segs, 255, 255, 255, alpha
+				)
+			);
+
+			poseStack.popPose();
+			return;
 		}
 
 		collector.order(1).submitCustomGeometry(

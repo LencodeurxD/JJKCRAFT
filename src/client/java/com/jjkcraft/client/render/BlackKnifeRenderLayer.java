@@ -1,6 +1,7 @@
 package com.jjkcraft.client.render;
 
 import com.jjkcraft.JjkcraftMod;
+import com.jjkcraft.client.combat.BlackKnifeIntroState;
 import com.jjkcraft.parameter.BlackKnifeParameters;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -215,64 +216,113 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 
 		Integer entityId = state.getData(BlackKnifeRender.ENTITY_ID_KEY);
 		Float bodyYaw = state.getData(BlackKnifeRender.BODY_YAW_KEY);
-		if (entityId != null && bodyYaw != null) {
+		// Intro : l'epee n'existe pas avant son apparition (4,5 s)
+		float introT = entityId != null ? BlackKnifeIntroState.getEntityElapsed(entityId, state.ageInTicks) : -1.0f;
+		float swordScale = introT < 0.0f ? 1.0f
+			: smoothUnit((introT - BlackKnifeParameters.INTRO_SWORD_APPEAR_TICK)
+				/ (BlackKnifeParameters.INTRO_SWORD_APPEAR_END_TICK - BlackKnifeParameters.INTRO_SWORD_APPEAR_TICK));
+
+		if (entityId != null && bodyYaw != null && swordScale >= 1.0f) {
 			float now = advanceClock();
 			MotionTracker tracker = updateMotionTracker(entityId, state.x, state.z, bodyYaw, now);
 			recordEchoIfDue(entityId, state.x, state.y, state.z, bodyYaw, tracker.driftX, tracker.driftZ, slim, model, now);
 		}
 
-		RenderType body = BlackKnifePipelines.bodyType(skin);
 		RenderType hull = BlackKnifePipelines.hullType(skin);
+		// Intro (3,5 s -> 4,5 s) : le Knight devient une silhouette entierement blanche (le shader du contour est un aplat blanc)
+		boolean whiteSilhouette = introT >= BlackKnifeParameters.INTRO_SILHOUETTE_START_TICK
+			&& introT < BlackKnifeParameters.INTRO_SILHOUETTE_END_TICK;
+		RenderType body = whiteSilhouette ? hull : BlackKnifePipelines.bodyType(skin);
 
 		float rArmX = slim ? -2.0f : -3.0f;
 		float armW = slim ? 3.0f : 4.0f;
 
-		// 1. Contour blanc exterieur fin (order 0 -> toujours rendu avant le corps noir 1..2 et avant les echos 3)
-		float o = BlackKnifeParameters.OUTLINE_THICKNESS_PX;
-		float innerHull = INNER_INFLATE + o;
-		box(poseStack, collector, hull, model.head, 0, -4, -8, -4, 8, 8, 8, 0, 0, innerHull);
-		box(poseStack, collector, hull, model.body, 0, -4, 0, -2, 8, 12, 4, 16, 16, innerHull);
-		box(poseStack, collector, hull, model.rightArm, 0, rArmX, -2, -2, armW, 12, 4, 40, 16, innerHull);
-		box(poseStack, collector, hull, model.leftArm, 0, -1, -2, -2, armW, 12, 4, 32, 48, innerHull);
-		box(poseStack, collector, hull, model.rightLeg, 0, -2, 0, -2, 4, 12, 4, 0, 16, innerHull);
-		box(poseStack, collector, hull, model.leftLeg, 0, -2, 0, -2, 4, 12, 4, 16, 48, innerHull);
+		// Intro (0 -> 2,2 s) : le Knight glitche et laisse des traînees (copies decalees vers sa droite, de moins en moins opaques).
+		// Tout est continu : le nombre de copies ne change jamais par paliers (chacune apparait/disparait en fondu) et leur decalage
+		// "respire" avec un bruit lisse au lieu d'un nouveau tirage au sort toutes les 2 ticks (c'etait ce qui saccadait).
+		if (introT >= 0.0f && introT < BlackKnifeParameters.INTRO_GLITCH_END_TICK) {
+			float amp = 1.0f - smoothUnit(introT / BlackKnifeParameters.INTRO_GLITCH_END_TICK);
+			float ghostsF = 2.0f + amp * (BlackKnifeParameters.INTRO_GHOST_COUNT - 2);
+			int ghosts = (int) Math.ceil(ghostsF);
+			for (int k = ghosts; k >= 1; k--) {
+				float presence = Mth.clamp(ghostsF - (k - 1.0f), 0.0f, 1.0f);
+				float wobble = 0.82f + 0.30f * BlackKnifeIntroState.noise(introT * 0.11f + k * 3.7f, 300 + k);
+				float off = k * BlackKnifeParameters.INTRO_GHOST_STEP_BLOCKS * wobble * (0.4f + 0.6f * amp);
+				int ghostAlpha = Math.round(255.0f * 0.55f * (1.0f - (k - 1.0f) / (ghostsF + 1.0f)) * (0.5f + 0.5f * amp) * presence);
+				if (ghostAlpha <= 2) {
+					continue;
+				}
+				poseStack.pushPose();
+				poseStack.translate(-off, 0.0f, 0.0f);
+				drawKnightParts(poseStack, collector, hull, body, model, rArmX, armW, ghostAlpha);
+				poseStack.popPose();
+			}
+		}
+		drawKnightParts(poseStack, collector, hull, body, model, rArmX, armW, 255);
 
-		// Contour de la couche externe (chapeau, veste, manches, pantalon) uniquement la ou le skin est opaque
-		box(poseStack, collector, hull, model.head, 0, -4, -8, -4, 8, 8, 8, 32, 0, 0.5f + OUTER_INFLATE + o);
-		box(poseStack, collector, hull, model.body, 0, -4, 0, -2, 8, 12, 4, 16, 32, 0.25f + OUTER_INFLATE + o);
-		box(poseStack, collector, hull, model.rightArm, 0, rArmX, -2, -2, armW, 12, 4, 40, 32, 0.25f + OUTER_INFLATE + o);
-		box(poseStack, collector, hull, model.leftArm, 0, -1, -2, -2, armW, 12, 4, 48, 48, 0.25f + OUTER_INFLATE + o);
-		box(poseStack, collector, hull, model.rightLeg, 0, -2, 0, -2, 4, 12, 4, 0, 32, 0.25f + OUTER_INFLATE + o);
-		box(poseStack, collector, hull, model.leftLeg, 0, -2, 0, -2, 4, 12, 4, 0, 48, 0.25f + OUTER_INFLATE + o);
-
-		// 2. Peau (couche interne du skin : noir pur + visiere Roaring Knight)
-		box(poseStack, collector, body, model.head, 1, -4, -8, -4, 8, 8, 8, 0, 0, INNER_INFLATE);
-		box(poseStack, collector, body, model.body, 1, -4, 0, -2, 8, 12, 4, 16, 16, INNER_INFLATE);
-		box(poseStack, collector, body, model.rightArm, 1, rArmX, -2, -2, armW, 12, 4, 40, 16, INNER_INFLATE);
-		box(poseStack, collector, body, model.leftArm, 1, -1, -2, -2, armW, 12, 4, 32, 48, INNER_INFLATE);
-		box(poseStack, collector, body, model.rightLeg, 1, -2, 0, -2, 4, 12, 4, 0, 16, INNER_INFLATE);
-		box(poseStack, collector, body, model.leftLeg, 1, -2, 0, -2, 4, 12, 4, 16, 48, INNER_INFLATE);
-
-		// 3. Vetements (couche externe du skin : chapeau, veste, manches, pantalon)
-		box(poseStack, collector, body, model.head, 2, -4, -8, -4, 8, 8, 8, 32, 0, 0.5f + OUTER_INFLATE);
-		box(poseStack, collector, body, model.body, 2, -4, 0, -2, 8, 12, 4, 16, 32, 0.25f + OUTER_INFLATE);
-		box(poseStack, collector, body, model.rightArm, 2, rArmX, -2, -2, armW, 12, 4, 40, 32, 0.25f + OUTER_INFLATE);
-		box(poseStack, collector, body, model.leftArm, 2, -1, -2, -2, armW, 12, 4, 48, 48, 0.25f + OUTER_INFLATE);
-		box(poseStack, collector, body, model.rightLeg, 2, -2, 0, -2, 4, 12, 4, 0, 32, 0.25f + OUTER_INFLATE);
-		box(poseStack, collector, body, model.leftLeg, 2, -2, 0, -2, 4, 12, 4, 0, 48, 0.25f + OUTER_INFLATE);
-
-		// 4. Epee cosmetique dans la main gauche (gaucher)
+		// 4. Epee cosmetique dans la main gauche (gaucher) ; pendant l'intro elle grandit depuis la poignee
+		if (swordScale <= 0.0f) {
+			return;
+		}
 		float handX = (slim ? 0.5f : 1.0f) / 16.0f;
 		poseStack.pushPose();
 		model.leftArm.translateAndRotate(poseStack);
 		poseStack.translate(handX, 8.5f / 16.0f, 0.0f);
 		poseStack.mulPose(new Matrix4f().rotateX(SWORD_PITCH_RAD));
+		if (swordScale < 1.0f) {
+			poseStack.scale(1.0f, 1.0f, swordScale);
+		}
 		collector.order(2).submitCustomGeometry(
 			poseStack,
 			RenderTypes.entityTranslucent(SWORD_TEX),
 			(pose, c) -> emitBlackKnifeSword(pose, c)
 		);
 		poseStack.popPose();
+	}
+
+	/** Dessine tout le corps du Knight (contour blanc + peau noire + vetements) avec une opacite donnee (255 = plein). */
+	private static void drawKnightParts(
+		PoseStack poseStack, SubmitNodeCollector collector, RenderType hull, RenderType body,
+		PlayerModel model, float rArmX, float armW, int alpha
+	) {
+		// 1. Contour blanc exterieur fin (order 0 -> toujours rendu avant le corps noir 1..2 et avant les echos 3)
+		float o = BlackKnifeParameters.OUTLINE_THICKNESS_PX;
+		float innerHull = INNER_INFLATE + o;
+		box(poseStack, collector, hull, model.head, 0, -4, -8, -4, 8, 8, 8, 0, 0, innerHull, alpha);
+		box(poseStack, collector, hull, model.body, 0, -4, 0, -2, 8, 12, 4, 16, 16, innerHull, alpha);
+		box(poseStack, collector, hull, model.rightArm, 0, rArmX, -2, -2, armW, 12, 4, 40, 16, innerHull, alpha);
+		box(poseStack, collector, hull, model.leftArm, 0, -1, -2, -2, armW, 12, 4, 32, 48, innerHull, alpha);
+		box(poseStack, collector, hull, model.rightLeg, 0, -2, 0, -2, 4, 12, 4, 0, 16, innerHull, alpha);
+		box(poseStack, collector, hull, model.leftLeg, 0, -2, 0, -2, 4, 12, 4, 16, 48, innerHull, alpha);
+
+		// Contour de la couche externe (chapeau, veste, manches, pantalon) uniquement la ou le skin est opaque
+		box(poseStack, collector, hull, model.head, 0, -4, -8, -4, 8, 8, 8, 32, 0, 0.5f + OUTER_INFLATE + o, alpha);
+		box(poseStack, collector, hull, model.body, 0, -4, 0, -2, 8, 12, 4, 16, 32, 0.25f + OUTER_INFLATE + o, alpha);
+		box(poseStack, collector, hull, model.rightArm, 0, rArmX, -2, -2, armW, 12, 4, 40, 32, 0.25f + OUTER_INFLATE + o, alpha);
+		box(poseStack, collector, hull, model.leftArm, 0, -1, -2, -2, armW, 12, 4, 48, 48, 0.25f + OUTER_INFLATE + o, alpha);
+		box(poseStack, collector, hull, model.rightLeg, 0, -2, 0, -2, 4, 12, 4, 0, 32, 0.25f + OUTER_INFLATE + o, alpha);
+		box(poseStack, collector, hull, model.leftLeg, 0, -2, 0, -2, 4, 12, 4, 0, 48, 0.25f + OUTER_INFLATE + o, alpha);
+
+		// 2. Peau (couche interne du skin : noir pur + visiere Roaring Knight)
+		box(poseStack, collector, body, model.head, 1, -4, -8, -4, 8, 8, 8, 0, 0, INNER_INFLATE, alpha);
+		box(poseStack, collector, body, model.body, 1, -4, 0, -2, 8, 12, 4, 16, 16, INNER_INFLATE, alpha);
+		box(poseStack, collector, body, model.rightArm, 1, rArmX, -2, -2, armW, 12, 4, 40, 16, INNER_INFLATE, alpha);
+		box(poseStack, collector, body, model.leftArm, 1, -1, -2, -2, armW, 12, 4, 32, 48, INNER_INFLATE, alpha);
+		box(poseStack, collector, body, model.rightLeg, 1, -2, 0, -2, 4, 12, 4, 0, 16, INNER_INFLATE, alpha);
+		box(poseStack, collector, body, model.leftLeg, 1, -2, 0, -2, 4, 12, 4, 16, 48, INNER_INFLATE, alpha);
+
+		// 3. Vetements (couche externe du skin : chapeau, veste, manches, pantalon)
+		box(poseStack, collector, body, model.head, 2, -4, -8, -4, 8, 8, 8, 32, 0, 0.5f + OUTER_INFLATE, alpha);
+		box(poseStack, collector, body, model.body, 2, -4, 0, -2, 8, 12, 4, 16, 32, 0.25f + OUTER_INFLATE, alpha);
+		box(poseStack, collector, body, model.rightArm, 2, rArmX, -2, -2, armW, 12, 4, 40, 32, 0.25f + OUTER_INFLATE, alpha);
+		box(poseStack, collector, body, model.leftArm, 2, -1, -2, -2, armW, 12, 4, 48, 48, 0.25f + OUTER_INFLATE, alpha);
+		box(poseStack, collector, body, model.rightLeg, 2, -2, 0, -2, 4, 12, 4, 0, 32, 0.25f + OUTER_INFLATE, alpha);
+		box(poseStack, collector, body, model.leftLeg, 2, -2, 0, -2, 4, 12, 4, 0, 48, 0.25f + OUTER_INFLATE, alpha);
+	}
+
+	private static float smoothUnit(float x) {
+		float c = Mth.clamp(x, 0.0f, 1.0f);
+		return c * c * (3.0f - 2.0f * c);
 	}
 
 	private static void emitBlackKnifeSword(PoseStack.Pose pose, VertexConsumer c) {
@@ -743,18 +793,27 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 			.setColor(255, 255, 255, alpha);
 	}
 
-	/** Dessine un bloc du modele du joueur (dimensions en pixels de skin). */
+	/** Dessine un bloc du modele du joueur (dimensions en pixels de skin), opacite pleine. */
 	private static void box(
 		PoseStack poseStack, SubmitNodeCollector collector, RenderType type, ModelPart part, int order,
 		float x, float y, float z, float w, float h, float d,
 		float u, float v, float inflate
+	) {
+		box(poseStack, collector, type, part, order, x, y, z, w, h, d, u, v, inflate, 255);
+	}
+
+	/** Dessine un bloc du modele du joueur avec une opacite donnee (0..255). */
+	private static void box(
+		PoseStack poseStack, SubmitNodeCollector collector, RenderType type, ModelPart part, int order,
+		float x, float y, float z, float w, float h, float d,
+		float u, float v, float inflate, int alpha
 	) {
 		poseStack.pushPose();
 		part.translateAndRotate(poseStack);
 		collector.order(order).submitCustomGeometry(
 			poseStack,
 			type,
-			(pose, c) -> emitBox(pose, c, x, y, z, w, h, d, u, v, inflate)
+			(pose, c) -> emitBox(pose, c, x, y, z, w, h, d, u, v, inflate, alpha)
 		);
 		poseStack.popPose();
 	}
@@ -762,7 +821,7 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 	private static void emitBox(
 		PoseStack.Pose pose, VertexConsumer c,
 		float x, float y, float z, float w, float h, float d,
-		float u, float v, float inflate
+		float u, float v, float inflate, int alpha
 	) {
 		float px = 1.0f / 16.0f;
 		float x0 = (x - inflate) * px;
@@ -773,34 +832,34 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 		float z1 = (z + d + inflate) * px;
 
 		// Avant (z minimal)
-		quadRect(pose, c,
+		quadRect(alpha, pose, c,
 			x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0,
 			u + d, v + d, u + d + w, v + d + h);
 		// Arriere (z maximal)
-		quadRect(pose, c,
+		quadRect(alpha, pose, c,
 			x1, y0, z1, x0, y0, z1, x0, y1, z1, x1, y1, z1,
 			u + d + w + d, v + d, u + d + w + d + w, v + d + h);
 		// Cote droit du personnage (x minimal)
-		quadRect(pose, c,
+		quadRect(alpha, pose, c,
 			x0, y0, z1, x0, y0, z0, x0, y1, z0, x0, y1, z1,
 			u, v + d, u + d, v + d + h);
 		// Cote gauche du personnage (x maximal)
-		quadRect(pose, c,
+		quadRect(alpha, pose, c,
 			x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0,
 			u + d + w, v + d, u + d + w + d, v + d + h);
 		// Dessus
-		quadRect(pose, c,
+		quadRect(alpha, pose, c,
 			x0, y0, z1, x1, y0, z1, x1, y0, z0, x0, y0, z0,
 			u + d, v, u + d + w, v + d);
 		// Dessous
-		quadRect(pose, c,
+		quadRect(alpha, pose, c,
 			x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1,
 			u + d + w, v, u + d + w + w, v + d);
 	}
 
 	/** Le pipeline desactive le culling : le sens des sommets n'a pas d'importance. */
 	private static void quadRect(
-		PoseStack.Pose pose, VertexConsumer c,
+		int alpha, PoseStack.Pose pose, VertexConsumer c,
 		float ax, float ay, float az,
 		float bx, float by, float bz,
 		float cx, float cy, float cz,
@@ -811,15 +870,15 @@ public class BlackKnifeRenderLayer extends RenderLayer<AvatarRenderState, Player
 		float va = v0 + UV_INSET;
 		float ub = u1 - UV_INSET;
 		float vb = v1 - UV_INSET;
-		vertex(pose, c, ax, ay, az, ua, va);
-		vertex(pose, c, bx, by, bz, ub, va);
-		vertex(pose, c, cx, cy, cz, ub, vb);
-		vertex(pose, c, dx, dy, dz, ua, vb);
+		vertex(alpha, pose, c, ax, ay, az, ua, va);
+		vertex(alpha, pose, c, bx, by, bz, ub, va);
+		vertex(alpha, pose, c, cx, cy, cz, ub, vb);
+		vertex(alpha, pose, c, dx, dy, dz, ua, vb);
 	}
 
-	private static void vertex(PoseStack.Pose pose, VertexConsumer c, float x, float y, float z, float u, float v) {
+	private static void vertex(int alpha, PoseStack.Pose pose, VertexConsumer c, float x, float y, float z, float u, float v) {
 		c.addVertex(pose, x, y, z)
 			.setUv(u / SKIN_SIZE, v / SKIN_SIZE)
-			.setColor(255, 255, 255, 255);
+			.setColor(255, 255, 255, alpha);
 	}
 }

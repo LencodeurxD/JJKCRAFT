@@ -4,6 +4,7 @@ import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.DomainClientState;
 import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.render.AvatarRenderStateDuck;
+import com.jjkcraft.client.render.BlackKnifeIntroFx;
 import com.jjkcraft.client.render.BlackKnifeRender;
 import com.jjkcraft.client.render.BlackKnifeRenderLayer;
 import com.jjkcraft.client.render.ClientMobRigCache;
@@ -121,6 +122,7 @@ public abstract class LivingEntityRendererCaptureMixin<T extends LivingEntity, S
 	) {
 		if (Boolean.TRUE.equals(state.getData(BlackKnifeRender.ACTIVE_KEY))) {
 			BlackKnifeRenderLayer.submitEchoes(poseStack, collector, state);
+			BlackKnifeIntroFx.submit(poseStack, collector, state, cameraState != null ? cameraState.orientation : null);
 		}
 		if (state instanceof AvatarRenderStateDuck duck) {
 			float elapsed = duck.jjkcraft$getGojoIntroElapsed();

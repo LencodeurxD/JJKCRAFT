@@ -43,6 +43,7 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	public static final int MODE_CLEAVE = 3;
 	public static final int MODE_M1_X = 4;
 	public static final int MODE_REALITY_SLASH = 5;
+	public static final int MODE_BLACK_KNIFE_M1 = 6;
 
 	public static final double SPEED_BLOCKS_PER_TICK = SukunaParameters.SLASH_PROJECTILE_SPEED;
 	public static final int PROJECTILE_LIFE_TICKS = SukunaParameters.SLASH_PROJECTILE_LIFE_TICKS;
@@ -670,7 +671,7 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 	}
 
 	private void emitClientSweepParticles(Level level, int mode, int activeAge) {
-		if ((mode == MODE_CROSS_X || mode == MODE_CLEAVE) && activeAge > 4) {
+		if ((mode == MODE_CROSS_X || mode == MODE_CLEAVE || mode == MODE_BLACK_KNIFE_M1) && activeAge > 4) {
 			return;
 		}
 		Vec3 fwd = computeForwardFromAngles(getBaseYaw(), getBasePitch());
@@ -695,9 +696,11 @@ public class SukunaSlashEntity extends Entity implements SpellOrb {
 		for (int i = 0; i < count; i++) {
 			float u = (level.getRandom().nextFloat() * 2.0f - 1.0f) * span;
 			Vec3 pos = this.position().add(bladeDir.scale(u));
-			DustParticleOptions dust = (mode == MODE_CLEAVE && i % 2 == 0)
-				? CLEAVE_CRIMSON_DUST
-				: ((i % 2 == 0) ? SLASH_SOFT_DUST : SLASH_WHITE_DUST);
+			DustParticleOptions dust = (mode == MODE_BLACK_KNIFE_M1)
+				? SLASH_WHITE_DUST
+				: ((mode == MODE_CLEAVE && i % 2 == 0)
+					? CLEAVE_CRIMSON_DUST
+					: ((i % 2 == 0) ? SLASH_SOFT_DUST : SLASH_WHITE_DUST));
 			level.addParticle(dust, pos.x, pos.y, pos.z, -fwd.x * 0.08, -fwd.y * 0.08, -fwd.z * 0.08);
 		}
 	}

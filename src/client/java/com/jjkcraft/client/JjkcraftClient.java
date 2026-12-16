@@ -7,8 +7,10 @@ import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.AbilityState;
 import com.jjkcraft.client.combat.BattleCameraController;
 import com.jjkcraft.client.combat.BattleReticleHud;
+import com.jjkcraft.client.combat.BlackKnifeIntroState;
 import com.jjkcraft.client.combat.BloxFruitsHud;
 import com.jjkcraft.client.combat.ClientActionState;
+import com.jjkcraft.client.combat.ClientBlackKnifeState;
 import com.jjkcraft.client.combat.GojoIntroHud;
 import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.combat.GuardClientState;
@@ -24,6 +26,7 @@ import com.jjkcraft.client.combat.ImpactFrameState;
 import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.combat.SukunaIntroState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
+import com.jjkcraft.client.render.BlackKnifeAnimationHelper;
 import com.jjkcraft.client.render.BlackKnifePipelines;
 import com.jjkcraft.client.render.BlackKnifeRenderLayer;
 import com.jjkcraft.client.render.Character74GownRenderLayer;
@@ -51,6 +54,7 @@ import com.jjkcraft.client.sixeyes.SixEyesHud;
 import com.jjkcraft.client.sixeyes.SixEyesState;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.network.ActionRejectPayload;
+import com.jjkcraft.network.BlackKnifeM1SyncPayload;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.CharacterStatePayload;
 import com.jjkcraft.network.DomainBlockCutPayload;
@@ -144,6 +148,7 @@ public class JjkcraftClient implements ClientModInitializer {
 	private static int sukunaFugaClicks = 0; // clics sur [6] (Fuga)
 	private static int sukunaDomainClicks = 0; // clics sur [7] (Malevolent Shrine)
 	private static boolean sukunaPrevAttackDown = false;
+	private static boolean blackKnifePrevAttackDown = false;
 	private static int holdHeartbeatTicks = 0;
 	private static Object lastLocalPlayer = null;
 
@@ -174,6 +179,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			gojoHotbarClicks[i] = 0;
 		}
 		sukunaPrevAttackDown = false;
+		blackKnifePrevAttackDown = false;
 		sukunaProjectileClicks = 0;
 		sukunaDashClicks = 0;
 		sukunaSpiderCutClicks = 0;
@@ -324,6 +330,13 @@ public class JjkcraftClient implements ClientModInitializer {
 					ClientSukunaAnimState.onRemoteM1(payload.entityId(), payload.comboIndex(), payload.duration());
 				}
 			})
+		);
+
+		ClientPlayNetworking.registerGlobalReceiver(
+			BlackKnifeM1SyncPayload.TYPE,
+			(payload, context) -> context.client().execute(() ->
+				ClientBlackKnifeState.onRemoteM1(payload.entityId(), payload.comboIndex(), payload.duration())
+			)
 		);
 
 		ClientPlayNetworking.registerGlobalReceiver(
@@ -481,8 +494,8 @@ public class JjkcraftClient implements ClientModInitializer {
 				}
 			}
 
-			// Entree de Gojo : le joueur ne bouge pas et ne tourne pas la camera pendant la mise en scene
-			if (client.player != null && GojoIntroState.applyLock(client)) {
+			// Entree de Gojo / Black Knife : le joueur ne bouge pas et ne tourne pas la camera pendant la mise en scene
+			if (client.player != null && (GojoIntroState.applyLock(client) || BlackKnifeIntroState.applyLock(client))) {
 				SukunaDragState.tick(client, false);
 				forceStopAllHolds();
 				return;
@@ -622,8 +635,33 @@ public class JjkcraftClient implements ClientModInitializer {
 					ClientPlayNetworking.send(new M1Payload());
 				}
 				sukunaPrevAttackDown = attackDown;
+				blackKnifePrevAttackDown = false;
+			} else if (activeChar == JjkCharacter.BLACK_KNIFE) {
+				sukunaPrevAttackDown = false;
+				sukunaProjectileClicks = 0;
+				sukunaDashClicks = 0;
+				sukunaSpiderCutClicks = 0;
+				sukunaCleaveClicks = 0;
+				sukunaRealitySlashClicks = 0;
+				sukunaFugaClicks = 0;
+				sukunaDomainClicks = 0;
+				int attackClicks = 0;
+				while (client.options.keyAttack.consumeClick()) {
+					attackClicks++;
+				}
+				boolean attackDown = client.options.keyAttack.isDown();
+				if (!ClientHitstunState.isStunned()) {
+					if (attackClicks > 0 || (attackDown && !blackKnifePrevAttackDown)) {
+						ClientBlackKnifeState.queueLocalM1();
+					}
+					if (ClientBlackKnifeState.pollLocalM1()) {
+						ClientPlayNetworking.send(new M1Payload());
+					}
+				}
+				blackKnifePrevAttackDown = attackDown;
 			} else {
 				sukunaPrevAttackDown = false;
+				blackKnifePrevAttackDown = false;
 				sukunaProjectileClicks = 0;
 				sukunaDashClicks = 0;
 				sukunaSpiderCutClicks = 0;
@@ -651,6 +689,10 @@ public class JjkcraftClient implements ClientModInitializer {
 				return InteractionResult.FAIL;
 			}
 			if (level.isClientSide() && player == Minecraft.getInstance().player
+					&& ClientCharacterState.get() == JjkCharacter.BLACK_KNIFE) {
+				return InteractionResult.FAIL;
+			}
+			if (level.isClientSide() && player == Minecraft.getInstance().player
 					&& ClientCharacterState.get() == JjkCharacter.SUKUNA) {
 				return InteractionResult.SUCCESS;
 			}
@@ -674,12 +716,15 @@ public class JjkcraftClient implements ClientModInitializer {
 			EagleWingKinematics.clearAll();
 			GojoAnimationHelper.clearAll();
 			SukunaAnimationHelper.clearAll();
+			BlackKnifeAnimationHelper.clearAll();
 			DomainClientState.reset();
 			DomainSlicedBlockClient.clear();
 			ImpactFrameState.reset();
 			SixEyesState.reset();
 			ClientCharacterState.reset();
 			ClientSukunaAnimState.reset();
+			ClientBlackKnifeState.reset();
+			BlackKnifeIntroState.reset();
 			CuttingDashFlashHud.reset();
 		});
 
@@ -691,11 +736,13 @@ public class JjkcraftClient implements ClientModInitializer {
 			AbilityState.tick();
 			ClientGojoActionState.tick(client);
 			ClientSukunaAnimState.tick();
+			ClientBlackKnifeState.tick();
 			CuttingDashFlashHud.tick();
 			DomainClientState.tick();
-			CharacterThemeClient.tick(client);
 			GojoIntroState.tick(client);
 			SukunaIntroState.tick(client);
+			BlackKnifeIntroState.tick(client);
+			CharacterThemeClient.tick(client);
 		});
 	}
 

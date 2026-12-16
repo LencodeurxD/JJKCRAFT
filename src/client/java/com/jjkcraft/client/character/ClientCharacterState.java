@@ -3,6 +3,8 @@ package com.jjkcraft.client.character;
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.cloth.Gown74ClothSimulation;
 import com.jjkcraft.client.combat.AbilityState;
+import com.jjkcraft.client.combat.BlackKnifeIntroState;
+import com.jjkcraft.client.combat.ClientBlackKnifeState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
 import com.jjkcraft.client.combat.DomainClientState;
@@ -10,6 +12,7 @@ import com.jjkcraft.client.combat.EagleClientState;
 import com.jjkcraft.client.combat.GojoIntroState;
 import com.jjkcraft.client.combat.SukunaDragState;
 import com.jjkcraft.client.combat.SukunaIntroState;
+import com.jjkcraft.client.render.BlackKnifeAnimationHelper;
 import com.jjkcraft.client.render.BlackKnifeRenderLayer;
 import com.jjkcraft.client.render.EagleWingKinematics;
 import com.jjkcraft.client.render.GojoAnimationHelper;
@@ -36,6 +39,7 @@ public final class ClientCharacterState {
 		current = next != null ? next : JjkCharacter.EMPTY;
 		GojoIntroState.onCharacterSet(previous, current);
 		SukunaIntroState.onCharacterSet(previous, current);
+		BlackKnifeIntroState.onCharacterSet(previous, current);
 		if (current != JjkCharacter.GOJO) {
 			ClientSpellChannelState.reset();
 			SixEyesState.reset();
@@ -43,6 +47,9 @@ public final class ClientCharacterState {
 		if (current != JjkCharacter.SUKUNA) {
 			SukunaDragState.reset();
 			ClientSukunaAnimState.reset();
+		}
+		if (current != JjkCharacter.BLACK_KNIFE) {
+			ClientBlackKnifeState.reset();
 		}
 		if (current != JjkCharacter.EAGLE) {
 			EagleClientState.reset();
@@ -62,17 +69,20 @@ public final class ClientCharacterState {
 		if (resolved == JjkCharacter.EMPTY) {
 			ENTITY_CHARACTERS.remove(entityId);
 			GojoIntroState.forgetRemote(entityId);
+			BlackKnifeIntroState.forgetRemote(entityId);
 			Gown74ClothSimulation.forget(entityId);
 			EagleWingKinematics.forget(entityId);
 			GojoAnimationHelper.forget(entityId);
 			SukunaIntroState.forget(entityId);
 			SukunaAnimationHelper.forget(entityId);
+			BlackKnifeAnimationHelper.forget(entityId);
 			BlackKnifeRenderLayer.forget(entityId);
 			EagleClientState.setRemoteFlying(entityId, false);
 		} else {
 			JjkCharacter prev = ENTITY_CHARACTERS.put(entityId, resolved);
 			SukunaIntroState.onEntityCharacterSet(entityId, prev, resolved, intro);
 			GojoIntroState.onEntityCharacterSet(entityId, prev, resolved, intro);
+			BlackKnifeIntroState.onEntityCharacterSet(entityId, prev, resolved, intro);
 			if (prev == JjkCharacter.CHARACTER_74 && resolved != JjkCharacter.CHARACTER_74) {
 				Gown74ClothSimulation.forget(entityId);
 			}
@@ -87,6 +97,7 @@ public final class ClientCharacterState {
 				SukunaAnimationHelper.forget(entityId);
 			}
 			if (prev == JjkCharacter.BLACK_KNIFE && resolved != JjkCharacter.BLACK_KNIFE) {
+				BlackKnifeAnimationHelper.forget(entityId);
 				BlackKnifeRenderLayer.forget(entityId);
 			}
 		}
@@ -162,16 +173,19 @@ public final class ClientCharacterState {
 		current = JjkCharacter.EMPTY;
 		GojoIntroState.reset();
 		SukunaIntroState.reset();
+		BlackKnifeIntroState.reset();
 		ENTITY_CHARACTERS.clear();
 		Gown74ClothSimulation.clearAll();
 		EagleWingKinematics.clearAll();
 		GojoAnimationHelper.clearAll();
 		SukunaAnimationHelper.clearAll();
+		BlackKnifeAnimationHelper.clearAll();
 		BlackKnifeRenderLayer.clearAll();
 		EagleClientState.reset();
 		AbilityState.reset();
 		DomainClientState.reset();
 		SukunaDragState.reset();
 		ClientSukunaAnimState.reset();
+		ClientBlackKnifeState.reset();
 	}
 }

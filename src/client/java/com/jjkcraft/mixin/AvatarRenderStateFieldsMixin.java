@@ -54,6 +54,9 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 	@Unique private float jjkcraft$blackKnifeAgeTicks = 0.0f;
 	@Unique private float jjkcraft$blackKnifeMoveSpeed = 0.0f;
 	@Unique private float jjkcraft$blackKnifeHoverLift = 0.0f;
+	@Unique private float jjkcraft$blackKnifeM1Progress = -1.0f;
+	@Unique private int jjkcraft$blackKnifeM1ComboIndex = 0;
+	@Unique private float jjkcraft$blackKnifeIntroElapsed = -1.0f;
 
 	@Unique private float jjkcraft$gojoIntroElapsed = -1.0f;
 	@Unique private int jjkcraft$gojoSkillId = 0;
@@ -196,6 +199,16 @@ public abstract class AvatarRenderStateFieldsMixin implements AvatarRenderStateD
 		this.jjkcraft$blackKnifeAgeTicks = ageTicks;
 		this.jjkcraft$blackKnifeMoveSpeed = moveSpeed;
 		this.jjkcraft$blackKnifeHoverLift = hoverLift;
+	}
+
+	@Override public float jjkcraft$getBlackKnifeM1Progress() { return this.jjkcraft$blackKnifeM1Progress; }
+	@Override public int jjkcraft$getBlackKnifeM1ComboIndex() { return this.jjkcraft$blackKnifeM1ComboIndex; }
+	@Override public float jjkcraft$getBlackKnifeIntroElapsed() { return this.jjkcraft$blackKnifeIntroElapsed; }
+	@Override
+	public void jjkcraft$setBlackKnifeCombatState(float m1Progress, int m1ComboIndex, float introElapsed) {
+		this.jjkcraft$blackKnifeM1Progress = m1Progress;
+		this.jjkcraft$blackKnifeM1ComboIndex = m1ComboIndex;
+		this.jjkcraft$blackKnifeIntroElapsed = introElapsed;
 	}
 
 	@Override public float jjkcraft$getGojoIntroElapsed() { return this.jjkcraft$gojoIntroElapsed; }

@@ -67,6 +67,8 @@ public final class M1Manager {
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(M1Manager::tick);
 		ServerTickEvents.END_SERVER_TICK.register(SukunaM1Manager::tick);
+		ServerTickEvents.END_SERVER_TICK.register(BlackKnifeM1Manager::tick);
+		BlackKnifeM1Manager.register();
 		ServerTickEvents.END_SERVER_TICK.register(SukunaSlashProjectileManager::tick);
 		ServerTickEvents.END_SERVER_TICK.register(CuttingDashManager::tick);
 	}
@@ -76,6 +78,10 @@ public final class M1Manager {
 		JjkCharacter character = PlayerCharacterManager.getCharacter(player);
 		if (character == JjkCharacter.SUKUNA) {
 			SukunaM1Manager.handle(player);
+			return;
+		}
+		if (character == JjkCharacter.BLACK_KNIFE) {
+			BlackKnifeM1Manager.handle(player);
 			return;
 		}
 		if (player.isSpectator() || !player.isAlive()
@@ -208,6 +214,7 @@ public final class M1Manager {
 	public static void clear(UUID playerId) {
 		STATES.remove(playerId);
 		SukunaM1Manager.clear(playerId);
+		BlackKnifeM1Manager.clear(playerId);
 		SukunaSlashProjectileManager.clear(playerId);
 		CuttingDashManager.clear(playerId);
 		SpiderCutManager.clear(playerId);
@@ -216,6 +223,7 @@ public final class M1Manager {
 	public static void clearAll() {
 		STATES.clear();
 		SukunaM1Manager.clearAll();
+		BlackKnifeM1Manager.clearAll();
 		SukunaSlashProjectileManager.clearAll();
 		CuttingDashManager.clearAll();
 		SpiderCutManager.clearAll();

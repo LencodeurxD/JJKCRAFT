@@ -55,5 +55,8 @@
   "spider_cut_stomp": { "sounds": ["jjkcraft:spider_cut_stomp"] },
   "spider_cut_web_spread": { "sounds": ["jjkcraft:spider_cut_web_spread"] },
   "spider_cut_guillotine": { "sounds": ["jjkcraft:spider_cut_guillotine"] },
-  "spider_cut_hit": { "sounds": ["jjkcraft:spider_cut_hit"] }
+  "spider_cut_hit": { "sounds": ["jjkcraft:spider_cut_hit"] },
+  "black_knife_m1": { "sounds": ["jjkcraft:black_knife_m1"] },
+  "roaring_knight_intro": { "sounds": ["jjkcraft:roaring_knight_intro"] },
+  "roaring_knight_intro_3d": { "sounds": ["jjkcraft:roaring_knight_intro_3d"] }
 }

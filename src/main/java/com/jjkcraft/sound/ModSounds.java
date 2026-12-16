@@ -68,6 +68,14 @@ public final class ModSounds {
 	public static final SoundEvent SPIDER_CUT_GUILLOTINE = register("spider_cut_guillotine");
 	public static final SoundEvent SPIDER_CUT_HIT = register("spider_cut_hit");
 
+	// Son M1 de Black Knife
+	public static final SoundEvent BLACK_KNIFE_M1 = register("black_knife_m1");
+
+	// Son de l'intro de Black Knife (audio de la video "The Roaring Knight's Roar", 14 s).
+	// Version stereo pour le joueur local, version mono pour que les autres joueurs l'entendent en 3D.
+	public static final SoundEvent ROARING_KNIGHT_INTRO = register("roaring_knight_intro");
+	public static final SoundEvent ROARING_KNIGHT_INTRO_3D = register("roaring_knight_intro_3d");
+
 	private ModSounds() {}
 
 	private static SoundEvent register(String name) {

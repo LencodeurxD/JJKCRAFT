@@ -26,6 +26,7 @@ import com.jjkcraft.network.SukunaAnimPayload;
 import com.jjkcraft.network.SukunaHoldPayload;
 import com.jjkcraft.network.SukunaM1ImpactPayload;
 import com.jjkcraft.network.SukunaM1SyncPayload;
+import com.jjkcraft.network.BlackKnifeM1SyncPayload;
 import com.jjkcraft.network.SukunaSlashPayload;
 import com.jjkcraft.network.SukunaSlashProjectilePayload;
 import com.jjkcraft.combat.SukunaSlashProjectileManager;
@@ -196,6 +197,10 @@ public class JjkcraftMod implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(
 			SukunaM1SyncPayload.TYPE,
 			SukunaM1SyncPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
+			BlackKnifeM1SyncPayload.TYPE,
+			BlackKnifeM1SyncPayload.CODEC
 		);
 		PayloadTypeRegistry.clientboundPlay().register(
 			SukunaM1ImpactPayload.TYPE,

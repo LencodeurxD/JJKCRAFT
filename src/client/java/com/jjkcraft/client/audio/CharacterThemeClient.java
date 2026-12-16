@@ -2,6 +2,7 @@ package com.jjkcraft.client.audio;
 
 import com.jjkcraft.character.JjkCharacter;
 import com.jjkcraft.client.character.ClientCharacterState;
+import com.jjkcraft.client.combat.BlackKnifeIntroState;
 import com.jjkcraft.sound.ModSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundEvent;
@@ -38,6 +39,13 @@ public final class CharacterThemeClient {
 		};
 	}
 
+	private static boolean isThemeReady(int entityId, JjkCharacter character) {
+		if (character == JjkCharacter.BLACK_KNIFE) {
+			return BlackKnifeIntroState.isThemeReady(entityId);
+		}
+		return true;
+	}
+
 	public static void tick(Minecraft mc) {
 		if (mc.level == null || mc.player == null) {
 			stopAll(mc);
@@ -56,6 +64,7 @@ public final class CharacterThemeClient {
 				&& entity != null
 				&& entity.isAlive()
 				&& ClientCharacterState.getEntityCharacter(id, isLocal) == sound.getCharacter()
+				&& isThemeReady(id, sound.getCharacter())
 				&& mc.player.position().distanceTo(entity.position()) <= STOP_DISTANCE;
 			if (!keep) {
 				sound.requestStop();
@@ -77,7 +86,7 @@ public final class CharacterThemeClient {
 			boolean isLocal = id == mc.player.getId();
 			JjkCharacter character = ClientCharacterState.getEntityCharacter(id, isLocal);
 			SoundEvent theme = themeOf(character);
-			if (theme == null) {
+			if (theme == null || !isThemeReady(id, character)) {
 				continue;
 			}
 			Entity entity = mc.level.getEntity(id);

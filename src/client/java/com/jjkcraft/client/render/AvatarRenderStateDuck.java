@@ -79,6 +79,10 @@ public interface AvatarRenderStateDuck {
 	float jjkcraft$getBlackKnifeMoveSpeed();
 	float jjkcraft$getBlackKnifeHoverLift();
 	void jjkcraft$setBlackKnifeState(boolean active, int entityId, float ageTicks, float moveSpeed, float hoverLift);
+	float jjkcraft$getBlackKnifeM1Progress();
+	int jjkcraft$getBlackKnifeM1ComboIndex();
+	float jjkcraft$getBlackKnifeIntroElapsed();
+	void jjkcraft$setBlackKnifeCombatState(float m1Progress, int m1ComboIndex, float introElapsed);
 
 	float jjkcraft$getGojoIntroElapsed();
 	void jjkcraft$setGojoIntroElapsed(float elapsed);

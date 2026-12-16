@@ -2,7 +2,9 @@ package com.jjkcraft.mixin;
 
 import com.jjkcraft.client.character.ClientCharacterState;
 import com.jjkcraft.client.combat.BattleCameraController;
+import com.jjkcraft.client.combat.BlackKnifeIntroState;
 import com.jjkcraft.client.combat.ClientActionState;
+import com.jjkcraft.client.combat.ClientBlackKnifeState;
 import com.jjkcraft.client.combat.ClientGojoActionState;
 import com.jjkcraft.client.combat.ClientSpellChannelState;
 import com.jjkcraft.client.combat.ClientSukunaAnimState;
@@ -66,11 +68,31 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 			&& !entity.isFallFlying()
 			&& !entity.isSleeping()
 			&& ClientCharacterState.isBlackKnife(entity.getId(), isLocal);
-		float blackKnifeLift = activeBlackKnife ? BlackKnifeAnimationHelper.computeHoverLift(ageTicks) : 0.0f;
+		float blackKnifeIntroElapsed = !entity.isInvisible()
+			? BlackKnifeIntroState.getEntityElapsed(entity.getId(), ageTicks)
+			: -1.0f;
+		float blackKnifeIntroLift = activeBlackKnife
+			? BlackKnifeIntroState.getLift(entity.getId(), ageTicks)
+			: 0.0f;
+		float blackKnifeLift = activeBlackKnife
+			? (BlackKnifeAnimationHelper.computeHoverLift(ageTicks) + blackKnifeIntroLift)
+			: 0.0f;
 		if (blackKnifeLift > 0.0f) {
 			state.y += blackKnifeLift;
 		}
+		float blackKnifeM1 = -1.0f;
+		int blackKnifeM1Combo = 0;
+		if (activeBlackKnife) {
+			if (isLocal) {
+				blackKnifeM1 = ClientBlackKnifeState.getLocalM1Progress(partialTick);
+				blackKnifeM1Combo = ClientBlackKnifeState.getLocalM1ComboIndex();
+			} else {
+				blackKnifeM1 = ClientBlackKnifeState.getRemoteM1Progress(entity.getId(), partialTick);
+				blackKnifeM1Combo = ClientBlackKnifeState.getRemoteM1ComboIndex(entity.getId());
+			}
+		}
 		duck.jjkcraft$setBlackKnifeState(activeBlackKnife, entity.getId(), ageTicks, moveSpeed, blackKnifeLift);
+		duck.jjkcraft$setBlackKnifeCombatState(blackKnifeM1, blackKnifeM1Combo, blackKnifeIntroElapsed);
 
 		boolean active74 = !entity.isInvisible() && ClientCharacterState.isCharacter74(entity.getId(), isLocal);
 		duck.jjkcraft$setCharacter74State(active74, entity.getId(), bodyYawDeg, ageTicks, moveSpeed);
