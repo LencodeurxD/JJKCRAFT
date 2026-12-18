@@ -154,7 +154,8 @@ public final class BloxFruitsHud {
 				|| (spell == CombatSpell.EAGLE_FLIGHT && EagleClientState.isFlying())
 				|| (spell == CombatSpell.EAGLE_X && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_VORTEX_X)
 				|| (spell == CombatSpell.EAGLE_C && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_CLAW_C)
-				|| (spell == CombatSpell.EAGLE_V && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_PIERCE_V);
+				|| (spell == CombatSpell.EAGLE_V && EagleClientState.getLocalActionMode() == EagleActionPayload.ACTION_PIERCE_V)
+				|| (spell == CombatSpell.BLACK_KNIFE_STAR && ClientBlackKnifeState.getLocalStarProgress(0.0f) >= 0.0f);
 
 			// Also highlight Crimson Orbit if the Gojo player is in skill 6 active aura
 			if (spell == CombatSpell.CRIMSON_ORBIT && ClientGojoActionState.isSkillActive(localId, GojoSkillManager.SKILL_CRIMSON_ORBIT)) {

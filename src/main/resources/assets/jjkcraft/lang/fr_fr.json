@@ -68,5 +68,9 @@
   "commands.jjkcraft.domain.stopped": "%s territoire(s) de test arrêté(s)",
   "commands.jjkcraft.domain.started_sukuna": "Autel Écarlate déclenché sans lanceur : vous êtes une cible",
   "power.jjkcraft.74": "74",
-  "power.jjkcraft.black_knife": "Black Knife"
+  "power.jjkcraft.black_knife": "Black Knife",
+  "entity.jjkcraft.black_knife_cone": "Cône Rugissant",
+  "entity.jjkcraft.black_knife_star": "Étoile Rugissante",
+  "entity.jjkcraft.black_knife_shard": "Éclat Stellaire",
+  "spell.jjkcraft.black_knife_star": "Pluie d'Étoiles"
 }

@@ -27,6 +27,7 @@ import com.jjkcraft.network.SukunaHoldPayload;
 import com.jjkcraft.network.SukunaM1ImpactPayload;
 import com.jjkcraft.network.SukunaM1SyncPayload;
 import com.jjkcraft.network.BlackKnifeM1SyncPayload;
+import com.jjkcraft.network.BlackKnifeStarAnimPayload;
 import com.jjkcraft.network.SukunaSlashPayload;
 import com.jjkcraft.network.SukunaSlashProjectilePayload;
 import com.jjkcraft.combat.SukunaSlashProjectileManager;
@@ -47,6 +48,7 @@ import com.jjkcraft.network.ImpactFramePayload;
 import com.jjkcraft.network.PlayerSpellChannelPayload;
 import com.jjkcraft.sound.ModSounds;
 import com.jjkcraft.spell.BlackKnifeManager;
+import com.jjkcraft.spell.BlackKnifeStarManager;
 import com.jjkcraft.spell.ChannelWatchdog;
 import com.jjkcraft.spell.CombatSpell;
 import com.jjkcraft.spell.DomainExpansionManager;
@@ -203,6 +205,10 @@ public class JjkcraftMod implements ModInitializer {
 			BlackKnifeM1SyncPayload.CODEC
 		);
 		PayloadTypeRegistry.clientboundPlay().register(
+			BlackKnifeStarAnimPayload.TYPE,
+			BlackKnifeStarAnimPayload.CODEC
+		);
+		PayloadTypeRegistry.clientboundPlay().register(
 			SukunaM1ImpactPayload.TYPE,
 			SukunaM1ImpactPayload.CODEC
 		);
@@ -354,6 +360,7 @@ public class JjkcraftMod implements ModInitializer {
 			EagleAttackManager.tick(server);
 			EagleFlightManager.tick(server);
 			BlackKnifeManager.tick(server);
+			BlackKnifeStarManager.tick(server);
 			tickDashFallProtection(server);
 		});
 
@@ -371,6 +378,7 @@ public class JjkcraftMod implements ModInitializer {
 			ServerPlayer player = handler.getPlayer();
 			UUID playerId = player.getUUID();
 			FugaManager.clear(playerId);
+			BlackKnifeStarManager.clear(playerId);
 			HitstunManager.clear(server, playerId);
 			GuardManager.clear(playerId);
 			GojoSkillManager.stopForPlayer(player);
@@ -394,6 +402,7 @@ public class JjkcraftMod implements ModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			SukunaSlashManager.clearPending();
 			FugaManager.clearAll();
+			BlackKnifeStarManager.clearAll();
 			HitstunManager.stopAll(server);
 			GojoSkillManager.stopAll(server);
 			LimitlessHoldManager.stopAll(server);
@@ -659,6 +668,7 @@ public class JjkcraftMod implements ModInitializer {
 			case EAGLE_C -> EagleAttackManager.castClawSlam(player);
 			case EAGLE_V -> EagleAttackManager.castSupersonicDash(player);
 			case EAGLE_FLIGHT -> EagleFlightManager.toggleFlight(player);
+			case BLACK_KNIFE_STAR -> BlackKnifeStarManager.startStarAttack(player, aimDirection);
 		}
 	}
 

@@ -152,12 +152,15 @@ public final class BlackKnifeAnimationHelper {
 		float introElapsed = duck.jjkcraft$getBlackKnifeIntroElapsed();
 		float m1 = duck.jjkcraft$getBlackKnifeM1Progress();
 		int m1Index = duck.jjkcraft$getBlackKnifeM1ComboIndex();
+		float star = duck.jjkcraft$getBlackKnifeStarProgress();
 
 		AnimState anim = STATES.computeIfAbsent(entityId, ignored -> new AnimState());
 		float dtSec = stepTime(anim, age, head, body, rightArm, leftArm, rightLeg, leftLeg);
 
 		int modeTag;
-		if (m1 >= 0.0f && m1 < 1.0f) {
+		if (star >= 0.0f && star < 1.0f) {
+			modeTag = 20;
+		} else if (m1 >= 0.0f && m1 < 1.0f) {
 			modeTag = 10 + (m1Index & 1);
 		} else if (introElapsed >= 0.0f) {
 			modeTag = 3;
@@ -167,7 +170,9 @@ public final class BlackKnifeAnimationHelper {
 
 		PoseSnapshot target = anim.targetPose;
 		computeIdleHoverPose(state, age, head, target);
-		if (modeTag >= 10) {
+		if (modeTag == 20) {
+			applyStarAttackPose(state, star, target);
+		} else if (modeTag >= 10) {
 			applyM1Overlay(state, m1, m1Index, target);
 		} else if (modeTag == 3) {
 			applyIntroPose(introElapsed, target);
@@ -287,6 +292,34 @@ public final class BlackKnifeAnimationHelper {
 		pose.lArmZ = mx(fadeOut, pose.lArmZ, lArmZ);
 		pose.rLegX = mx(fadeOut, pose.rLegX, rLegX);
 		pose.lLegX = mx(fadeOut, pose.lLegX, lLegX);
+	}
+
+	/**
+	 * Posture de l'attaque [1] Star Attack :
+	 * - bras droit tendu droit vers l'avant pour projeter le cône et viser les étoiles ;
+	 * - bras gauche tenant l'épée en retrait sur le côté ;
+	 * - léger tremblement lors de la charge rouge (0.55..0.70) et recul net à la détonation (0.70).
+	 */
+	private static void applyStarAttackPose(AvatarRenderState state, float p, PoseSnapshot pose) {
+		float pitchRad = Mth.clamp(state.xRot * Mth.DEG_TO_RAD * 0.65f, -0.55f, 0.55f);
+		float w = smoothStep(p / 0.06f) * (1.0f - smoothStep((p - 0.88f) / 0.12f));
+		float burstKick = (p >= 0.70f && p < 0.84f) ? Mth.sin(((p - 0.70f) / 0.14f) * (float) Math.PI) : 0.0f;
+		float lockTremble = (p >= 0.55f && p < 0.71f) ? Mth.sin(p * 320.0f) * 0.03f : 0.0f;
+
+		pose.bodyX = mx(w, pose.bodyX, kf(p, 0f, 0.04f, SM, 0.08f, 0.12f, OUT, 0.70f, 0.14f, SM, 0.74f, -0.18f, OUT, 1f, 0.03f, SM));
+		pose.bodyY = mx(w, pose.bodyY, kf(p, 0f, 0.0f, SM, 0.08f, -0.22f, OUT, 0.70f, -0.24f, SM, 0.76f, 0.12f, OUT, 1f, 0.0f, SM));
+		pose.headX = mx(w, pose.headX, pitchRad * 0.65f - burstKick * 0.14f);
+		pose.headY = mx(w, pose.headY, kf(p, 0f, 0.0f, SM, 0.08f, 0.18f, OUT, 0.70f, 0.18f, SM, 1f, 0.0f, SM));
+
+		// Bras droit pointé droit devant (viseur du cône)
+		pose.rArmX = mx(w, pose.rArmX, -1.56f + pitchRad - burstKick * 0.35f + lockTremble);
+		pose.rArmY = mx(w, pose.rArmY, -0.14f);
+		pose.rArmZ = mx(w, pose.rArmZ, 0.06f + lockTremble);
+
+		// Bras gauche avec l'épée tiré vers l'arrière en contrepoids
+		pose.lArmX = mx(w, pose.lArmX, 0.38f + burstKick * 0.25f);
+		pose.lArmY = mx(w, pose.lArmY, 0.24f);
+		pose.lArmZ = mx(w, pose.lArmZ, -0.32f);
 	}
 
 	private static void applyM1Overlay(

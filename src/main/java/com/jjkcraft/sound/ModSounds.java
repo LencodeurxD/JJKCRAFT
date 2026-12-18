@@ -75,6 +75,10 @@ public final class ModSounds {
 	// Version stereo pour le joueur local, version mono pour que les autres joueurs l'entendent en 3D.
 	public static final SoundEvent ROARING_KNIGHT_INTRO = register("roaring_knight_intro");
 	public static final SoundEvent ROARING_KNIGHT_INTRO_3D = register("roaring_knight_intro_3d");
+	// Sons de l'attaque [1] Star Attack du Roaring Knight
+	public static final SoundEvent KNIGHT_STAR_CHARGE = register("knight_star_charge");
+	public static final SoundEvent KNIGHT_STAR_LOCK = register("knight_star_lock");
+	public static final SoundEvent KNIGHT_STAR_BURST = register("knight_star_burst");
 
 	private ModSounds() {}
 

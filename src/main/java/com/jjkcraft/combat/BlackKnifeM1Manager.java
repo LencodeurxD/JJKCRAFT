@@ -8,6 +8,7 @@ import com.jjkcraft.network.BlackKnifeM1SyncPayload;
 import com.jjkcraft.network.SukunaM1ImpactPayload;
 import com.jjkcraft.parameter.BlackKnifeParameters;
 import com.jjkcraft.sound.ModSounds;
+import com.jjkcraft.spell.BlackKnifeStarManager;
 import com.jjkcraft.spell.DomainExpansionManager;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
@@ -75,6 +76,7 @@ public final class BlackKnifeM1Manager {
 	public static void handle(ServerPlayer player) {
 		if (player.isSpectator() || !player.isAlive()
 			|| PlayerCharacterManager.getCharacter(player) != JjkCharacter.BLACK_KNIFE
+			|| BlackKnifeStarManager.isBusy(player)
 			|| DomainExpansionManager.isCapturedVictim(player.getUUID())) {
 			return;
 		}

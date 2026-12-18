@@ -82,17 +82,20 @@ public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & Clie
 		}
 		float blackKnifeM1 = -1.0f;
 		int blackKnifeM1Combo = 0;
+		float blackKnifeStar = -1.0f;
 		if (activeBlackKnife) {
 			if (isLocal) {
 				blackKnifeM1 = ClientBlackKnifeState.getLocalM1Progress(partialTick);
 				blackKnifeM1Combo = ClientBlackKnifeState.getLocalM1ComboIndex();
+				blackKnifeStar = ClientBlackKnifeState.getLocalStarProgress(partialTick);
 			} else {
 				blackKnifeM1 = ClientBlackKnifeState.getRemoteM1Progress(entity.getId(), partialTick);
 				blackKnifeM1Combo = ClientBlackKnifeState.getRemoteM1ComboIndex(entity.getId());
+				blackKnifeStar = ClientBlackKnifeState.getRemoteStarProgress(entity.getId(), partialTick);
 			}
 		}
 		duck.jjkcraft$setBlackKnifeState(activeBlackKnife, entity.getId(), ageTicks, moveSpeed, blackKnifeLift);
-		duck.jjkcraft$setBlackKnifeCombatState(blackKnifeM1, blackKnifeM1Combo, blackKnifeIntroElapsed);
+		duck.jjkcraft$setBlackKnifeCombatState(blackKnifeM1, blackKnifeM1Combo, blackKnifeIntroElapsed, blackKnifeStar);
 
 		boolean active74 = !entity.isInvisible() && ClientCharacterState.isCharacter74(entity.getId(), isLocal);
 		duck.jjkcraft$setCharacter74State(active74, entity.getId(), bodyYawDeg, ageTicks, moveSpeed);

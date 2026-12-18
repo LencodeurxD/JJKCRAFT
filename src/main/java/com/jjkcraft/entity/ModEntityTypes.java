@@ -58,6 +58,18 @@ public final class ModEntityTypes {
 		Registries.ENTITY_TYPE,
 		JjkcraftMod.id("fuga_arrow")
 	);
+	public static final ResourceKey<EntityType<?>> BLACK_KNIFE_CONE_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("black_knife_cone")
+	);
+	public static final ResourceKey<EntityType<?>> BLACK_KNIFE_STAR_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("black_knife_star")
+	);
+	public static final ResourceKey<EntityType<?>> BLACK_KNIFE_SHARD_KEY = ResourceKey.create(
+		Registries.ENTITY_TYPE,
+		JjkcraftMod.id("black_knife_shard")
+	);
 
 	public static final EntityType<BlueOrbEntity> BLUE_ORB = Registry.register(
 		BuiltInRegistries.ENTITY_TYPE,
@@ -220,6 +232,36 @@ public final class ModEntityTypes {
 			.clientTrackingRange(48)
 			.updateInterval(1)
 			.build(FUGA_ARROW_KEY)
+	);
+	public static final EntityType<BlackKnifeConeEntity> BLACK_KNIFE_CONE = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		BLACK_KNIFE_CONE_KEY,
+		EntityType.Builder.<BlackKnifeConeEntity>of(BlackKnifeConeEntity::new, MobCategory.MISC)
+			.sized(1.0f, 1.0f)
+			.fireImmune()
+			.clientTrackingRange(64)
+			.updateInterval(1)
+			.build(BLACK_KNIFE_CONE_KEY)
+	);
+	public static final EntityType<BlackKnifeStarEntity> BLACK_KNIFE_STAR = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		BLACK_KNIFE_STAR_KEY,
+		EntityType.Builder.<BlackKnifeStarEntity>of(BlackKnifeStarEntity::new, MobCategory.MISC)
+			.sized(0.85f, 0.85f)
+			.fireImmune()
+			.clientTrackingRange(64)
+			.updateInterval(1)
+			.build(BLACK_KNIFE_STAR_KEY)
+	);
+	public static final EntityType<BlackKnifeShardEntity> BLACK_KNIFE_SHARD = Registry.register(
+		BuiltInRegistries.ENTITY_TYPE,
+		BLACK_KNIFE_SHARD_KEY,
+		EntityType.Builder.<BlackKnifeShardEntity>of(BlackKnifeShardEntity::new, MobCategory.MISC)
+			.sized(0.42f, 0.42f)
+			.fireImmune()
+			.clientTrackingRange(64)
+			.updateInterval(1)
+			.build(BLACK_KNIFE_SHARD_KEY)
 	);
 
 	private ModEntityTypes() {

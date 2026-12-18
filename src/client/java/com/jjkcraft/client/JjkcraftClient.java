@@ -28,7 +28,10 @@ import com.jjkcraft.client.combat.SukunaIntroState;
 import com.jjkcraft.client.render.BlueOrbEntityRenderer;
 import com.jjkcraft.client.render.BlackKnifeAnimationHelper;
 import com.jjkcraft.client.render.BlackKnifePipelines;
+import com.jjkcraft.client.render.BlackKnifeConeRenderer;
 import com.jjkcraft.client.render.BlackKnifeRenderLayer;
+import com.jjkcraft.client.render.BlackKnifeShardRenderer;
+import com.jjkcraft.client.render.BlackKnifeStarRenderer;
 import com.jjkcraft.client.render.Character74GownRenderLayer;
 import com.jjkcraft.client.render.DomainExpansionEntityRenderer;
 import com.jjkcraft.client.render.DomainSlicedBlockClient;
@@ -55,6 +58,7 @@ import com.jjkcraft.client.sixeyes.SixEyesState;
 import com.jjkcraft.entity.ModEntityTypes;
 import com.jjkcraft.network.ActionRejectPayload;
 import com.jjkcraft.network.BlackKnifeM1SyncPayload;
+import com.jjkcraft.network.BlackKnifeStarAnimPayload;
 import com.jjkcraft.network.CastCombatSlotPayload;
 import com.jjkcraft.network.CharacterStatePayload;
 import com.jjkcraft.network.DomainBlockCutPayload;
@@ -148,12 +152,13 @@ public class JjkcraftClient implements ClientModInitializer {
 	private static int sukunaFugaClicks = 0; // clics sur [6] (Fuga)
 	private static int sukunaDomainClicks = 0; // clics sur [7] (Malevolent Shrine)
 	private static boolean sukunaPrevAttackDown = false;
+	private static int blackKnifeStarClicks = 0; // clics sur [1] (Star Attack)
 	private static boolean blackKnifePrevAttackDown = false;
 	private static int holdHeartbeatTicks = 0;
 	private static Object lastLocalPlayer = null;
 
 	public static String getMoveKeyLabel(int slotIndex, String fallback) {
-		if (ClientCharacterState.get() == JjkCharacter.GOJO) {
+		if (ClientCharacterState.get() == JjkCharacter.GOJO || ClientCharacterState.get() == JjkCharacter.BLACK_KNIFE) {
 			if (slotIndex >= 0 && slotIndex < GOJO_SKILL_COUNT) {
 				return String.valueOf(slotIndex + 1);
 			}
@@ -187,6 +192,7 @@ public class JjkcraftClient implements ClientModInitializer {
 		sukunaRealitySlashClicks = 0;
 		sukunaFugaClicks = 0;
 		sukunaDomainClicks = 0;
+		blackKnifeStarClicks = 0;
 		holdHeartbeatTicks = 0;
 		ClientActionState.clearBuffer();
 	}
@@ -217,6 +223,9 @@ public class JjkcraftClient implements ClientModInitializer {
 		EntityRenderers.register(ModEntityTypes.CUTTING_DASH_FX, CuttingDashFxEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.SPIDER_CUT_FX, SpiderCutFxEntityRenderer::new);
 		EntityRenderers.register(ModEntityTypes.FUGA_ARROW, FugaArrowEntityRenderer::new);
+		EntityRenderers.register(ModEntityTypes.BLACK_KNIFE_CONE, BlackKnifeConeRenderer::new);
+		EntityRenderers.register(ModEntityTypes.BLACK_KNIFE_STAR, BlackKnifeStarRenderer::new);
+		EntityRenderers.register(ModEntityTypes.BLACK_KNIFE_SHARD, BlackKnifeShardRenderer::new);
 
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, entityRenderer, registrationHelper, context) -> {
@@ -337,6 +346,17 @@ public class JjkcraftClient implements ClientModInitializer {
 			(payload, context) -> context.client().execute(() ->
 				ClientBlackKnifeState.onRemoteM1(payload.entityId(), payload.comboIndex(), payload.duration())
 			)
+		);
+		ClientPlayNetworking.registerGlobalReceiver(
+			BlackKnifeStarAnimPayload.TYPE,
+			(payload, context) -> context.client().execute(() -> {
+				Minecraft mc = context.client();
+				if (mc.player != null && payload.entityId() == mc.player.getId()) {
+					ClientBlackKnifeState.beginLocalStarAttack(payload.durationTicks());
+				} else {
+					ClientBlackKnifeState.onRemoteStarAttack(payload.entityId(), payload.durationTicks());
+				}
+			})
 		);
 
 		ClientPlayNetworking.registerGlobalReceiver(
@@ -645,6 +665,10 @@ public class JjkcraftClient implements ClientModInitializer {
 				sukunaRealitySlashClicks = 0;
 				sukunaFugaClicks = 0;
 				sukunaDomainClicks = 0;
+				if (blackKnifeStarClicks > 0) {
+					blackKnifeStarClicks = 0;
+					tryBlackKnifeStar(client);
+				}
 				int attackClicks = 0;
 				while (client.options.keyAttack.consumeClick()) {
 					attackClicks++;
@@ -662,6 +686,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			} else {
 				sukunaPrevAttackDown = false;
 				blackKnifePrevAttackDown = false;
+				blackKnifeStarClicks = 0;
 				sukunaProjectileClicks = 0;
 				sukunaDashClicks = 0;
 				sukunaSpiderCutClicks = 0;
@@ -737,6 +762,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			ClientGojoActionState.tick(client);
 			ClientSukunaAnimState.tick();
 			ClientBlackKnifeState.tick();
+			ClientBlackKnifeState.lockMovementTick(client);
 			CuttingDashFlashHud.tick();
 			DomainClientState.tick();
 			GojoIntroState.tick(client);
@@ -907,6 +933,23 @@ public class JjkcraftClient implements ClientModInitializer {
 	}
 
 	/** Touche [6] de Sukuna : arc de feu chargé deux secondes puis flèche Fuga. */
+	/** Touche [1] de Black Knife : Roaring Knight Star Attack (cône, étoiles -> rouge -> éclats). */
+	private static void tryBlackKnifeStar(Minecraft client) {
+		if (client.player == null || ClientHitstunState.isStunned()
+			|| !ClientBlackKnifeState.canStartStarAttack()) {
+			return;
+		}
+		CombatSpell spell = CombatSpell.BLACK_KNIFE_STAR;
+		int slot = spell.slotIndex();
+		if (!AbilityState.activateSlot(slot, true)) {
+			notifyCooldown(client, slot);
+			return;
+		}
+		ClientBlackKnifeState.beginLocalStarAttack(com.jjkcraft.parameter.BlackKnifeParameters.STAR_TOTAL_TICKS);
+		ClientPlayNetworking.send(new CastCombatSlotPayload(slot, true, cursorDirection(client)));
+		client.player.sendOverlayMessage(Component.translatable(spell.translationKey()));
+	}
+
 	private static void trySukunaFuga(Minecraft client) {
 		if (client.player == null || ClientHitstunState.isStunned()
 			|| !ClientSukunaAnimState.canStartRealitySlash()) {
@@ -969,6 +1012,7 @@ public class JjkcraftClient implements ClientModInitializer {
 			sukunaRealitySlashClicks = 0;
 			sukunaFugaClicks = 0;
 			sukunaDomainClicks = 0;
+			blackKnifeStarClicks = 0;
 			return;
 		}
 		while (client.options.keyInventory.consumeClick()) {
@@ -985,6 +1029,11 @@ public class JjkcraftClient implements ClientModInitializer {
 			&& client.gui.screen() == null
 			&& client.isWindowActive()
 			&& !DomainClientState.isLocalParalyzed();
+		boolean canCaptureBlackKnife = ClientCharacterState.get() == JjkCharacter.BLACK_KNIFE
+			&& client.gui.screen() == null
+			&& client.isWindowActive()
+			&& !DomainClientState.isLocalParalyzed()
+			&& !BlackKnifeIntroState.isInputLocked();
 		for (int i = 0; i < client.options.keyHotbarSlots.length; i++) {
 			int clicks = 0;
 			while (client.options.keyHotbarSlots[i].consumeClick()) {
@@ -1013,6 +1062,9 @@ public class JjkcraftClient implements ClientModInitializer {
 			}
 			if (canCaptureSukuna && i == 6 && clicks > 0) {
 				sukunaDomainClicks += clicks;
+			}
+			if (canCaptureBlackKnife && i == 0 && clicks > 0) {
+				blackKnifeStarClicks += clicks;
 			}
 		}
 		Inventory inventory = client.player.getInventory();

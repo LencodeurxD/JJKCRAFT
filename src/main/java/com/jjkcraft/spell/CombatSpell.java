@@ -1,6 +1,7 @@
 package com.jjkcraft.spell;
 
 import com.jjkcraft.character.JjkCharacter;
+import com.jjkcraft.parameter.BlackKnifeParameters;
 import com.jjkcraft.parameter.GojoParameters;
 import com.jjkcraft.parameter.SukunaParameters;
 import org.jetbrains.annotations.Nullable;
@@ -85,6 +86,13 @@ public enum CombatSpell {
 	),
 	EAGLE_FLIGHT(
 		4, "spell.jjkcraft.eagle_f", "F", false, 0, 0, 0xFFDC2626, JjkCharacter.EAGLE
+	),
+
+	// BLACK KNIFE (Roaring Knight) — touche [1]
+	BLACK_KNIFE_STAR(
+		0, "spell.jjkcraft.black_knife_star", "1", false,
+		BlackKnifeParameters.STAR_ATTACK_COOLDOWN, BlackKnifeParameters.STAR_ATTACK_COOLDOWN,
+		0xFFE11D48, JjkCharacter.BLACK_KNIFE
 	);
 
 	public static final int SLOT_COUNT = 11;

@@ -68,5 +68,9 @@
   "commands.jjkcraft.domain.stopped": "Stopped %s test domain(s)",
   "commands.jjkcraft.domain.started_sukuna": "Crimson Shrine triggered without a caster: you are a target",
   "power.jjkcraft.74": "74",
-  "power.jjkcraft.black_knife": "Black Knife"
+  "power.jjkcraft.black_knife": "Black Knife",
+  "entity.jjkcraft.black_knife_cone": "Roaring Pull Cone",
+  "entity.jjkcraft.black_knife_star": "Roaring Star",
+  "entity.jjkcraft.black_knife_shard": "Star Shard",
+  "spell.jjkcraft.black_knife_star": "Starfall"
 }

@@ -1,14 +1,17 @@
 package com.jjkcraft.client.combat;
 
 import com.jjkcraft.combat.BlackKnifeM1Timing;
+import com.jjkcraft.parameter.BlackKnifeParameters;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Suit cote client les animations M1 de Black Knife (local + joueurs distants),
- * calque sur ClientSukunaAnimState avec alternance stricte 0 <-> 1.
+ * Suit cote client les animations M1 et Star Attack [1] de Black Knife,
+ * et bloque le deplacement du lanceur pendant toute la canalisation de l'attaque.
  */
 public final class ClientBlackKnifeState {
 	public static final int COMBO_LENGTH = BlackKnifeM1Timing.COMBO_LENGTH;
@@ -30,10 +33,19 @@ public final class ClientBlackKnifeState {
 	private static int localM1Duration = M1_DURATIONS[0];
 	private static long localM1BufferUntil = -1L;
 
+	private static long localStarStartTick = -1000L;
+	private static int localStarDuration = BlackKnifeParameters.STAR_TOTAL_TICKS;
+	private static final Map<Integer, RemoteStarAnim> REMOTE_STAR = new ConcurrentHashMap<>();
+
+	private static final class RemoteStarAnim {
+		long startTick;
+		int duration;
+	}
+
 	private ClientBlackKnifeState() {}
 
 	public static void queueLocalM1() {
-		if (BlackKnifeIntroState.isInputLocked()) {
+		if (BlackKnifeIntroState.isInputLocked() || isLocalMovementLocked()) {
 			return;
 		}
 		localM1BufferUntil = clockTick + BlackKnifeM1Timing.INPUT_BUFFER_TICKS;
@@ -55,14 +67,13 @@ public final class ClientBlackKnifeState {
 	}
 
 	public static boolean triggerLocalM1() {
-		if (BlackKnifeIntroState.isInputLocked()) {
+		if (BlackKnifeIntroState.isInputLocked() || isLocalMovementLocked()) {
 			return false;
 		}
 		long sinceLast = clockTick - localM1StartTick;
 		if (sinceLast >= 0L && sinceLast < M1_CHAIN_FROM[localM1Index]) {
 			return false;
 		}
-		// Alternance stricte 0 <-> 1 sans reset de combo
 		int idx = localM1NextIndex % COMBO_LENGTH;
 		localM1Index = idx;
 		localM1NextIndex = (idx + 1) % COMBO_LENGTH;
@@ -109,9 +120,71 @@ public final class ClientBlackKnifeState {
 		return anim != null ? anim.comboIndex : 0;
 	}
 
+	public static boolean canStartStarAttack() {
+		if (BlackKnifeIntroState.isInputLocked() || isLocalMovementLocked()) {
+			return false;
+		}
+		float p = getLocalStarProgress(0.0f);
+		return p < 0.0f || p >= 0.85f;
+	}
+
+	public static void beginLocalStarAttack(int durationTicks) {
+		localStarStartTick = clockTick;
+		localStarDuration = Math.max(1, durationTicks);
+	}
+
+	public static boolean isLocalMovementLocked() {
+		long elapsed = clockTick - localStarStartTick;
+		return elapsed >= 0L && elapsed < BlackKnifeParameters.STAR_CASTER_FREEZE_TICKS;
+	}
+
+	public static void lockMovementTick(Minecraft client) {
+		if (!isLocalMovementLocked() || client.player == null) {
+			return;
+		}
+		client.options.keyUp.setDown(false);
+		client.options.keyDown.setDown(false);
+		client.options.keyLeft.setDown(false);
+		client.options.keyRight.setDown(false);
+		client.options.keyJump.setDown(false);
+		client.options.keyShift.setDown(false);
+		client.options.keySprint.setDown(false);
+		client.player.setSprinting(false);
+		client.player.setDeltaMovement(Vec3.ZERO);
+	}
+
+	public static float getLocalStarProgress(float partialTick) {
+		float elapsed = (clockTick - localStarStartTick) + partialTick;
+		if (elapsed < 0.0f || elapsed >= localStarDuration) {
+			return -1.0f;
+		}
+		return elapsed / localStarDuration;
+	}
+
+	public static void onRemoteStarAttack(int entityId, int durationTicks) {
+		RemoteStarAnim anim = new RemoteStarAnim();
+		anim.startTick = clockTick;
+		anim.duration = Math.max(1, durationTicks);
+		REMOTE_STAR.put(entityId, anim);
+	}
+
+	public static float getRemoteStarProgress(int entityId, float partialTick) {
+		RemoteStarAnim anim = REMOTE_STAR.get(entityId);
+		if (anim == null) {
+			return -1.0f;
+		}
+		float elapsed = (clockTick - anim.startTick) + partialTick;
+		if (elapsed >= anim.duration) {
+			REMOTE_STAR.remove(entityId, anim);
+			return -1.0f;
+		}
+		return Math.max(0.0f, elapsed / anim.duration);
+	}
+
 	public static void tick() {
 		clockTick++;
 		REMOTE_M1.entrySet().removeIf(entry -> clockTick - entry.getValue().startTick >= entry.getValue().duration);
+		REMOTE_STAR.entrySet().removeIf(entry -> clockTick - entry.getValue().startTick >= entry.getValue().duration);
 	}
 
 	public static void reset() {
@@ -120,6 +193,9 @@ public final class ClientBlackKnifeState {
 		localM1NextIndex = 0;
 		localM1Duration = M1_DURATIONS[0];
 		localM1BufferUntil = -1L;
+		localStarStartTick = -1000L;
+		localStarDuration = BlackKnifeParameters.STAR_TOTAL_TICKS;
 		REMOTE_M1.clear();
+		REMOTE_STAR.clear();
 	}
 }
